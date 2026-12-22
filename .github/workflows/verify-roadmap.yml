@@ -1,0 +1,48 @@
+name: Verify roadmap
+
+# 只在手動觸發，或這個 workflow 和它的腳本改動時才跑。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify-roadmap.yml
+      - scripts/verify-boot.sh
+
+permissions: {}
+
+jobs:
+  boot-romulus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Runner resources
+        run: nproc; free -g; df -h /; grep PRETTY /etc/os-release; sysctl kernel.apparmor_restrict_unprivileged_userns
+      - name: List images on the OpenBMC Jenkins
+        run: |
+          curl -sg --max-time 60 'https://jenkins.openbmc.org/job/latest-master/api/json?tree=activeConfigurations[name,color]' | jq -r '.activeConfigurations[] | "\(.color) \(.name)"'
+      - name: Download (stage 0)
+        run: |
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+          chmod u+x qemu-system-arm
+          ls -l; sha256sum qemu-system-arm *.mtd
+      - name: Does the prebuilt QEMU start without extra packages?
+        run: ldd ./qemu-system-arm | grep "not found" || echo "no missing libraries"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool jq qemu-system-arm libslirp0 libpixman-1-0
+          qemu-system-arm --version | head -1
+      - name: Boot and check
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          scripts/verify-boot.sh "$Q" obmc-phosphor-image-romulus.static.mtd
