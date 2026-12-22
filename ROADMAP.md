@@ -1,322 +1,344 @@
-# OpenBMC 自學路線圖
+# OpenBMC 學習路線圖
 
-先在 QEMU 裡開一台 BMC，再由外往內學：Redfish、D-Bus、Yocto、自己的 daemon、感測器，最後到 device tree 和移植。全程不需要買硬體。
+在 QEMU 裡開一台 BMC，一步一步做出自己的 D-Bus 服務、感測器、Redfish 欄位、kernel 驅動和 machine。全程不需要買硬體。
 
-- **適合誰：** 會用 Linux、寫過經典 C++，但沒碰過 OpenBMC 的人。有 Qt 經驗會更快上手 D-Bus。
-- **查證日期：** 2026-12-22，對照 `openbmc/docs` 的 `29c25ef` 和 `openbmc/openbmc` 的 `6a1fa23`。
-- **還沒實測：** 指令來自官方文件和原始碼，撰寫時沒有實際執行。標了「⚠️ 未實測」的練習是從原始碼推出來的，官方沒有現成教學。
+- **起點：** 會用 Linux、寫過經典 C++（C++11 以前的寫法也可以），沒碰過 OpenBMC。
+- **對照版本：** `openbmc/openbmc` 的 `6a1fa23`、`openbmc/docs` 的 `29c25ef`（2026-12-22）。
+- **哪些實測過：** 見[實測紀錄](#實測紀錄)。每個 step 的練習是自訂的，除非標了 ✅，都還沒做過。
 
-## 路線總覽
+## 做法
 
-照順序走，過了「過關標準」再往下。階段 3 可以和階段 2、4 並行。階段 0 到 3 不需要自己編譯 image。
+一個 step 就是一個分支、一個 PR。
 
-| 階段 | 學會什麼 | 先完成 | 什麼情況可以跳過 |
-| --- | --- | --- | --- |
-| [0 開機](#階段-0開一台-bmc) | 在 QEMU 開一台 BMC | 無 | 不建議跳過 |
-| [1 從外面看](#階段-1從外面看-bmc) | BMC 做什麼、Redfish 和 IPMI | 0 | 用過 Redfish 和 `ipmitool` |
-| [2 D-Bus 與 systemd](#階段-2d-bus-與-systemd) | 用 `busctl` 找到資料的來源 | 1 | 寫過 D-Bus service |
-| [3 現代 C++](#階段-3現代-c) | 看懂 C++23 風格的 daemon | 無 | 平常就寫 C++17 以上 |
-| [4 Yocto 與 BitBake](#階段-4yocto-與-bitbake) | 自己編 image，用 `devtool` 改程式 | 0 | 維護過 Yocto layer |
-| [5 自己的 daemon](#階段-5寫自己的-daemon) | 從 YAML 介面寫到開機自動啟動 | 2、3、4 | 不建議跳過 |
-| [6 感測器](#階段-6感測器) | 從 kernel 驅動一路通到 Redfish | 5 | 不建議跳過 |
-| [7 底層與移植](#階段-7底層與移植) | U-Boot、kernel、device tree、新機型 | 4、6 | 做過 Linux BSP |
-| [8 除錯與貢獻](#階段-8除錯與貢獻) | 單元測試、gdb、Gerrit | 5 | 只想自學時可以跳過 Gerrit |
+1. 先寫會失敗的測試，再實作。
+2. 對照上一步的基線，說清楚每一個差異從哪裡來。
+3. 驗收數據、容差和踩到的坑記在 `docs/baseline.md`（Step 1 建立）。
+4. 教學頁放在 `docs/stepNN.html`，裡面的指令和輸出都要真的跑過。
+5. 範圍外的發現不順手修，寫進[後續清單](#後續清單)。
 
-## 開始前：電腦要準備什麼
+## 總覽
 
-階段 0 到 3 用一般的 Linux 筆電就夠。階段 4 開始需要較多資源和管理者權限。
+| Step | 做出什麼 | 先完成 |
+| --- | --- | --- |
+| [1](#step-1開一台-bmc建立基線) | 開機腳本和第一份基線 | 無 |
+| [2](#step-2現代-c-的門檻判斷函式庫) | 現代 C++ 函式庫，附單元測試 | 無 |
+| [3](#step-3用-redfish-和-ipmi-問同一件事) | 同時問 Redfish 和 IPMI 的檢查工具 | 1 |
+| [4](#step-4從-redfish-追到-d-bus) | Redfish 欄位對 D-Bus property 的追蹤表 | 3 |
+| [5](#step-5第一個-d-bus-服務) | 自己定義介面的 D-Bus 服務，在電腦上跑 | 2、4 |
+| [6](#step-6自己編出-image) | 自己編的 Romulus image | 1 |
+| [7](#step-7把服務放進-image) | 自己的 Yocto layer，開機自動啟動服務 | 5、6 |
+| [8](#step-8一顆感測器從硬體走到-redfish) | 在 QEMU 改溫度，Redfish 看得到 | 6 |
+| [9](#step-9溫度門檻與事件) | 超過門檻時發出警告 | 2、8 |
+| [10](#step-10fru-資料) | 寫入 FRU，讓 BMC 認出這塊板子 | 8 |
+| [11](#step-11在-bmcweb-加一個欄位) | 修改 bmcweb，讓 Redfish 顯示自己的資料 | 7 |
+| [12](#step-12開機流程時間軸) | 從通電到 Ready 的時間軸 | 8 |
+| [13](#step-13改-device-tree) | 用 device tree 加減裝置 | 12 |
+| [14](#step-14i2c-溫度感測器驅動) | 自己寫的 I2C hwmon 驅動 | 13 |
+| [15](#step-15移植一個新-machine) | 自己的 machine，能編、能開機 | 10、13 |
+| [16](#step-16追一個-crash) | 從 core dump 找到出錯的那一行 | 7 |
+| [17](#step-17自動化測試) | 改動後自動開機檢查 | 7 |
+| [18](#step-18準備一個上游-patch) | 符合上游規範的 patch | 任一個改過上游程式的 step |
+
+Step 2 可以和 Step 1、3、4 並行。Step 6 開始需要較大的磁碟和管理者權限。
+
+## 環境需求
 
 | 哪一步 | 需要什麼 |
 | --- | --- |
-| 階段 0 | 執行從網路下載的 `qemu-system-arm`，不需要管理者權限 |
-| 階段 4 | `sudo apt install` 安裝編譯工具 |
-| 階段 4，Ubuntu 24.04 | 關閉 AppArmor 對 user namespace 的限制，**會降低整台電腦的防護** |
-| 階段 4 | OpenBMC 文件建議至少 8 threads、16 GB 記憶體、200 GB 磁碟 |
-| 階段 8 | Docker，用來在本機跑 CI |
+| Step 1 起 | Linux，能執行下載的 `qemu-system-arm`，或用 `sudo apt install qemu-system-arm` |
+| Step 2、5 | C++23 編譯器、Meson；Ubuntu 24.04 內建的 GCC 13.3 可以 |
+| Step 6 起 | OpenBMC 文件建議至少 8 threads、16 GB 記憶體、200 GB 磁碟 |
+| Step 6 起，Ubuntu 24.04 | 關閉 AppArmor 對 user namespace 的限制，**會降低整台電腦的防護** |
+| Step 17 | Docker |
 
-Yocto 6.1 手冊的建議更高：編一般的 `core-image-sato` 要 32 GB 記憶體、16 核心、140 GB 磁碟。低於這個規格會比較慢，但不一定編不過。
-
-**如果電腦由公司或學校管理：** 改安全設定、裝軟體、佔用大量磁碟前，先問管理單位。也可以在 VM 或 build server 編譯，再把 `.static.mtd` 複製回來用 QEMU 跑。
+- Yocto 手冊的建議更高：編 `core-image-sato` 要 32 GB 記憶體、16 核心、140 GB 磁碟。
+- 電腦如果由別人管理，改安全設定、裝軟體前先問管理單位。也可以在 VM 或雲端編譯，再把 `.static.mtd` 拿回來用 QEMU 跑。
 
 來源：[Development Environment](https://github.com/openbmc/docs/blob/master/development/dev-environment.md)、[Yocto System Requirements](https://docs.yoctoproject.org/ref-manual/system-requirements.html)
 
 ---
 
-## 階段 0：開一台 BMC
+## Step 1：開一台 BMC，建立基線
 
-**目標：** 看到 OpenBMC 真的開機。不用編譯，也不用 `sudo`。
+**目標：** 用一支腳本開機、等到 Ready、關機，並留下後面每一步都要對照的數據。
 
-**動手做**
-
-1. 下載官方 CI 編好的 QEMU 和 Romulus image：
-
-   ```bash
-   mkdir -p ~/openbmc-lab && cd ~/openbmc-lab
-   wget https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
-   wget "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-   chmod u+x qemu-system-arm
-   cp obmc-phosphor-image-romulus.static.mtd romulus.mtd
-   ```
-
-   最後的 `cp` 是留一份乾淨的備份，因為 QEMU 會把變更寫回 image。
-
-2. 開機：
-
-   ```bash
-   ./qemu-system-arm -m 256 -M romulus-bmc -nographic \
-     -drive file=./romulus.mtd,format=raw,if=mtd \
-     -net nic \
-     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu
-   ```
-
-3. 用 `root` / `0penBmc` 登入（第一個字元是數字 0），執行 `obmcutil state`。
-4. 離開 QEMU：先按 `Ctrl+a`，放開後按 `x`。
-
-**過關標準**
-
-- [ ] `CurrentBMCState` 顯示 `...BMCState.Ready`。剛開機時服務還在啟動，等一下再查一次。
-
-**卡住時**
-
-- QEMU 說缺少 `.so` 檔：官方是在 Ubuntu 22.04 容器裡編這支程式的，會用到 `libslirp0`、`libpixman-1-0` 這類函式庫，需要用 `sudo apt install` 補裝。
-- 下載失敗：上面兩個網址抄自官方文件，但撰寫時連不上 Jenkins，沒能確認檔案還在。請從 [Development Environment](https://github.com/openbmc/docs/blob/master/development/dev-environment.md) 找最新的連結。
-
-來源：[Development Environment](https://github.com/openbmc/docs/blob/master/development/dev-environment.md)、[qemu-build.sh](https://github.com/openbmc/openbmc-build-scripts/blob/master/qemu-build.sh)
-
----
-
-## 階段 1：從外面看 BMC
-
-**目標：** 說得出 BMC 做什麼，並用 Redfish 和 IPMI 各查一次狀態。
-
-BMC 是伺服器主機板上的一顆獨立小電腦，主機關機時也能從網路遙控電源、看溫度、更新韌體。OpenBMC 是跑在它上面的開源 Linux 發行版。
+**背景：** BMC 是伺服器主機板上的一顆獨立小電腦，主機關機時也能從網路遙控電源、看溫度、更新韌體。OpenBMC 是跑在它上面的開源 Linux 發行版。
 
 **讀什麼**
 
-- [OpenBMC README](https://github.com/openbmc/openbmc/blob/master/README.md)：專案用了哪些技術、有哪些功能
-- [Interface overview](https://github.com/openbmc/docs/blob/master/architecture/interface-overview.md)：BMC 對外開了哪些介面和 port
-- [Glossary](https://github.com/openbmc/docs/blob/master/glossary.md)：先掃過一次，之後當字典查
-- [Redfish cheat sheet](https://github.com/openbmc/docs/blob/master/REDFISH-cheatsheet.md)、[ipmitool cheat sheet](https://github.com/openbmc/docs/blob/master/IPMITOOL-cheatsheet.md)
-- [DMTF Redfish](https://www.dmtf.org/standards/redfish)：規格、Redfish School 簡報和範例資料
+- [Development Environment](https://github.com/openbmc/docs/blob/master/development/dev-environment.md)：Download and Start QEMU Session 一節
+- [OpenBMC README](https://github.com/openbmc/openbmc/blob/master/README.md)、[Glossary](https://github.com/openbmc/docs/blob/master/glossary.md)
 
-**動手做**（在開 QEMU 的那台電腦上，另開一個終端機）
+**先手動跑一次**（✅ 實測）
 
 ```bash
-# 不用登入就能看的入口
-curl -k https://127.0.0.1:2443/redfish/v1
+mkdir -p ~/openbmc-lab && cd ~/openbmc-lab
+wget https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+wget "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+chmod u+x qemu-system-arm
+cp obmc-phosphor-image-romulus.static.mtd romulus.mtd   # QEMU 會寫回 image，留一份乾淨的
 
-# 用 basic auth 看 BMC 本身和它管理的主機
+./qemu-system-arm -m 256 -M romulus-bmc -nographic \
+  -drive file=./romulus.mtd,format=raw,if=mtd \
+  -net nic \
+  -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu
+```
+
+用 `root` / `0penBmc` 登入（第一個字元是數字 0），執行 `obmcutil state`。離開 QEMU 時先按 `Ctrl+a`，放開後按 `x`。
+
+如果出現 `libfdt.so.1` 找不到，執行 `sudo apt install libfdt1`。
+
+**內容**
+
+- [ ] `scripts/boot-bmc.sh`：開機、等 Ready、關機，有逾時和清理。可以從 [`scripts/verify-boot.sh`](scripts/verify-boot.sh) 改起
+- [ ] 測試：給一個壞掉的 image，腳本要在時限內失敗，不留下 QEMU process
+- [ ] `docs/baseline.md`：QEMU 版本、image 的 SHA-256 和 `VERSION_ID`、開機到 Ready 的秒數
+- [ ] 同一個 image 開機五次，寫下秒數的範圍，當成之後的容差
+
+**驗收標準**
+
+- [ ] 量測端是 BMC：`obmcutil state` 回報 `CurrentBMCState` 是 `Ready`
+- [ ] 量測端是電腦：腳本結束後 `pgrep qemu-system-arm` 找不到殘留
+
+**固定 image：** Jenkins 的 `lastSuccessfulBuild` 每天都會換，基線要記 SHA-256，並自己留一份。
+
+---
+
+## Step 2：現代 C++ 的門檻判斷函式庫
+
+**目標：** 用 OpenBMC 的寫法做一個小函式庫：輸入感測值和門檻，輸出警告狀態。Step 9 會拿來和 dbus-sensors 的行為對照。
+
+**讀什麼**
+
+- [OpenBMC C++ 風格指南](https://github.com/openbmc/docs/blob/master/cpp-style-and-conventions.md)：規定用 C++23，並推薦《Effective Modern C++》給從 C++11 以前過來的人
+- [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)：先看 R、F、E 三章
+- [Anti-patterns](https://github.com/openbmc/docs/blob/master/anti-patterns.md)
+
+**照這個順序補**
+
+1. RAII、move、`std::unique_ptr`
+2. `std::optional`、`std::variant`、`std::string_view`、structured binding
+3. lambda 和 capture 的生命週期，非同步程式最常錯在這裡
+4. `auto`、range-based `for`、`constexpr`、基本的 template
+
+**內容**
+
+- [ ] 先用自己熟悉的經典寫法做一版，單元測試全過
+- [ ] 改寫成現代版，同一組測試不改也全過
+- [ ] 支援上下限和 hysteresis（避免在門檻附近來回跳）
+- [ ] `docs/` 記下兩版的差異：哪些 bug 在現代版寫不出來
+
+**驗收標準**
+
+- [ ] 量測端是單元測試：兩個版本跑同一組測試，結果相同
+- [ ] AddressSanitizer 和 UndefinedBehaviorSanitizer 沒有任何回報
+- [ ] 現代版沒有 `new` 和 `delete`，`-Wall -Wextra -Werror` 編得過
+
+---
+
+## Step 3：用 Redfish 和 IPMI 問同一件事
+
+**目標：** 弄懂 BMC 對外的兩種介面，並寫一支工具確認兩邊說法一致。
+
+**讀什麼**
+
+- [Interface overview](https://github.com/openbmc/docs/blob/master/architecture/interface-overview.md)：BMC 開了哪些介面和 port
+- [Redfish cheat sheet](https://github.com/openbmc/docs/blob/master/REDFISH-cheatsheet.md)、[ipmitool cheat sheet](https://github.com/openbmc/docs/blob/master/IPMITOOL-cheatsheet.md)
+- [DMTF Redfish](https://www.dmtf.org/standards/redfish)：規格、簡報和範例資料
+
+**先手動跑一次**（✅ 實測）
+
+```bash
+curl -k https://127.0.0.1:2443/redfish/v1
 curl -k -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Managers/bmc
 curl -k -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Systems/system
-
-# 同一件事改用 IPMI 問（需要先安裝 ipmitool）
 ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status
 ```
 
-接著從 `/redfish/v1` 開始，只靠回應裡的 `@odata.id` 連結走到 `Managers/bmc`。
+**內容**
 
-**過關標準**
+- [ ] `tools/bmc-status`：用 Redfish 和 IPMI 各問一次電源狀態，兩邊不同就回傳非零
+- [ ] 只從 `/redfish/v1` 開始，靠回應裡的 `@odata.id` 走，不寫死路徑
+- [ ] 測試用錄下來的 JSON 當假資料，包括逾時、401 和缺欄位
+- [ ] 表格：同一個概念在 Redfish 和 IPMI 各叫什麼
 
-- [ ] 不看筆記，說出 Redfish 和 IPMI 都能做到的三件事
-- [ ] 說得出 `Systems` 和 `Managers` 的差別
+**驗收標準**
+
+- [ ] 量測端是工具的輸出：對 Step 1 的 BMC 執行，兩邊都是關機
+- [ ] 用 `obmcutil` 改變電源狀態後再量一次，記下 Romulus 在 QEMU 裡的實際行為
 
 ---
 
-## 階段 2：D-Bus 與 systemd
+## Step 4：從 Redfish 追到 D-Bus
 
-**目標：** 看到任何一筆 Redfish 資料，都能找出它來自哪個 daemon。這是 OpenBMC 最核心的觀念：小 daemon 各做一件事，彼此用 D-Bus 溝通。
+**目標：** 看到任何一筆 Redfish 資料，都找得出是哪個 daemon 提供的。這是 OpenBMC 最核心的觀念：小 daemon 各做一件事，彼此用 D-Bus 溝通。
 
 **讀什麼**
 
-- [D-Bus Tutorial](https://dbus.freedesktop.org/doc/dbus-tutorial.html)：bus name、object、interface、method、signal
-- [busctl 手冊](https://www.freedesktop.org/software/systemd/man/latest/busctl.html)：`tree`、`introspect`、`get-property`、`monitor`
-- [ObjectMapper](https://github.com/openbmc/docs/blob/master/architecture/object-mapper.md)：OpenBMC 用它回答「哪個 service 提供這個 object」
-- [OpenBMC & Systemd](https://github.com/openbmc/docs/blob/master/architecture/openbmc-systemd.md)：開機和電源流程怎麼用 target 串起來
+- [D-Bus Tutorial](https://dbus.freedesktop.org/doc/dbus-tutorial.html)、[busctl 手冊](https://www.freedesktop.org/software/systemd/man/latest/busctl.html)
+- [ObjectMapper](https://github.com/openbmc/docs/blob/master/architecture/object-mapper.md)：回答「哪個 service 提供這個 object」
+- [OpenBMC & Systemd](https://github.com/openbmc/docs/blob/master/architecture/openbmc-systemd.md)：電源流程怎麼用 target 串起來
 
-**有 Qt 經驗的話，可以這樣對照**
+**熟悉 Qt 的話可以這樣對照**
 
 | Qt | OpenBMC |
 | --- | --- |
 | `Q_PROPERTY` 和 `NOTIFY` | D-Bus property 和 `PropertiesChanged` signal |
 | public slot | D-Bus method |
-| signal | D-Bus signal |
 | `moc` 產生程式碼 | `sdbus++` 從 YAML 產生程式碼 |
 | Qt event loop | `sd-event` 或 `boost::asio` |
 
-最大的差別是 D-Bus 會跨 process：每次呼叫都可能失敗、逾時，或對方根本還沒啟動。Qt 自己的 [D-Bus adaptor](https://doc.qt.io/qt-6/usingadaptors.html) 就是把 slot、signal 和 property 放上 D-Bus，可以拿來當橋梁。
+最大的差別是 D-Bus 會跨 process：每次呼叫都可能失敗、逾時，或對方還沒啟動。
 
-**動手做**（在 QEMU 裡的 BMC 上）
+**先手動跑一次**（✅ 實測，在 BMC 上）
 
 ```bash
-busctl list | grep xyz.openbmc_project
 busctl tree xyz.openbmc_project.State.BMC
 busctl introspect xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0
 busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 \
   xyz.openbmc_project.State.BMC LastRebootTime
-
-systemctl status xyz.openbmc_project.State.BMC.service
-systemctl cat obmc-host-start@0.target
 ```
 
-把 `LastRebootTime` 和階段 1 看到的 `Managers/bmc` 裡的 `LastResetTime` 對起來，再去 [managers.hpp](https://github.com/openbmc/bmcweb/blob/master/redfish-core/lib/managers.hpp) 找出 bmcweb 讀這個 property 的那一行。
+實測時 D-Bus 的 `LastRebootTime` 是 `1797950108000`（毫秒），Redfish `Managers/bmc` 的 `LastResetTime` 是 `2026-12-22T14:35:08+00:00`，是同一個時間。
 
-**過關標準**
+**內容**
 
-- [ ] 任選另一個 Redfish 欄位，寫出它的 service、object path、interface 和 property
-- [ ] 說得出 `busctl monitor` 和重複執行 `get-property` 的差別
+- [ ] 測試：自動讀兩邊的值，換算後必須相等
+- [ ] 追蹤表：至少五個 Redfish 欄位，各寫出 service、object path、interface、property，以及 [bmcweb](https://github.com/openbmc/bmcweb) 讀它的檔案和行號
+- [ ] 用 `busctl monitor` 錄下一次狀態改變的 signal
+
+**驗收標準**
+
+- [ ] 量測端是 Redfish 的輸出：五個欄位都和 D-Bus 的值對得起來
+- [ ] 停掉其中一個 daemon，說得出 Redfish 會怎麼變，並附上實際結果
 
 ---
 
-## 階段 3：現代 C++
+## Step 5：第一個 D-Bus 服務
 
-**目標：** 看得懂 OpenBMC daemon 的寫法。專案規定用 C++23 編譯，和經典 C++ 差很多。
+**目標：** 自己定義介面，寫一支「開機計數器」，先在電腦上跑起來，不碰 Yocto。
 
 **讀什麼**
 
-- 《Effective Modern C++》：OpenBMC 的 [C++ 風格指南](https://github.com/openbmc/docs/blob/master/cpp-style-and-conventions.md) 特別推薦給從 C++11 以前過來的人
-- [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)：先看 R（資源管理）、F（函式）、E（錯誤處理）三章
-- [Anti-patterns](https://github.com/openbmc/docs/blob/master/anti-patterns.md)：OpenBMC review 時常被退回的寫法
+- [sdbusplus README](https://github.com/openbmc/sdbusplus/blob/master/README.md)、[interface YAML 格式](https://github.com/openbmc/sdbusplus/blob/master/docs/yaml/interface.md)
+- [calculator-server.cpp](https://github.com/openbmc/sdbusplus/blob/master/example/calculator-server.cpp) 和產生它的 [Calculator.interface.yaml](https://github.com/openbmc/sdbusplus/blob/master/include/yaml/net/poettering/Calculator.interface.yaml)
+- [phosphor-dbus-interfaces](https://github.com/openbmc/phosphor-dbus-interfaces)：看現有介面怎麼設計
 
-**照這個順序補**
+**已知的坑**（✅ 實測，Ubuntu 24.04）
 
-1. RAII、move、`std::unique_ptr`
-2. lambda 和 capture 的生命週期，非同步程式最常錯在這裡
-3. `std::optional`、`std::variant`、`std::string_view`、structured binding
-4. `auto`、range-based `for`、`constexpr`、基本的 template
-5. 非同步：先懂 `boost::asio` 的 callback，再看 coroutine（`co_await`）
+- 照 sdbusplus README 裝套件後，`meson setup` 會停在 `Boost is required when examples are enabled`。再裝 `libboost-all-dev` 就能用 GCC 13.3 編過範例。
+- 範例預設連到哪一條 bus 看環境而定。在沒有桌面登入的環境會連到 system bus，然後因權限失敗。
 
-**動手做**
+**內容**
 
-1. 找一支自己以前寫的小程式，用上面的 1 到 3 改寫，做到沒有任何 `new` 和 `delete`。
-2. 讀 sdbusplus 的 [calculator-server.cpp](https://github.com/openbmc/sdbusplus/blob/master/example/calculator-server.cpp)，對照產生它的 [Calculator.interface.yaml](https://github.com/openbmc/sdbusplus/blob/master/include/yaml/net/poettering/Calculator.interface.yaml)。
+- [ ] YAML 介面：property `Count`、method `Reset`、signal `Cleared`
+- [ ] 計數邏輯和 D-Bus 分開，邏輯能單獨測試
+- [ ] 測試先寫：次數檔不存在、內容損壞、無法寫入時各該怎麼做
+- [ ] 寫檔用「先寫暫存檔再改名」，斷電時不會留下半個檔案
 
-**過關標準**
+**驗收標準**
 
-- [ ] 能逐行說明 `calculator-server.cpp`，包括 `Calculator_inherit` 從哪裡來
-- [ ] 說得出 lambda 用 `[this]` 或 `[&]` 做非同步 callback 時，什麼情況會出事
+- [ ] 量測端是 `busctl --user`：讀得到 `Count`，呼叫 `Reset` 後變成 0，而且 `monitor` 看得到 `Cleared`
+- [ ] 在 BMC 上的行為留到 Step 7 驗收
 
 ---
 
-## 階段 4：Yocto 與 BitBake
+## Step 6：自己編出 image
 
-**目標：** 自己編出 image，改一支程式，並在 QEMU 看到改動。
+**目標：** 從原始碼編出 Romulus，並證明它和官方 image 行為一致。
 
 **讀什麼**
 
 - [Yocto Project Concepts](https://docs.yoctoproject.org/overview-manual/concepts.html)：recipe、layer、task、shared state
-- [Bootlin Yocto 教材](https://bootlin.com/doc/training/yocto/yocto-slides.pdf)：先看 basics 和 layers 的章節，其他用到再查
-- [Development Environment](https://github.com/openbmc/docs/blob/master/development/dev-environment.md)、[Hello World using devtool](https://github.com/openbmc/docs/blob/master/development/devtool-hello-world.md)
+- [Bootlin Yocto 教材](https://bootlin.com/doc/training/yocto/yocto-slides.pdf)：先看 basics 和 layers
+- [Hello World using devtool](https://github.com/openbmc/docs/blob/master/development/devtool-hello-world.md)
 
-**動手做**
+**指令**
 
-1. 安裝編譯工具（Ubuntu，套件清單來自 OpenBMC README）：
+```bash
+sudo apt install git gcc g++ make file wget \
+    gawk diffstat bzip2 cpio chrpath zstd lz4 bzip2
 
-   ```bash
-   sudo apt install git gcc g++ make file wget \
-       gawk diffstat bzip2 cpio chrpath zstd lz4 bzip2
-   ```
+# 只有 Ubuntu 24.04 需要，會對整台電腦生效
+echo 'kernel.apparmor_restrict_unprivileged_userns = 0' | sudo tee /etc/sysctl.d/99-bitbake.conf
+sudo sysctl -p /etc/sysctl.d/99-bitbake.conf
 
-2. **只有 Ubuntu 24.04 需要：** 不做這一步，BitBake 會出現 `PermissionError: [Errno 1] Operation not permitted` 或 `User namespaces are not usable by BitBake`。
+git clone https://github.com/openbmc/openbmc.git && cd openbmc
+. setup romulus
+bitbake obmc-phosphor-image
+```
 
-   ```bash
-   echo 'kernel.apparmor_restrict_unprivileged_userns = 0' | \
-       sudo tee /etc/sysctl.d/99-bitbake.conf
-   sudo sysctl -p /etc/sysctl.d/99-bitbake.conf
-   ```
+image 在 `build/romulus/tmp/deploy/images/romulus/`。官方估計第一次要 30 到 120 分鐘，看硬體而定。
 
-   這會對整台電腦生效。不再編譯時可以還原：
+不再編譯時還原安全設定：
 
-   ```bash
-   sudo rm /etc/sysctl.d/99-bitbake.conf
-   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
-   ```
+```bash
+sudo rm /etc/sysctl.d/99-bitbake.conf
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+```
 
-3. 編 Romulus。官方估計第一次要 30 到 120 分鐘，看硬體而定：
+**內容**
 
-   ```bash
-   git clone https://github.com/openbmc/openbmc.git
-   cd openbmc
-   . setup romulus
-   bitbake obmc-phosphor-image
-   ```
+- [ ] 固定 `openbmc/openbmc` 的 commit，寫進 repo
+- [ ] 記下編譯時間、磁碟用量和 CPU 核心數
+- [ ] 用 `devtool modify phosphor-state-manager` 做一次 Hello World
+- [ ] 用自己的話說明 recipe、`.bbappend`、layer、machine 各自負責什麼
 
-   `setup` 會把你帶進 `build/romulus`，image 在它底下的 `tmp/deploy/images/romulus/`。
+**驗收標準**
 
-4. 照 Hello World 教學，用 `devtool modify phosphor-state-manager` 加一行輸出，再重編、開機。
-5. 用 `bitbake -e phosphor-state-manager | grep ^SRC_URI=` 看一個變數展開後的值，再回 `meta-phosphor` 找出它定義在哪個 recipe。
-
-**過關標準**
-
-- [ ] 用自己編的 image 開機，`journalctl | grep "Hello World"` 找得到自己的訊息
-- [ ] 說得出 recipe、`.bbappend`、layer 和 machine 各自負責什麼
+- [ ] 量測端是 BMC：Step 1 的腳本不改，直接開自己編的 image，在容差內到達 Ready
+- [ ] Step 3 和 Step 4 的測試在這個 image 上全過
+- [ ] `journalctl` 看得到 Hello World 訊息
 
 ---
 
-## 階段 5：寫自己的 daemon
+## Step 7：把服務放進 image
 
-**目標：** 從零寫一支 OpenBMC 風格的 daemon，開機自動啟動，能用 `busctl` 操作。
+**目標：** Step 5 的開機計數器在 BMC 上自動啟動。
 
 **讀什麼**
 
-- [sdbusplus README](https://github.com/openbmc/sdbusplus/blob/master/README.md) 和 [interface YAML 格式](https://github.com/openbmc/sdbusplus/blob/master/docs/yaml/interface.md)
-- [phosphor-dbus-interfaces](https://github.com/openbmc/phosphor-dbus-interfaces)：先看現有介面怎麼設計
 - [dbus-sensors 的 recipe](https://github.com/openbmc/openbmc/blob/master/meta-phosphor/recipes-phosphor/sensors/dbus-sensors_git.bb)：Meson 加 systemd 的實際例子
+- [Meta layer guidelines](https://github.com/openbmc/docs/blob/master/meta-layer-guidelines.md)：為什麼不要在自己的 layer 裡 patch 別人的專案
+- [Flash layout](https://github.com/openbmc/docs/blob/master/architecture/code-update/flash-layout.md)：哪些目錄重開機後還在
 
-**動手做：開機計數器**（⚠️ 未實測，自訂的練習題）
+**內容**
 
-1. 寫 YAML 介面：property `Count`、method `Reset`、signal `Cleared`。可以從 `Calculator.interface.yaml` 改起。
-2. 用 sdbusplus 實作 server，把次數存在 `/var/lib` 底下，每次開機加一。
-3. 寫 systemd unit，`Type=dbus` 並填好 `BusName`。
-4. 用 `bitbake-layers create-layer` 建自己的 layer，寫 recipe，再用 `bitbake-layers add-layer` 加進來。
-5. 在 `conf/local.conf` 加上 `IMAGE_INSTALL:append = " 你的套件名稱"`（引號後的空格不能省），重編後開機。
+- [ ] 用 `bitbake-layers create-layer` 建立自己的 layer，寫 recipe
+- [ ] systemd unit：`Type=dbus`、`BusName`、`Restart=`
+- [ ] 次數存在重開機後還在的位置，並說明為什麼選那裡
 
-在 Ubuntu 24.04 上直接編 sdbusplus 可能遇到編譯器或相依套件太舊的問題，這點沒有查證到。遇到時改用 `devtool` 編，用的就是 Yocto 自己的工具鏈。
+**驗收標準**
 
-**過關標準**
-
-- [ ] 重開機兩次，`busctl get-property` 讀到的 `Count` 有增加
-- [ ] 呼叫 `Reset` 時，另一個終端機的 `busctl monitor` 看得到 signal
-- [ ] 刻意 `kill` 掉 daemon，systemd 會把它拉回來
+- [ ] 量測端是 BMC 上的 `busctl`：重開機兩次，`Count` 剛好加 2
+- [ ] `kill -9` 掉 daemon，systemd 會重新啟動它，`Count` 不變
+- [ ] 和 Step 6 的基線比，image 大小和開機時間的差異都說得出原因
 
 ---
 
-## 階段 6：感測器
+## Step 8：一顆感測器，從硬體走到 Redfish
 
-**目標：** 弄懂一個溫度值怎麼從 I2C 晶片走到 Redfish 和網頁。
+**目標：** 在 QEMU 改溫度，沿路每一層都看得到新的值。
 
-資料流是：硬體 → kernel hwmon → dbus-sensors → D-Bus → bmcweb → Redfish 和 Web UI。entity-manager 負責用 JSON 描述板子上有什麼，dbus-sensors 看到描述後才去讀。
+資料流：硬體 → kernel hwmon → dbus-sensors → D-Bus → bmcweb → Redfish 和 Web UI。entity-manager 用 JSON 描述板子上有什麼，dbus-sensors 看到描述後才去讀。
 
 **讀什麼**
 
-- [Sensor architecture](https://github.com/openbmc/docs/blob/master/architecture/sensor-architecture.md)：說明的是較早的 phosphor-hwmon，但 D-Bus 上的樣子大致相同
-- [entity-manager README](https://github.com/openbmc/entity-manager/blob/master/README.md) 和 [My First Sensors](https://github.com/openbmc/entity-manager/blob/master/docs/my_first_sensors.md)
-- [Probe grammar](https://github.com/openbmc/entity-manager/blob/master/docs/probe_grammar.md)
+- [entity-manager README](https://github.com/openbmc/entity-manager/blob/master/README.md)、[My First Sensors](https://github.com/openbmc/entity-manager/blob/master/docs/my_first_sensors.md)、[Probe grammar](https://github.com/openbmc/entity-manager/blob/master/docs/probe_grammar.md)
 - [dbus-sensors README](https://github.com/openbmc/dbus-sensors/blob/master/README.md)
+- [Sensor architecture](https://github.com/openbmc/docs/blob/master/architecture/sensor-architecture.md)：講的是較早的 phosphor-hwmon，但 D-Bus 上的樣子大致相同
 
-**動手做：在 QEMU 改溫度，看它一路傳到 Redfish**（⚠️ 未實測，從原始碼推出來的）
+**這一步換用 `evb-ast2600`：** QEMU 和 kernel device tree 都在它的 I2C bus 8、位址 `0x4d` 放了一顆溫度感測器，image 也包含 Web UI。官方 Jenkins 目前沒有提供這個 machine 的 image，要自己編。
 
-這裡換用 `evb-ast2600`，因為 QEMU 和 kernel device tree 都在它的 I2C bus 8、位址 `0x4d` 放了一顆溫度感測器。它的 image 也有 Web UI，Romulus 沒有。
-
-1. 在 `openbmc` 目錄執行 `. setup evb-ast2600`，在 `conf/local.conf` 加上這兩行，再編 `obmc-phosphor-image`：
+1. `. setup evb-ast2600` 後，在 `conf/local.conf` 加上：
 
    ```bash
    VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
    VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
    ```
 
-2. 開機：
-
-   ```bash
-   cp tmp/deploy/images/evb-ast2600/obmc-phosphor-image-evb-ast2600.static.mtd ~/openbmc-lab/evb.mtd
-   cd ~/openbmc-lab
-   ./qemu-system-arm -M ast2600-evb -nographic \
-     -drive file=./evb.mtd,format=raw,if=mtd \
-     -net nic \
-     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostname=qemu
-   ```
-
-3. 在 BMC 上先確認 kernel 看得到它：`cat /sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input`。
-4. 建立 `/etc/entity-manager/configurations/qemu.json`（目錄不存在就先 `mkdir -p`）：
+2. 編好後開機，`-M` 換成 `ast2600-evb`，拿掉 `-m 256`。
+3. 在 BMC 上建立 `/etc/entity-manager/configurations/qemu.json`，再執行 `systemctl restart xyz.openbmc_project.EntityManager.service`：
 
    ```json
    {
@@ -334,127 +356,301 @@ systemctl cat obmc-host-start@0.target
    }
    ```
 
-5. 執行 `systemctl restart xyz.openbmc_project.EntityManager.service`，再看 D-Bus：
+4. 按 `Ctrl+a` 再按 `c` 進 QEMU monitor，用 `info qom-tree` 找到 `tmp105` 的路徑，再執行 `qom-set <路徑> temperature 42000`（單位是千分之一度）。
 
-   ```bash
-   busctl tree xyz.openbmc_project.HwmonTempSensor
-   busctl get-property xyz.openbmc_project.HwmonTempSensor \
-     /xyz/openbmc_project/sensors/temperature/QEMU_Temp \
-     xyz.openbmc_project.Sensor.Value Value
-   ```
+**內容**
 
-6. 按 `Ctrl+a` 再按 `c` 進 QEMU monitor，用 `info qom-tree` 找出 `tmp105` 的路徑，然後改溫度，單位是千分之一度：
+- [ ] 腳本：透過 QEMU 的 QMP 介面改溫度，不靠手動輸入
+- [ ] JSON 設定檔收進自己的 layer，不只留在 BMC 上
+- [ ] 測試先寫：設定三個溫度，每一層的值都要落在感測器解析度的誤差內
 
-   ```text
-   qom-set <tmp105 的路徑> temperature 42000
-   ```
+**驗收標準**
 
-   再按一次 `Ctrl+a`、`c` 回到 BMC。
-
-7. 從 Redfish 的 `Chassis` 走到 `Sensors` 找到同一個值，再用瀏覽器開 `https://127.0.0.1:2443` 看 Web UI。憑證是自簽的，瀏覽器會警告。
-
-**過關標準**
-
-- [ ] 改了 QEMU 的溫度後，sysfs、D-Bus 和 Redfish 三個地方都看得到新的值
-- [ ] 在 JSON 加上 threshold，讓溫度超過時 D-Bus 上的警告 property 變成 `true`
+- [ ] 量測端是 Redfish：`Chassis` 底下的 `Sensors` 讀到新的溫度
+- [ ] 中間三層也各量一次：sysfs 的 `temp1_input`、D-Bus 的 `Value`、Redfish 的 `Reading`
+- [ ] 記下從改溫度到 Redfish 更新要幾秒
 
 ---
 
-## 階段 7：底層與移植
+## Step 9：溫度門檻與事件
 
-**目標：** 知道從通電到 systemd 之間發生什麼事，並加出一個自己的 machine。
+**目標：** 溫度過高時，D-Bus 和 Redfish 都會反映出來。
 
 **讀什麼**
 
-- [Bootlin Embedded Linux 教材](https://bootlin.com/doc/training/embedded-linux/embedded-linux-slides.pdf)：bootloader、kernel、device tree、root filesystem 四章
-- [Linux and the Devicetree](https://docs.kernel.org/devicetree/usage-model.html)：kernel 怎麼用 device tree
+- [Sensor.Threshold 介面](https://github.com/openbmc/phosphor-dbus-interfaces/tree/master/yaml/xyz/openbmc_project/Sensor/Threshold)
+- dbus-sensors 的 [Thresholds.cpp](https://github.com/openbmc/dbus-sensors/blob/master/src/Thresholds.cpp)
+
+**內容**
+
+- [ ] 在 Step 8 的 JSON 加上 `Thresholds`（warning 和 critical）
+- [ ] 餵一段溫度曲線，錄下每個警告出現和解除的時間點
+- [ ] 同一段曲線餵給 Step 2 的函式庫，比較兩邊的判斷
+
+**驗收標準**
+
+- [ ] 量測端是 D-Bus：`WarningAlarmHigh` 和 `CriticalAlarmHigh` 在該變的時候變
+- [ ] 量測端是 Redfish：感測器的 `Status` 跟著改變
+- [ ] 和 Step 2 函式庫的每一筆差異都說得出原因
+
+---
+
+## Step 10：FRU 資料
+
+**目標：** 在 EEPROM 寫入板子的身分資料，讓 entity-manager 依內容決定要載入哪份設定。這取代 Step 8 裡的 `"Probe": "TRUE"`。
+
+QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
+
+**讀什麼**
+
+- [My First Sensors](https://github.com/openbmc/entity-manager/blob/master/docs/my_first_sensors.md) 的 FruDevice 部分
+- [Associations](https://github.com/openbmc/entity-manager/blob/master/docs/associations.md)
+
+**內容**
+
+- [ ] 產生 IPMI FRU 格式的工具，測試先寫 checksum 和長度錯誤的情況
+- [ ] 把 `Probe` 改成比對 `xyz.openbmc_project.FruDevice` 的產品名稱
+
+**驗收標準**
+
+- [ ] 量測端是 D-Bus：`xyz.openbmc_project.FruDevice` 底下出現自己寫的產品名稱
+- [ ] 產品名稱對的時候感測器出現，改成別的名稱就不出現
+
+---
+
+## Step 11：在 bmcweb 加一個欄位
+
+**目標：** 讓 Redfish 顯示 Step 7 的開機次數，走完 daemon 到 API 的整條路。
+
+**讀什麼**
+
+- bmcweb 的 [DEVELOPING](https://github.com/openbmc/bmcweb/blob/master/DEVELOPING.md)、[D-Bus usage](https://github.com/openbmc/bmcweb/blob/master/docs/DBUS_USAGE.md)、[Common errors](https://github.com/openbmc/bmcweb/blob/master/docs/COMMON_ERRORS.md)、[Testing](https://github.com/openbmc/bmcweb/blob/master/docs/TESTING.md)
+- [OEM schemas](https://github.com/openbmc/bmcweb/blob/master/docs/OEM_SCHEMAS.md)：上游通常不收自訂欄位，這裡只在自己的 image 裡做
+
+**內容**
+
+- [ ] 在 `Managers/bmc` 的 `Oem` 底下加欄位，讀取用非同步方式
+- [ ] daemon 不存在時省略欄位，不能回 500
+- [ ] 說明 callback 裡的物件為什麼還活著
+
+**驗收標準**
+
+- [ ] 量測端是 Redfish：重開機後數字加 1，和 `busctl` 讀到的相同
+- [ ] 停掉開機計數器，`Managers/bmc` 仍回 200
+- [ ] Step 4 的測試全過
+
+---
+
+## Step 12：開機流程時間軸
+
+**目標：** 說得出從通電到 Ready 之間，每一段是誰在做事、花多久。
+
+**讀什麼**
+
+- [Bootlin Embedded Linux 教材](https://bootlin.com/doc/training/embedded-linux/embedded-linux-slides.pdf)：bootloader、kernel、root filesystem
 - [Flash layout](https://github.com/openbmc/docs/blob/master/architecture/code-update/flash-layout.md)：唯讀的 squashfs 加上可寫的 overlay
+
+**內容**
+
+- [ ] 工具：讀 console log，標出 SPL、U-Boot、kernel、initramfs、systemd 的起點
+- [ ] 用 `systemd-analyze` 找出最慢的幾個服務
+
+**驗收標準**
+
+- [ ] 量測端是 console log：五段都有起點，加起來和 Step 8 量到的開機時間相符
+- [ ] 重跑五次，每一段都寫下範圍
+
+---
+
+## Step 13：改 device tree
+
+**目標：** 用 device tree 決定 kernel 看得到哪些裝置。
+
+**讀什麼**
+
+- [Linux and the Devicetree](https://docs.kernel.org/devicetree/usage-model.html)
 - [Kernel development](https://github.com/openbmc/docs/blob/master/kernel-development.md)：OpenBMC 的 upstream first 原則
-- [QEMU 的 Aspeed 機型](https://www.qemu.org/docs/master/system/arm/aspeed.html)：哪些板子可以模擬
-- [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md)：官方已不再維護，看概念就好，語法和 kernel 版本都舊了
 
-**動手做**（⚠️ 未實測，從原始碼推出來的）
+**內容**
 
-1. **看開機 log：** 存下 `evb-ast2600` 從通電到登入的完整輸出，標出 SPL、U-Boot、kernel、initramfs、systemd 各從哪一行開始。
-2. **改 device tree：**
-   - 先移走階段 6 的 `qemu.json`，不然 dbus-sensors 會自己把裝置加回來。
-   - 用 `devtool modify linux-aspeed` 取出 kernel，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點，重編後開機，確認 sysfs 裡的感測器消失。
-   - 執行 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device`，手動把它加回來。
-3. **加一個新 machine：** 複製 `meta-evb/meta-evb-aspeed/meta-evb-ast2600`，改名成自己的 layer，再改這幾處：
-   - `conf/machine/` 裡的檔名
-   - `conf/layer.conf` 裡的 layer 名稱
-   - `conf/templates/default/` 裡 `bblayers.conf.sample` 的路徑和 `local.conf.sample` 的 `MACHINE`
+- [ ] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點
+- [ ] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來
+- [ ] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
 
-   最後執行 `. setup <新名稱>` 編譯，仍用 `-M ast2600-evb` 開機。
+**驗收標準**
 
-**過關標準**
-
-- [ ] 登入畫面顯示自己的 machine 名稱
+- [ ] 量測端是 sysfs：`/sys/bus/i2c/devices/8-004d` 隨 device tree 消失和出現
 - [ ] 說得出 device tree 和 entity-manager 都在描述硬體，各自該放什麼
 
 ---
 
-## 階段 8：除錯與貢獻
+## Step 14：I2C 溫度感測器驅動
 
-**目標：** 能自己查出 daemon 為什麼壞掉，並把修正送回社群。
+**目標：** 寫一支自己的 hwmon 驅動，取代 kernel 內建的 `lm75`。
 
 **讀什麼**
 
-- [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md)：用 Docker 跑和官方一樣的檢查
-- [OpenBMC cheatsheet](https://github.com/openbmc/docs/blob/master/cheatsheet.md)：SDK、gdb、core dump、build log 在哪裡
-- [Andrew Jeffery 的開發流程筆記](https://amboar.github.io/notes/2022/01/13/openbmc-development-workflow.html)（2022 年）：`devtool` 搭配 gdb 的實際流程
-- [CONTRIBUTING](https://github.com/openbmc/docs/blob/master/CONTRIBUTING.md)、[Gerrit setup](https://github.com/openbmc/docs/blob/master/development/gerrit-setup.md)
+- [Implementing I2C device drivers](https://docs.kernel.org/i2c/writing-clients.html)
+- [hwmon kernel API](https://docs.kernel.org/hwmon/hwmon-kernel-api.html)
+- QEMU 的 [tmp105.c](https://github.com/qemu/qemu/blob/master/hw/sensor/tmp105.c)：這顆晶片在模擬器裡的行為
 
-**動手做**
+**內容**
 
-1. 在本機跑一個 repo 的單元測試：
+- [ ] 驅動使用自己的 `compatible` 字串，用 `devm_hwmon_device_register_with_info` 註冊
+- [ ] 溫度換算寫成獨立函式，先測負數和邊界值
+- [ ] 做成 out-of-tree module，用 recipe 加進 image
 
-   ```bash
-   mkdir ci_test_area && cd ci_test_area
-   git clone https://github.com/openbmc/openbmc-build-scripts.git
-   git clone https://github.com/openbmc/phosphor-state-manager
-   WORKSPACE=$(pwd) UNIT_TEST_PKG=phosphor-state-manager \
-     ./openbmc-build-scripts/run-unit-test-docker.sh
-   ```
+**驗收標準**
 
-2. 故意讓階段 5 的 daemon 當掉，拿到 core dump，用 gdb 找出出錯的那一行。
-3. 在 [Gerrit](https://gerrit.openbmc.org/) 讀三個已經合併的小改動，看 reviewer 在意什麼。
-4. 從標了 [bitesize](https://github.com/issues?q=is%3Aopen+is%3Aissue+user%3Aopenbmc+label%3Abitesize) 的 issue 挑一個，或修一處過時的文件，下一節就有幾個現成的。
-
-**送出第一個 patch 之前**
-
-- 要先簽 CLA（貢獻者授權協議）。
-- 雇主如果是晶片、韌體、伺服器或硬體廠商，或雲端服務業者，必須由公司簽 Corporate CLA。
-- 每個 commit 都要有 `Signed-off-by`，commit message 要寫 `Tested:` 說明怎麼測的。
-
-**過關標準**
-
-- [ ] 單元測試在本機全部通過
-- [ ] 說得出一個 crash 從 `journalctl`、core dump 到原始碼的追查步驟
-- [ ] （選做）有一個改動送上 Gerrit，並回覆過 review 意見
+- [ ] 量測端是 Redfish：Step 8 的測試不改，換成自己的驅動也全過
+- [ ] 和內建 `lm75` 在十個溫度點的讀數相同
+- [ ] `checkpatch.pl` 沒有 error
 
 ---
 
-## 官方文件和現況不一樣的地方
+## Step 15：移植一個新 machine
 
-照舊教學做卻不成功時，先看這張表。
+**目標：** 建立自己的 machine，把前面做的東西整合成一台「自己的」BMC。
 
-| 文件或舊教學說的 | 2026-12-22 的原始碼 |
+**讀什麼**
+
+- `meta-evb/meta-evb-aspeed/meta-evb-ast2600`：最小的參考範本
+- [QEMU 的 Aspeed 機型](https://www.qemu.org/docs/master/system/arm/aspeed.html)
+- [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md)：官方已不再維護，看概念就好
+
+**內容**
+
+- [ ] 複製範本 layer，改 machine 檔名、layer 名稱、`bblayers.conf.sample` 和 `local.conf.sample`
+- [ ] 自己的 device tree 檔案，不再借用 EVB 的
+- [ ] 納入 Step 7 的服務、Step 10 的設定和 Step 14 的驅動
+- [ ] 移植筆記：真的板子拿到電路圖後，還要多做哪些事
+
+**驗收標準**
+
+- [ ] 量測端是 BMC：`/etc/os-release` 的 `OPENBMC_TARGET_MACHINE` 是自己的名稱
+- [ ] 前面所有 step 的測試在這個 machine 上全過
+- [ ] 從乾淨的 clone 照 README 做，別人也編得出來
+
+---
+
+## Step 16：追一個 crash
+
+**目標：** 用正式的流程，從 core dump 找到出錯的那一行。
+
+**讀什麼**
+
+- [OpenBMC cheatsheet](https://github.com/openbmc/docs/blob/master/cheatsheet.md)：SDK、gdb、core dump
+- [Andrew Jeffery 的開發流程筆記](https://amboar.github.io/notes/2022/01/13/openbmc-development-workflow.html)（2022 年）
+
+**內容**
+
+- [ ] 在開機計數器放一個 use-after-free，像 Step 2 提到的 lambda capture 問題
+- [ ] 取得 core dump，用 cross gdb 看 backtrace
+- [ ] 修好後補上抓得到這個 bug 的測試
+
+**驗收標準**
+
+- [ ] 量測端是 gdb：backtrace 指到正確的檔案和行號
+- [ ] 新測試在修正前失敗、修正後通過
+
+---
+
+## Step 17：自動化測試
+
+**目標：** 每個 PR 都自動編服務、跑單元測試、開機檢查。
+
+**讀什麼**
+
+- [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md)
+- [openbmc-test-automation](https://github.com/openbmc/openbmc-test-automation)：官方的 Robot Framework 測試
+
+**已知的坑**（✅ 實測）：官方文件的 `run-unit-test-docker.sh` 需要 Python 的 `sh` 套件，沒裝會停在 `ModuleNotFoundError: No module named 'sh'`。Ubuntu 用 `sudo apt install python3-sh`。
+
+**內容**
+
+- [ ] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
+- [ ] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
+
+**驗收標準**
+
+- [ ] 量測端是 CI：故意弄壞開機計數器的 PR 會失敗，修好後通過
+- [ ] 連跑十次沒有不穩定的測試
+
+---
+
+## Step 18：準備一個上游 patch
+
+**目標：** 做一個符合 OpenBMC 規範、可以送審的小改動。要不要真的送出，另外決定。
+
+**讀什麼**
+
+- [CONTRIBUTING](https://github.com/openbmc/docs/blob/master/CONTRIBUTING.md)、[Gerrit setup](https://github.com/openbmc/docs/blob/master/development/gerrit-setup.md)
+
+**題目來源：** [文件和現況不一樣的地方](#文件和現況不一樣的地方)就有幾個現成的，也可以找標了 [bitesize](https://github.com/issues?q=is%3Aopen+is%3Aissue+user%3Aopenbmc+label%3Abitesize) 的 issue。
+
+**內容**
+
+- [ ] 讀三個已經合併的類似改動，整理 reviewer 在意什麼
+- [ ] commit message 有標題、原因、`Tested:` 和 `Signed-off-by`
+
+**驗收標準**
+
+- [ ] 量測端是官方工具：格式檢查和單元測試全過
+- [ ] 改動能套用在當天的 `master` 上
+
+**送出前要知道：** 必須先簽 CLA。雇主是晶片、韌體、伺服器或硬體廠商，或雲端服務業者時，要由公司簽 Corporate CLA。
+
+---
+
+## 實測紀錄
+
+2026-12-22 在 GitHub Actions 的 `ubuntu-24.04` runner（4 vCPU、16 GB 記憶體）執行。重跑方式：在 Actions 頁手動觸發 [Verify roadmap](.github/workflows/verify-roadmap.yml)。
+
+| 項目 | 結果 |
 | --- | --- |
-| [Web UI 教學](https://github.com/openbmc/docs/blob/master/development/web-ui.md)叫你在 Romulus 的 QEMU 開網頁 | [romulus.conf](https://github.com/openbmc/openbmc/blob/master/meta-ibm/meta-romulus/conf/machine/romulus.conf) 為了省 flash 已拿掉 Web UI，改用 `evb-ast2600` |
-| image 在 `build/tmp/deploy/...` | [setup](https://github.com/openbmc/openbmc/blob/master/setup) 預設用 `build/<machine>/`，所以在 `build/<machine>/tmp/deploy/...` |
+| Step 1 開機，官方 QEMU 11.0.2 | ✅ 60 秒出現登入畫面，70 秒到 Ready |
+| Step 1 開機，Ubuntu 套件 QEMU 8.2.2 | ✅ 80 秒出現登入畫面，88 秒到 Ready |
+| 官方 QEMU 直接執行 | ⚠️ 缺 `libfdt.so.1`，裝 `libfdt1` 後正常 |
+| Step 3 的 Redfish 和 IPMI 指令 | ✅ 都有回應，兩邊都說主機是關機 |
+| Step 4 的 `busctl` 指令 | ✅ 都成功，時間和 Redfish 相符 |
+| Romulus 沒有 Web UI | ✅ 首頁回 401，不是網頁 |
+| `/xyz/...` REST 預設關閉 | ✅ 回 404 |
+| Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過；實際執行範例的檢查還沒通過 |
+| Step 17 官方單元測試腳本 | ⬜ 裝了 `sh` 套件後重跑中，還沒有結果 |
+| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 第一次在 1 分鐘內失敗：`zlib-1.4.tar.gz` 下載後 checksum 不符，BitBake 停止，正在查 |
+
+使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
+
+**還沒實測：** Step 7 到 16 的練習、Step 8 的整條感測器路徑、Gerrit 頁面，以及上表沒列到的指令。
+
+## 文件和現況不一樣的地方
+
+| 文件說的 | 2026-12-22 的狀況 |
+| --- | --- |
+| [Web UI 教學](https://github.com/openbmc/docs/blob/master/development/web-ui.md)叫你在 Romulus 的 QEMU 開網頁 | [romulus.conf](https://github.com/openbmc/openbmc/blob/master/meta-ibm/meta-romulus/conf/machine/romulus.conf) 為了省 flash 已拿掉 Web UI |
+| image 在 `build/tmp/deploy/...` | [setup](https://github.com/openbmc/openbmc/blob/master/setup) 預設用 `build/<machine>/tmp/deploy/...` |
 | [cheatsheet](https://github.com/openbmc/docs/blob/master/cheatsheet.md) 寫 `busctl call <path> <interface> <object> <method>` | 正確順序是 service、object、interface、method |
 | 用 `curl https://<bmc>/xyz/openbmc_project/...` 查資料 | bmcweb 的 [`rest` 選項](https://github.com/openbmc/bmcweb/blob/master/meson.options)預設關閉，改用 Redfish |
-| [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md) 用 `_prepend_` 語法和 4.13 kernel | 現在的語法是 `:prepend:`，kernel 是 [6.18](https://github.com/openbmc/openbmc/blob/master/meta-aspeed/recipes-kernel/linux/linux-aspeed_git.bb) |
+| [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md) 用 `_prepend_` 語法和 4.13 kernel | 語法是 `:prepend:`，kernel 是 [6.18](https://github.com/openbmc/openbmc/blob/master/meta-aspeed/recipes-kernel/linux/linux-aspeed_git.bb) |
+| [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md) 只提到要裝 Docker | 還需要 Python 的 `sh` 套件 |
+
+## 決策記錄
+
+| 日期 | 決定 | 原因 |
+| --- | --- | --- |
+| 2026-12-22 | Step 1 到 7 用 Romulus | 官方 CI 每次都測它，而且有現成 image |
+| 2026-12-22 | Step 8 起用 `evb-ast2600` | QEMU 有溫度感測器和 EEPROM，device tree 也對得上 |
+| 2026-12-22 | D-Bus 服務先在電腦上做，再進 image | 不用等編譯，改一次幾秒就能測 |
+
+## 後續清單
+
+做某個 step 時發現、但不屬於那個 step 的事，先記在這裡。
+
+- [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
+- [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
+- [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)
 
 ## 其他資源
 
 - [OpenBMC 文件首頁](https://github.com/openbmc/docs/blob/master/README.md)：有 mailing list 和 Discord 的連結
-- [OpenBMC Guide Tutorial](https://michaeltien8901.github.io/openbmc-guide-tutorial)：非官方的英文教學，從入門到移植都有。內容沒有逐一查證，和官方不同時以官方為準
-
-## 還沒確認的事
-
-- 所有指令都還沒實際執行過，第一次照做時請把結果記下來。
-- 撰寫時連不上 Jenkins 和 Gerrit，沒能確認階段 0 的下載檔和 Gerrit 頁面。
-- 階段 5、6、7 的練習是自訂的，細節可能要微調。
-- Ubuntu 24.04 內建的編譯器能不能直接編 sdbusplus，還不清楚。
+- [OpenBMC Guide Tutorial](https://michaeltien8901.github.io/openbmc-guide-tutorial)：非官方的英文教學，沒有逐一查證，和官方不同時以官方為準
