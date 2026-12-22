@@ -77,7 +77,8 @@ jobs:
             fi
             echo "BUILD FAILED with $cxx"; tail -15 setup.log; grep -m5 -A3 "error:" ninja.log
           done
-          dbus-run-session -- bash -c '
+          # 不在桌面登入環境裡時，sd-bus 會選 system bus，所以明講要用 session bus
+          DBUS_STARTER_BUS_TYPE=session dbus-run-session -- bash -c '
             ./build/example/calculator-server & sleep 1
             busctl --user tree net.poettering.Calculator
             busctl --user call net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator Multiply xx 6 7
@@ -92,6 +93,8 @@ jobs:
     steps:
       - name: Run the documented command
         run: |
+          # 文件沒寫：腳本需要 Python 的 sh 套件
+          sudo apt-get install -y -qq python3-sh > /dev/null
           mkdir ci_test_area && cd ci_test_area
           git clone -q https://github.com/openbmc/openbmc-build-scripts.git
           git clone -q https://github.com/openbmc/phosphor-state-manager
