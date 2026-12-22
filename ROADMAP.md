@@ -227,7 +227,7 @@ busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc
 **已知的坑**（✅ 實測，Ubuntu 24.04）
 
 - 照 sdbusplus README 裝套件後，`meson setup` 會停在 `Boost is required when examples are enabled`。再裝 `libboost-all-dev` 就能用 GCC 13.3 編過範例。
-- 範例預設連到哪一條 bus 看環境而定。在沒有桌面登入的環境會連到 system bus，然後因權限失敗。
+- 範例預設連到哪一條 bus 看環境而定。在沒有桌面登入的環境會連到 system bus，然後因權限失敗。先設 `DBUS_STARTER_BUS_TYPE=session` 就會連到 session bus。
 
 **內容**
 
@@ -613,11 +613,12 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 官方 QEMU 直接執行 | ⚠️ 缺 `libfdt.so.1`，裝 `libfdt1` 後正常 |
 | Step 3 的 Redfish 和 IPMI 指令 | ✅ 都有回應，兩邊都說主機是關機 |
 | Step 4 的 `busctl` 指令 | ✅ 都成功，時間和 Redfish 相符 |
+| Step 6 的 AppArmor 設定 | ✅ 不改會停在 `User namespaces are not usable by BitBake`，改了就能往下編 |
 | Romulus 沒有 Web UI | ✅ 首頁回 401，不是網頁 |
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
-| Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過；實際執行範例的檢查還沒通過 |
-| Step 17 官方單元測試腳本 | ⬜ 裝了 `sh` 套件後重跑中，還沒有結果 |
-| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 第一次在 1 分鐘內失敗：`zlib-1.4.tar.gz` 下載後 checksum 不符，BitBake 停止，正在查 |
+| Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
+| Step 17 官方單元測試腳本 | ⏳ 沒裝 Python 的 `sh` 套件時失敗；裝了以後重跑中，還沒有結果 |
+| Step 6、8 在免費 runner 上編 `evb-ast2600` | ⏳ 第一次在 1 分鐘內失敗：`zlib-1.4.tar.gz` 下載後 checksum 不符，BitBake 停止。第二次執行中，還沒有結果 |
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
