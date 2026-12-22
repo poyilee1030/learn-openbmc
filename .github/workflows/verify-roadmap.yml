@@ -40,9 +40,62 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass ipmitool jq qemu-system-arm libslirp0 libpixman-1-0
+          sudo apt-get install -y -qq sshpass ipmitool jq qemu-system-arm libfdt1 libslirp0 libpixman-1-0
           qemu-system-arm --version | head -1
       - name: Boot and check
         run: |
           if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
           scripts/verify-boot.sh "$Q" obmc-phosphor-image-romulus.static.mtd
+
+  # 階段 5：Ubuntu 24.04 內建的工具能不能直接編 sdbusplus，並跑起 Calculator 範例？
+  sdbusplus-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    steps:
+      - name: Packages from the sdbusplus README
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git meson libtool pkg-config g++ libsystemd-dev \
+            python3 python3-pip python3-yaml python3-mako python3-inflection > /dev/null
+          g++ --version | head -1; meson --version
+          git clone -q --depth 1 https://github.com/openbmc/sdbusplus; git -C sdbusplus log -1 --format=%H
+      - name: README packages only
+        continue-on-error: true
+        run: cd sdbusplus && meson setup build-readme 2>&1 | tail -25
+      - name: Library and calculator example
+        run: |
+          sudo apt-get install -y -qq libboost-all-dev > /dev/null
+          cd sdbusplus
+          for cxx in g++ g++-14; do
+            command -v $cxx || sudo apt-get install -y -qq $cxx > /dev/null
+            echo "=== $($cxx --version | head -1)"
+            rm -rf build
+            if CXX=$cxx CC=${cxx/g++/gcc} meson setup build -Dtests=disabled > setup.log 2>&1 &&
+               ninja -C build example/calculator-server example/calculator-client > ninja.log 2>&1; then
+              echo "BUILD OK with $cxx"; break
+            fi
+            echo "BUILD FAILED with $cxx"; tail -15 setup.log; grep -m5 -A3 "error:" ninja.log
+          done
+          dbus-run-session -- bash -c '
+            ./build/example/calculator-server & sleep 1
+            busctl --user tree net.poettering.Calculator
+            busctl --user call net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator Multiply xx 6 7
+            busctl --user get-property net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator LastResult
+            kill %1'
+
+  # 階段 8：在本機用 Docker 跑 phosphor-state-manager 的單元測試
+  unit-test-docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: {}
+    steps:
+      - name: Run the documented command
+        run: |
+          mkdir ci_test_area && cd ci_test_area
+          git clone -q https://github.com/openbmc/openbmc-build-scripts.git
+          git clone -q https://github.com/openbmc/phosphor-state-manager
+          set -o pipefail
+          WORKSPACE=$(pwd) UNIT_TEST_PKG=phosphor-state-manager \
+            ./openbmc-build-scripts/run-unit-test-docker.sh > ../ci.log 2>&1 || rc=$?
+          echo "exit code: ${rc:-0}"; tail -80 ../ci.log; exit ${rc:-0}
