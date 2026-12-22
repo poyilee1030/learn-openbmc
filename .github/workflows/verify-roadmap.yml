@@ -78,7 +78,9 @@ jobs:
             echo "BUILD FAILED with $cxx"; tail -15 setup.log; grep -m5 -A3 "error:" ninja.log
           done
           # 不在桌面登入環境裡時，sd-bus 會選 system bus，所以明講要用 session bus
-          DBUS_STARTER_BUS_TYPE=session dbus-run-session -- bash -c '
+          # 要在 dbus-run-session 裡面設，因為它啟動時會清掉這個變數
+          dbus-run-session -- bash -c '
+            export DBUS_STARTER_BUS_TYPE=session
             ./build/example/calculator-server & sleep 1
             busctl --user tree net.poettering.Calculator
             busctl --user call net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator Multiply xx 6 7

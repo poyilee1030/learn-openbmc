@@ -48,6 +48,18 @@ jobs:
           SSTATE_DIR = "/home/runner/bb/sstate"
           CONF
           bitbake -e phosphor-state-manager | grep ^SRC_URI=
+      - name: Where does the zlib source still match its checksum?
+        continue-on-error: true
+        run: |
+          grep sha256sum openbmc/meta/recipes-core/zlib/zlib_*.bb
+          mkdir -p ~/probe && cd ~/probe
+          for u in https://zlib.net/zlib-1.4.tar.gz https://zlib.net/fossils/zlib-1.4.tar.gz \
+                   https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz \
+                   https://downloads.yoctoproject.org/mirror/sources/zlib-1.4.tar.gz \
+                   https://mirrors.edge.kernel.org/yocto-sources/zlib-1.4.tar.gz; do
+            rm -f f; code=$(curl -sL -m 60 -o f -w '%{http_code}' "$u")
+            echo "$code $u"; [ -f f ] && { ls -l f | awk '{print $5}'; file -b f | cut -c1-100; sha256sum f; }
+          done; true
       - name: Restore shared state
         uses: actions/cache/restore@v4
         with:
