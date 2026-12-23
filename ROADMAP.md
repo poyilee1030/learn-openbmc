@@ -209,7 +209,7 @@ busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc
 
 **內容**
 
-- [x] 測試：自動讀兩邊的值，換算後必須相等。[`tools/redfish-trace`](tools/redfish-trace) 還會確認 bmcweb 真的問過那個 property
+- [x] 測試：自動讀兩邊的值，換算後必須相等。[`tools/redfish-trace`](tools/redfish-trace) 用的是 bmcweb 自己從 D-Bus 聽到的值，所以也確認了它真的問過那個 property
 - [x] 追蹤表：至少五個 Redfish 欄位，各寫出 service、object path、interface、property，以及 [bmcweb](https://github.com/openbmc/bmcweb) 讀它的檔案和行號。做了七個：[`docs/redfish-dbus.md`](docs/redfish-dbus.md)
 - [x] 用 `busctl monitor` 錄下一次狀態改變的 signal。在教學頁的 4.6
 
@@ -690,6 +690,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | `bmc-status` 的結束碼分成三種：一致 0、不一致 1、問不到 2 | 問不到不代表電源有問題，混在一起會變成假警報 |
 | 2026-12-23 | 比三個說法：Redfish 的主機、Redfish 的機殼、IPMI | IPMI 和 Redfish 的機殼讀同一個 D-Bus 屬性，只比這兩個幾乎永遠一致；Redfish 的主機讀另一個，不同時要看得出是誰 |
 | 2026-12-23 | `redfish-trace` 除了比值，也錄 D-Bus 上的對話，確認 bmcweb 真的問過那個 property | 主機和機殼平常都是 `Off`，只比值的話，追蹤表寫反了也看不出來 |
+| 2026-12-23 | D-Bus 那一邊的值，用 bmcweb 剛才聽到的回答，不自己再讀一次 | 兩次讀取之間值可能剛好變了，例如開機失敗的那十幾秒，會把正常的變化誤報成不同 |
 | 2026-12-23 | 追蹤表寫死 OpenBMC 的路徑，不像 `bmc-status` 從首頁走 | 它講的就是 OpenBMC 內部的名稱，換一家的 BMC 本來就不能用。只有韌體編號每個 image 不同，用問的 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 

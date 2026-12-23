@@ -246,7 +246,7 @@ BMC 到 Ready 之後，在同一台機器上各問五次：
 | 七個欄位，Redfish 和 D-Bus 換算後相等，而且 bmcweb 真的問過那個 property | ✅ 兩種 QEMU 都是七個 |
 | 追蹤表的七個行號，那一行有那個 property 的名稱 | ✅ 從 GitHub 抓那一版來比 |
 | 只在 D-Bus 上把 `PowerRestorePolicy` 改成 `Restore` | ✅ Redfish 變成 `LastState` |
-| 七個 daemon 各停一次 | ✅ 每次都和下表相同，其他欄位不受影響，啟動後全部恢復 |
+| 七個 daemon 各停一次 | ✅ 狀態碼、少的欄位和 `Status.State` 都和下表相同，其他欄位不受影響，啟動後全部恢復 |
 | 錄一次狀態改變的 signal | ✅ `TransitioningToOn`、`TransitioningToOff`、`Off` |
 
 重跑方式：在 Actions 頁手動觸發 [Step 4](../.github/workflows/step04.yml)，或在自己的電腦上執行：
@@ -305,4 +305,7 @@ BMC 剛到 Ready，各拿一次。次數只算 bmcweb 發出去的：
 | 等一秒就能把兩頁的訊息分開 | 忙的時候會切錯。改成在兩頁之間送記號，訊息的順序是固定的 |
 | `row "$(...)" $?` 的 `$?` 是前一行的結果 | 同一行的 `$(...)` 先執行，`$?` 變成它的結束碼，所以永遠是通過。測試抓到的 |
 | BMC 上有一般 Linux 的指令 | 沒有 `timeout`、`jq`、Python，`head` 要寫 `-n 1` |
+| 等 Redfish 回答完，再去讀一次 D-Bus 來比就好 | 兩次之間值可能剛好變了，會誤報成不同。改用 bmcweb 自己聽到的那個回答 |
+| 韌體清單的第一個就是 BMC 的 | Romulus 只有一個，剛好對。有主機的機器還會列出主機的韌體，由別的 daemon 管。自己看程式審查出來的 |
+| `systemctl start` 回來，daemon 就能用了 | 它還要一點時間才會把資料放上 D-Bus。沒等就停下一個，問不到的欄位會算到下一個頭上 |
 | 停掉的 service 會一直停著 | 登記過 D-Bus activation 的，有人找就會再啟動，例如 ObjectMapper |

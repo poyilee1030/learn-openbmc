@@ -3,7 +3,7 @@
 每一列回答一個問題：Redfish 上的這個值，是 BMC 裡的哪一支程式給的。七個欄位來自七支不同的程式。
 
 - **怎麼讀：** service 是那支程式在 D-Bus 上的名字，object path 是它管的哪一個東西，interface 和 property 是那個東西的哪一個值。
-- **怎麼確認：** BMC 開著時執行 `tools/redfish-trace -v`。它會比對兩邊的值，也會確認 bmcweb 真的去問過那裡，並印出可以貼到 BMC 上執行的指令。
+- **怎麼確認：** BMC 開著時執行 `tools/redfish-trace -v`。它會錄下 bmcweb 去 D-Bus 問了誰、聽到什麼，換算後和 Redfish 說的比對，並印出可以貼到 BMC 上執行的指令。
 - **表上沒有的欄位：** 執行 `tools/redfish-trace /redfish/v1/...`，看 bmcweb 為了那一頁問了誰。
 - **行號：** 是 bmcweb `7a92009` 的，Romulus `3.2.0-dev-412-g851a1c4d56` 用的就是這一版。
 

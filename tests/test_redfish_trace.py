@@ -200,6 +200,12 @@ class RedfishTrace(unittest.TestCase):
         self.assertEqual(self.trace(), 2, self.out)
         self.assertRegex(self.out, r"問不到 +EthernetInterfaces\.MACAddress.*404")
 
+    def test_firmware_daemon_stopped(self):
+        page = f"{FIRMWARE}/3f02c098"
+        self.stopped("Software.BMC.Updater", page)
+        self.assertEqual(self.trace("-v"), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +FirmwareInventory\.Version.*404")
+
     def test_user_daemon_stopped_breaks_every_page(self):
         # 每一次登入，bmcweb 都要問它這個帳號是誰，所以連首頁都是 500
         broken = RECORDED["stop User.Manager"]["pages"]["/redfish/v1"]
@@ -333,12 +339,11 @@ class RedfishTrace(unittest.TestCase):
         self.assertRegex(self.out, r"問不到 +Systems\.PowerState +Off .*D-Bus：ServiceUnknown")
 
     def test_dbus_answers_without_the_property(self):
-        for row, page, name in ((f"{X}User.Manager /xyz/openbmc_project/user {X}User.AccountPolicy MinPasswordLength",
-                                 "/redfish/v1/AccountService", r"AccountService\.MinPasswordLength"),):
-            for question, reply in self.asked(page, row):
-                del reply["payload"]["data"][0]["MinPasswordLength"]
-            self.assertEqual(self.trace(), 2, self.out)
-            self.assertRegex(self.out, rf"問不到 +{name} .*回答裡沒有這個 property")
+        row = f"{X}User.Manager /xyz/openbmc_project/user {X}User.AccountPolicy MinPasswordLength"
+        for question, reply in self.asked("/redfish/v1/AccountService", row):
+            del reply["payload"]["data"][0]["MinPasswordLength"]
+        self.assertEqual(self.trace(), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +AccountService\.MinPasswordLength .*回答裡沒有這個 property")
 
     def test_never_answered(self):
         messages = self.scene["pages"][SYSTEM]["messages"]
@@ -346,6 +351,30 @@ class RedfishTrace(unittest.TestCase):
             messages.remove(reply)
         self.assertEqual(self.trace(), 2, self.out)
         self.assertRegex(self.out, r"問不到 +Systems\.PowerState .*沒有回答")
+
+    def test_first_try_fails_and_the_second_works(self):
+        messages = self.scene["pages"][SYSTEM]["messages"]
+        question, reply = next(self.asked(SYSTEM, HOST))
+        messages[:0] = [{**question, "cookie": 90001},
+                        {**reply, "type": "error", "reply_cookie": 90001, "error_name": "org.freedesktop.DBus.Error.NoReply"}]
+        self.assertEqual(self.trace(), 0, self.out)
+
+    def test_picks_the_right_object_out_of_many(self):
+        # GetManagedObjects 一次拿回所有網路卡。別張卡排在前面，不能拿錯
+        for message in self.scene["pages"][MANAGER + "/EthernetInterfaces/eth0"]["messages"]:
+            if "payload" in message and "/xyz/openbmc_project/network/eth0" in str(message["payload"].get("data")) and "reply_cookie" in message:
+                objects, = message["payload"]["data"]
+                other = json.loads(json.dumps(objects["/xyz/openbmc_project/network/eth0"]).replace('"data": "', '"data": "x'))
+                message["payload"]["data"] = [{"/xyz/openbmc_project/network/eth9": other, **objects}]
+                break
+        else:
+            self.fail("錄音裡沒有 GetManagedObjects 的回答")
+        self.assertEqual(self.trace(), 0, self.out)
+
+    def test_every_page_is_fetched_once(self):
+        self.trace()
+        pages = (self.dir / "asked").read_text().split()
+        self.assertEqual(len(pages), len(set(pages)), pages)
 
     def test_compares_with_what_bmcweb_heard(self):
         # 值可能在 bmcweb 回答完的下一刻就變了，例如 Step 3 的「開、失敗、關」。
@@ -418,6 +447,13 @@ class RedfishTrace(unittest.TestCase):
         self.assertIn(f"相符    FirmwareInventory.Version         {bmc['body']['Version']}", self.out)
         self.assertIn("/xyz/openbmc_project/software/3f02c098", self.out)
         self.assertNotIn("aaaa1111", self.out)
+
+    def test_strange_members(self):
+        for members in (None, "text", {"a": 1}, ["text", None, {}, {"@odata.id": None}]):
+            with self.subTest(members=members):
+                self.scene["pages"][FIRMWARE]["body"]["Members"] = members
+                self.assertEqual(self.trace(), 2)
+                self.assertEqual(self.verdicts()["FirmwareInventory.Version"], "問不到")
 
     def test_no_firmware_listed(self):
         self.scene["pages"][FIRMWARE]["body"]["Members"] = []
