@@ -23,7 +23,7 @@ h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
 .lead{font-size:1.2rem;line-height:1.8}
 .legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
 .legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
-code{font-family:var(--mono);font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
 table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
 th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
 th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -61,7 +61,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><span class="off">Step 2 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><a href="step02.html">Step 2 →</a></nav>
 
 <header>
 <span class="badge">Step 1</span>
@@ -522,7 +522,7 @@ mtd6: 08000000 00010000 "pnor"</pre></div>
 <details><summary>image 全是 0 和只有 1 MiB，為什麼一個要等到時限、一個馬上失敗？</summary><p>大小不對時 QEMU 自己會拒絕並結束，看得到。大小對的時候 QEMU 照樣模擬，CPU 只是跑不出東西，從外面看不出來，只能靠時限。</p></details>
 <details><summary>重跑兩次，一次快一次慢，差在五次量到的範圍內，要不要查？</summary><p>不用。什麼都沒改也會差這麼多，這樣的差距說明不了任何事。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><span class="off">Step 2 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><a href="step02.html">Step 2 →</a></nav>
 </div>
 </body>
 </html>

@@ -20,12 +20,17 @@ python3 tests/test_boot_bmc.py                       # 單元測試，不需要 
 python3 tests/test_accept_step01.py                  # 驗收腳本自己的測試
 scripts/boot-bmc.sh IMAGE                            # 開一台 BMC
 scripts/accept-step01.sh qemu-system-arm IMAGE       # Step 1 驗收，約 15 分鐘
+meson setup build threshold && meson test -C build   # Step 2 的函式庫，編譯並測試
+scripts/accept-step02.sh                             # Step 2 驗收，約半分鐘
+python3 tests/test_accept_step02.py                  # 它自己的測試，約兩分鐘
 ```
 
 ## 慣例
 
 - 結束碼：0 = 通過，1 = 沒通過，2 = 用法或環境有問題。
 - 文件、註解用繁體中文，commit 標題用英文。
-- 腳本要過 `shellcheck`。
+- 腳本要過 `shellcheck`，C++ 要過 `clang-format`（設定在 `.clang-format`，用 Ubuntu 24.04 的版本 18）。
+- C++ 照 OpenBMC 的寫法：C++23、`warning_level=3`、`werror=true`，名稱用 camelCase。`threshold/classic/` 是故意用 C++98 寫的對照組。
+- 測試 C++ 時也開 ASan 和 UBSan 跑一次，並設 `UBSAN_OPTIONS=halt_on_error=1`，不然 UBSan 只印訊息，結束碼還是 0。
 - image 和 QEMU 執行檔不進 repo。
 - `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。
