@@ -3,6 +3,7 @@
 #   login   console 印出登入提示後一直跑
 #   silent  什麼都不印，一直跑（像 image 壞掉、CPU 空轉）
 #   die     印一行錯誤就結束（像 image 大小不對）
+#   port    port 被佔住，印出 QEMU 的錯誤就結束
 #   broken  連 --version 都跑不起來（像缺 libfdt.so.1）
 if [ "$FAKE_QEMU" = broken ]; then
     echo "error while loading shared libraries: libfdt.so.1" >&2; exit 127
@@ -11,6 +12,9 @@ fi
 printf '%s\n' "$@" > "$FAKE_DIR/qemu.args"
 if [ "$FAKE_QEMU" = die ]; then
     echo "device requires 33554432 bytes, block backend provides 9 bytes" >&2; exit 1
+fi
+if [ "$FAKE_QEMU" = port ]; then
+    echo "qemu-system-arm: -net user: Could not set up host forwarding rule 'tcp:127.0.0.1:2222-:22'" >&2; exit 1
 fi
 while [ $# -gt 0 ]; do
     [ "$1" = -serial ] && serial=${2#file:}

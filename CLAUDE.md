@@ -17,8 +17,9 @@
 
 ```bash
 python3 tests/test_boot_bmc.py                       # 單元測試，不需要 QEMU 和 image
+python3 tests/test_accept_step01.py                  # 驗收腳本自己的測試
 scripts/boot-bmc.sh IMAGE                            # 開一台 BMC
-scripts/accept-step01.sh qemu-system-arm IMAGE       # Step 1 驗收，約半小時
+scripts/accept-step01.sh qemu-system-arm IMAGE       # Step 1 驗收，約 15 分鐘
 ```
 
 ## 慣例

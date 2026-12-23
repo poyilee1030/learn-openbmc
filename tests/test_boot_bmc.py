@@ -53,6 +53,13 @@ class BootBmc(unittest.TestCase):
     def leftovers(self):
         return subprocess.run(["pgrep", "-f", self.sleep], capture_output=True, text=True).stdout.split()
 
+    def wait_until(self, condition):
+        for _ in range(100):
+            if condition():
+                return
+            time.sleep(0.1)
+        self.fail("等不到")
+
     # --- 正常開機 ---
 
     def test_ready(self):
@@ -112,6 +119,10 @@ class BootBmc(unittest.TestCase):
         self.assertTrue(self.err.endswith("\n"), "console 停在提示符號時，也要換行再把終端機還給你")
         self.assertEqual(self.leftovers(), [])
 
+    def test_ssh_failure_shows_why(self):
+        self.assertEqual(self.run_script("-t", 3, self.image, states="refused"), 1)
+        self.assertIn("Permission denied (fake)", self.err)
+
     def test_quiesced_fails_without_waiting(self):
         # bmc_state_manager.cpp：進了 Quiesced，除了重開 BMC 就出不來，等下去沒有意義
         self.assertEqual(self.run_script("-t", 50, self.image, states="NotReady Quiesced"), 1)
@@ -136,15 +147,37 @@ class BootBmc(unittest.TestCase):
         for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
             with self.subTest(sig=sig.name):
                 proc = self.start("-t", 50, self.image, qemu="silent")
-                for _ in range(100):
-                    if self.leftovers():
-                        break
-                    time.sleep(0.1)
-                self.assertTrue(self.leftovers(), "QEMU 沒有跑起來")
+                self.wait_until(self.leftovers)
                 proc.send_signal(sig)
                 proc.communicate(timeout=30)
                 self.assertEqual(proc.returncode, code)
                 self.assertEqual(self.leftovers(), [])
+
+    def assert_stops_quickly(self, proc, sig, code):
+        began = time.monotonic()
+        proc.send_signal(sig)
+        proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, code)
+        self.assertLess(time.monotonic() - began, 5, "收到訊號後太久才結束")
+        self.assertEqual(self.leftovers(), [])
+
+    def test_signal_while_ssh_hangs(self):
+        # bash 要等前景的指令結束才處理訊號，SSH 不能放在前景等
+        proc = self.start(self.image, states="hang")
+        self.wait_until(lambda: (self.dir / "asked").exists())
+        self.assert_stops_quickly(proc, signal.SIGTERM, 143)
+
+    def test_signal_while_command_runs(self):
+        started = self.dir / "started"
+        proc = self.start(self.image, "--", "bash", "-c", f"touch {started}; exec sleep 30")
+        self.wait_until(started.exists)
+        self.assert_stops_quickly(proc, signal.SIGTERM, 143)
+
+    def test_command_can_still_be_interrupted(self):
+        # 背景執行的指令預設會忽略 INT，那樣在 -- bash 裡按 Ctrl+C 就沒有用
+        code = self.run_script(self.image, "--", "bash", "-c", "kill -INT $$; echo ignored")
+        self.assertEqual(code, 1)
+        self.assertNotIn("ignored", self.out)
 
     # --- 用法或環境有問題：一律 2，不能和「BMC 沒開起來」的 1 混在一起 ---
 
@@ -155,6 +188,11 @@ class BootBmc(unittest.TestCase):
             with self.subTest(args=[str(a) for a in args]):
                 self.assertEqual(self.run_script(*args), 2)
                 self.assertNotEqual(self.err, "")
+
+    def test_port_in_use(self):
+        self.assertEqual(self.run_script(self.image, qemu="port"), 2)
+        self.assertIn("Could not set up host forwarding rule", self.err)
+        self.assertIn("pgrep", self.err)
 
     def test_qemu_that_cannot_start_shows_why(self):
         self.assertEqual(self.run_script(self.image, qemu="broken"), 2)

@@ -6,7 +6,7 @@
 #
 #   -n 次數   好的 image 開機幾次，預設 5
 #
-# 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題
+# 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題，130 = 按了 Ctrl+C
 set -u
 
 RUNS=5
@@ -34,7 +34,12 @@ if leftover > /dev/null; then
 fi
 DIR=$(mktemp -d) || exit 2
 trap 'rm -rf "$DIR"' EXIT
+# 沒有這幾行的話，Ctrl+C 只會中斷正在開的那一台，接著又開下一台
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 FAILED=0
+: > "$DIR/table"
 
 row() { # row <名稱> <結果> <符不符合，0 是符合> <說明>
     local mark=✅
@@ -44,6 +49,18 @@ row() { # row <名稱> <結果> <符不符合，0 是符合> <說明>
 no_leftover() { # no_leftover <名稱>
     local pids
     pids=$(leftover) && row "$1" "留下 QEMU：${pids//$'\n'/ }" 1 "結束後不該有 $NAME"
+}
+
+report() { # 印出 Markdown 結果。沒開成功也要印，那時最需要看
+    # 秒數跟著 CPU 走，GitHub 每次給的機器也可能不同，所以一起印出來
+    echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1)"
+    grep -hE '^(QEMU|SHA-256|VERSION_ID): ' "$DIR/run1"
+    echo "$RUNS 次開機的範圍（秒），從啟動 QEMU 算：登入提示 $(range login)；Ready $(range Ready)"
+    echo "從 kernel 啟動算，BMC 自己記的：multi-user $(range multi-user)"
+    echo
+    echo "| 檢查 | 結果 | 符合 | 說明 |"
+    echo "| --- | --- | --- | --- |"
+    cat "$DIR/table"
 }
 
 # --- 好的 image ---
@@ -64,23 +81,30 @@ done
 range() { sed -n "s/^$1: \([0-9.]*\) 秒/\1/p" "$DIR"/run* | sort -n | sed -n '1p;$p' | paste -sd'~'; }
 slowest=$(range Ready)
 slowest=${slowest#*~}
-[ -n "$slowest" ] || { echo "沒有一次開到 Ready，壞 image 的部分不用測了" >&2; exit 1; }
+if [ -z "$slowest" ]; then
+    echo "沒有一次開到 Ready，壞 image 的部分不用測了" >&2
+    report
+    exit 1
+fi
 
 # --- 壞掉的 image ---
 # 時限給最慢一次的兩倍。給太短的話，好的 image 也會失敗，這一段就什麼都沒證明
 limit=$((${slowest%.*} * 2))
 size=$(stat -c %s "$IMAGE")
 
-head -c 1M "$IMAGE" > "$DIR/short.mtd"        # 下載到一半：大小不對
-truncate -s "$size" "$DIR/blank.mtd"          # 大小對，內容全是 0
-cp "$IMAGE" "$DIR/kernel.mtd"                 # 只弄壞 kernel：512 KiB 起是 kernel，
-dd if=/dev/zero of="$DIR/kernel.mtd" bs=64K seek=16 count=1 conv=notrunc status=none # 從 1 MiB 處清掉 64 KiB
+prepare() {
+    head -c 1M "$IMAGE" > "$DIR/short.mtd" && # 下載到一半：大小不對
+        truncate -s "$size" "$DIR/blank.mtd" && # 大小對，內容全是 0
+        cp "$IMAGE" "$DIR/kernel.mtd" && # 只弄壞 kernel：它從 512 KiB 開始，清掉 1 MiB 處的 64 KiB
+        dd if=/dev/zero of="$DIR/kernel.mtd" bs=64K seek=16 count=1 conv=notrunc status=none
+}
+prepare || { echo "準備不了壞掉的 image，磁碟滿了嗎？" >&2; exit 2; }
 
 for broken in short blank kernel; do
     case $broken in
-        short) name="只有前 1 MiB" ;;
-        blank) name="內容全是 0" ;;
-        kernel) name="kernel 被清掉 64 KiB" ;;
+        short) name="只有前 1 MiB" reason="device requires" ;;
+        blank) name="內容全是 0" reason="還沒到 Ready" ;;
+        kernel) name="kernel 被清掉 64 KiB" reason="Bad Data Hash" ;;
     esac
     began=$SECONDS
     echo "=== 壞 image：$name" >&2
@@ -88,20 +112,12 @@ for broken in short blank kernel; do
     code=$?
     took=$((SECONDS - began))
     cat "$DIR/err" >&2
-    # 結束碼一定要是 1：0 是誤判成功，2 是根本沒開始跑。多 10 秒留給複製 image 和清理
-    [ $code -eq 1 ] && [ $took -le $((limit + 10)) ]
+    # 結束碼一定要是 1：0 是誤判成功，2 是環境有問題。多 10 秒留給複製 image 和清理
+    # 原因也要對，不然磁碟滿了、port 被佔住這種失敗，會被當成「壞 image 有擋下來」
+    [ $code -eq 1 ] && [ $took -le $((limit + 10)) ] && grep -q "$reason" "$DIR/err"
     row "壞 image：$name" "$took 秒後結束，結束碼 $code" $? "$(head -1 "$DIR/err")"
     no_leftover "壞 image：$name"
 done
 
-# 秒數跟著 CPU 走，GitHub 每次給的機器也可能不同，所以一起印出來
-echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1)"
-head -2 "$DIR/run1" # QEMU 版本和 SHA-256
-grep '^VERSION_ID' "$DIR/run1"
-echo "$RUNS 次開機的範圍（秒），從啟動 QEMU 算：登入提示 $(range login)；Ready $(range Ready)"
-echo "從 kernel 啟動算，BMC 自己記的：multi-user $(range multi-user)"
-echo
-echo "| 檢查 | 結果 | 符合 | 說明 |"
-echo "| --- | --- | --- | --- |"
-cat "$DIR/table"
+report
 exit $FAILED

@@ -1,6 +1,6 @@
 name: Step 1
 
-# 單元測試用假的 QEMU，不到一分鐘；驗收用真的 image 開機，約半小時。
+# 單元測試用假的 QEMU，不到一分鐘；驗收用真的 image 開機，約 15 分鐘。
 # 只在手動觸發，或相關檔案改動時才跑。
 on:
   workflow_dispatch:
@@ -25,6 +25,7 @@ jobs:
           persist-credentials: false
       - run: shellcheck scripts/boot-bmc.sh scripts/accept-step01.sh tests/fakes/*
       - run: python3 tests/test_boot_bmc.py
+      - run: python3 tests/test_accept_step01.py
 
   accept:
     needs: test
@@ -51,16 +52,16 @@ jobs:
           wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
           chmod u+x qemu-system-arm
           sha256sum qemu-system-arm *.mtd
-      - name: Accept
-        run: |
-          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
-          set -o pipefail
-          scripts/accept-step01.sh "$Q" obmc-phosphor-image-romulus.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the image
-        # Jenkins 不會一直留著舊的 image。留一份，才拿得到基線量的那一個
+        # Jenkins 不會一直留著舊的 image。驗收前就留一份，失敗時才拿得到出問題的那一個
         if: matrix.qemu == 'jenkins'
         uses: actions/upload-artifact@v4
         with:
           name: romulus-image
           path: obmc-phosphor-image-romulus.static.mtd
           retention-days: 90
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          set -o pipefail
+          scripts/accept-step01.sh "$Q" obmc-phosphor-image-romulus.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"

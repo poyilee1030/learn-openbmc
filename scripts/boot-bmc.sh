@@ -26,6 +26,7 @@ QEMU=qemu-system-arm
 LIMIT=300
 WORK=    # 暫存目錄，建立之後才有值
 QPID=    # QEMU 的 PID，也是它的 process group 編號（見下面的 setsid）
+CMD=     # -- 後面那個指令的 PID
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
@@ -49,7 +50,9 @@ fi
 # 剩下的 "$@" 就是到 Ready 之後要跑的指令，可能是空的
 
 [[ -f $IMAGE && -r $IMAGE ]] || bad_env "找不到 image：$IMAGE"
-command -v sshpass > /dev/null || bad_env "找不到 sshpass，Ubuntu 用 sudo apt install sshpass"
+for tool in ssh sshpass; do
+    command -v $tool > /dev/null || bad_env "找不到 $tool，Ubuntu 用 sudo apt install openssh-client sshpass"
+done
 # 先跑一次 --version：找不到執行檔、少了 libfdt.so.1，都在這裡就看得到原因
 version=$("$QEMU" --version 2>&1) ||
     bad_env "QEMU 跑不起來：$version
@@ -71,6 +74,11 @@ cleanup() {
     trap '' HUP INT TERM # 清理到一半不要再被打斷
     # 訊號可能剛好落在「QEMU 已經在背景跑」和「QPID=$!」之間，所以再拿一次 $!
     QPID=${QPID:-${!:-}}
+    if [ -n "$CMD" ]; then
+        # 互動的 bash 不理 TERM，但收到 HUP（終端機關掉）會結束，所以兩個都送
+        kill -HUP "$CMD" 2> /dev/null
+        kill "$CMD" 2> /dev/null
+    fi
     if [ -n "$QPID" ]; then
         # 剛 fork 出來、setsid 還沒執行時，group 還不存在，所以 PID 本身也送一次
         kill -- "-$QPID" 2> /dev/null
@@ -94,7 +102,8 @@ cleanup() {
     exit "$code"
 }
 trap cleanup EXIT
-# bash 收到訊號時，會等前景的那個指令結束才執行 trap，所以下面每個指令都要有時限
+# bash 收到訊號時，會等前景的那個指令結束才執行 trap。所以會跑很久的，都放到背景再 wait：
+# wait 一收到訊號就會返回
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -103,12 +112,21 @@ fail() {
     touch "$WORK/keep"
     {
         echo "$1"
-        cat "$WORK/qemu.err"
+        cat "$WORK/qemu.err" "$WORK/ssh.err" 2> /dev/null
         echo "--- console 最後 15 行，全部在 $WORK/console.log"
         tail -n 15 "$WORK/console.log" | tr -d '\r'
         echo # console 常停在沒有換行的提示符號，例如 U-Boot 的 ast#
     } >&2
     exit 1
+}
+
+qemu_died() {
+    if grep -q 'host forwarding rule' "$WORK/qemu.err"; then
+        # 和 image 無關，是環境的問題，所以是 2 不是 1
+        cat "$WORK/qemu.err" >&2
+        bad_env "port 2222、2443 或 2623 已經有人在用，可能是另一台 BMC。用 pgrep -a qemu-system-arm 找找看"
+    fi
+    fail "QEMU 在第 $(seconds_since_start) 秒自己結束了"
 }
 
 # bmc <秒> <指令>：在 BMC 上執行指令，最多等幾秒
@@ -147,7 +165,7 @@ state=還沒問到
 while true; do
     # 每一圈都先確認是「我們的」QEMU 還活著。port 被別台 BMC 佔住時，它會馬上結束，
     # 少了這個檢查，下面的 ssh 會連到那一台，把別人的 Ready 當成自己的
-    qemu_running || fail "QEMU 在第 $(seconds_since_start) 秒自己結束了"
+    qemu_running || qemu_died
     left=$((LIMIT - ($(now_ms) - START) / 1000))
     [ $left -gt 0 ] || fail "等了 $LIMIT 秒還沒到 Ready。登入提示：${login:-沒出現}；最後的狀態：$state"
     if [ -z "$login" ]; then
@@ -158,8 +176,9 @@ while true; do
         fi
     else
         # 上限給 40 秒：開機途中問一次要 8 秒多，太短會在快問到時被砍掉重來
-        answer=$(bmc $((left < 40 ? left : 40)) obmcutil state 2> /dev/null |
-            sed -n 's/^CurrentBMCState *: *//p')
+        bmc $((left < 40 ? left : 40)) obmcutil state > "$WORK/state" 2> "$WORK/ssh.err" &
+        wait $!
+        answer=$(sed -n 's/^CurrentBMCState *: *//p' "$WORK/state")
         state=${answer:-$state}
         case $answer in
             *.BMCState.Ready) break ;;
@@ -170,7 +189,7 @@ while true; do
     sleep 0.5
 done
 ready=$(seconds_since_start)
-qemu_running || fail "QEMU 在第 $ready 秒自己結束了"
+qemu_running || qemu_died
 
 echo "Ready: $ready 秒"
 echo "CurrentBMCState: $state"
@@ -188,5 +207,10 @@ fi
 echo "VERSION_ID: $(bmc 20 '. /etc/os-release; echo "$VERSION_ID"')"
 
 if [ $# -gt 0 ]; then
-    "$@" || { echo "指令失敗，結束碼 $?：$*" >&2; exit 1; }
+    # <&0：背景的指令預設讀不到鍵盤，把這支腳本的輸入接給它
+    # env --default-signal：背景的指令預設會忽略 Ctrl+C，改回正常
+    env --default-signal=INT,QUIT "$@" <&0 &
+    CMD=$!
+    wait "$CMD" || { echo "指令失敗，結束碼 $?：$*" >&2; exit 1; }
+    CMD=
 fi
