@@ -1,0 +1,65 @@
+name: Check evb-ast2600 boot
+
+# 用自己編的 evb-ast2600 image 開機，照 ROADMAP Step 8 的指令走一次感測器路徑。
+on:
+  push:
+    paths:
+      - .github/workflows/check-evb-boot.yml
+
+permissions: {}
+
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: evb-ast2600-image
+          run-id: "51261520491"
+          github-token: ${{ github.token }}
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass jq qemu-system-arm socat > /dev/null
+          qemu-system-arm --version | head -1; ls -l *.mtd; sha256sum *.mtd
+      - name: Boot and check
+        run: |
+          set +e
+          bmc() { sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 root@127.0.0.1 "$@"; }
+          rf() { curl -sk --max-time 30 -u root:0penBmc "https://127.0.0.1:2443$1"; }
+          mon() { echo "$1" | socat -t 3 - UNIX-CONNECT:mon.sock | tr -d '\r'; }
+          t() { echo "[$((SECONDS - S)) s] $*"; }
+          S=$SECONDS
+          qemu-system-arm -M ast2600-evb -display none -serial file:console.log \
+            -monitor unix:mon.sock,server=on,wait=off \
+            -drive file=obmc-phosphor-image-evb-ast2600.static.mtd,format=raw,if=mtd -net nic \
+            -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostname=qemu &
+          until grep -aq "login:" console.log || [ $((SECONDS - S)) -gt 500 ]; do sleep 2; done; t login prompt
+          until bmc obmcutil state 2>/dev/null | grep -q BMCState.Ready || [ $((SECONDS - S)) -gt 800 ]; do sleep 5; done; t ready
+          bmc 'obmcutil state; grep -E "^(VERSION|OPENBMC_TARGET_MACHINE)=" /etc/os-release; uname -r; systemctl --failed --no-pager; command -v systemd-analyze'
+          until rf /redfish/v1 | jq -e .RedfishVersion || [ $((SECONDS - S)) -gt 900 ]; do sleep 5; done; t redfish
+          echo "== web UI"; curl -sk -o index.html -w 'HTTP %{http_code} %{content_type}\n' https://127.0.0.1:2443/; head -c 300 index.html; echo
+          echo "== entity-manager config"
+          bmc 'mkdir -p /etc/entity-manager/configurations; cat > /etc/entity-manager/configurations/qemu.json; systemctl restart xyz.openbmc_project.EntityManager.service; sleep 30; systemctl is-active xyz.openbmc_project.EntityManager.service' <<'J'
+          {"Exposes":[{"Address":"0x4d","Bus":8,"Name":"QEMU Temp","Type":"TMP75"}],"Name":"QEMU Board","Probe":"TRUE","Type":"Board"}
+          J
+          P=$(mon 'info qom-tree' | grep -n tmp105); echo "$P"
+          Q=$(mon 'info qom-tree' | grep -oE '/[^ ]*' | head -0)
+          mon 'info qtree' | grep -B1 -A6 tmp105
+          for path in /machine/unattached/device $(true); do :; done
+          for n in $(seq 0 80); do
+            r=$(mon "qom-get /machine/unattached/device[$n] type" | grep -c '"tmp105"\|^tmp105'); [ "$r" -gt 0 ] && Q="/machine/unattached/device[$n]"
+          done; echo "qom path: $Q"
+          read_all() {
+            bmc 'cat /sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input; busctl tree --list xyz.openbmc_project.HwmonTempSensor | grep temperature; busctl get-property xyz.openbmc_project.HwmonTempSensor /xyz/openbmc_project/sensors/temperature/QEMU_Temp xyz.openbmc_project.Sensor.Value Value'
+          }
+          for v in 42000 25000 61500; do
+            echo "== set $v"; mon "qom-set $Q temperature $v" | tail -2; sleep 8; read_all
+            for c in $(rf /redfish/v1/Chassis | jq -r '.Members[]."@odata.id"'); do
+              for s in $(rf $c/Sensors | jq -r '.Members[]?."@odata.id"'); do rf $s | jq -c '{Id,Name,Reading,ReadingUnits,Status}'; done
+            done
+          done
+          t done; bmc 'journalctl -b --no-pager -p err | tail -20'; tail -c 1500 console.log
