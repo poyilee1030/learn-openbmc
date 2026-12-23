@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 2：現代 C++ 的門檻判斷函式庫</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.sim{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;padding:.2rem 0 .8rem;font-size:16px}
+.sim input{width:18rem;accent-color:var(--key)}.sim output{font-weight:700;color:var(--key)}
+.new{white-space:nowrap}
+.two h4{margin:.2rem 0 .3rem;font-size:1.08rem}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+
+<h2 id="s6">2.6 設定檔的值：可能沒有，也可能不是你以為的型別</h2>
+<h3>先跑一次：讀錯型別，和忘了檢查</h3>
+<div class="cmd"><pre>try_bug wrong_type/classic
+try_bug wrong_type/modern</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻是 0.0 度 <b class="n">1</b>
+terminate called after throwing an instance of 'std::bad_variant_access' <b class="n">2</b>
+  what():  std::get: wrong index for variant</pre></div>
+<div class="cmd"><pre>try_bug unchecked/classic
+try_bug unchecked/modern</pre></div>
+<div class="out"><span class="cap">輸出（節錄：編譯錯誤只留第一行，太長所以斷成三行）</span><pre>25 度就警告 <b class="n">3</b>
+threshold/bugs/unchecked/modern.cpp:12:36: error: invalid initialization of reference
+    of type ‘const threshold::modern::Threshold&amp;’
+    from expression of type ‘std::optional&lt;threshold::modern::Threshold&gt;’ <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>設定寫 80，讀出來是 0。整數的 80 被當成 <code>double</code> 的內容來解讀，是一個非常小的數字。</span></li>
+<li><b class="n">2</b><span>一樣讀錯型別，但 <code>variant</code> 記得裡面是整數，馬上丟例外。</span></li>
+<li><b class="n">3</b><span>設定少了 <code>Value</code>，沒有人檢查，門檻停在 0，所以 25 度也警告。</span></li>
+<li><b class="n">4</b><span>「可能有」和「一定有」是不同的型別，沒處理就編不過。</span></li>
+</ol>
+
+<h3>union 加一個 kind，換成 std::variant</h3>
+<p>設定從 D-Bus 來的時候，同一個欄位可能是文字，也可能是三種數字之一。兩版要表達的是同一件事：</p>
+<figure class="code"><div class="cap"><code>threshold/classic/threshold.hpp:44–62</code> — 經典版：kind 和內容要自己保持一致</div><pre data-src="threshold/classic/threshold.hpp" data-a="44" data-b="62"><span class="l" data-n="44">struct ConfigValue</span><span class="l" data-n="45">{</span><span class="l" data-n="46">    enum Kind</span><span class="l" data-n="47">    {</span><span class="l" data-n="48">        kindText,</span><span class="l" data-n="49">        kindSigned,</span><span class="l" data-n="50">        kindUnsigned,</span><span class="l" data-n="51">        kindReal</span><span class="l" data-n="52">    };</span><span class="l" data-n="53"></span><span class="l hl" data-n="54">    Kind kind;</span><span class="l" data-n="55">    union</span><span class="l" data-n="56">    {</span><span class="l" data-n="57">        const char* text;</span><span class="l" data-n="58">        int64_t signedNumber;</span><span class="l" data-n="59">        uint64_t unsignedNumber;</span><span class="l" data-n="60">        double real;</span><span class="l" data-n="61">    };</span><span class="l" data-n="62">};</span></pre></figure>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.hpp:45–45</code> — 現代版：variant 自己記得放了哪一種</div><pre data-src="threshold/modern/threshold.hpp" data-a="45" data-b="45"><span class="l" data-n="45">using Value = std::variant&lt;std::string, std::int64_t, std::uint64_t, double&gt;;</span></pre></figure>
+
+<h3>std::visit：每一種型別各走一條路</h3>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:31–61</code> — 從設定拿一個數字</div><pre data-src="threshold/modern/threshold.cpp" data-a="31" data-b="61"><span class="l" data-n="31">std::optional&lt;double&gt; readNumber(const Config&amp; config, std::string_view key)</span><span class="l" data-n="32">{</span><span class="l" data-n="33">    const auto found = config.find(key);</span><span class="l" data-n="34">    if (found == config.end())</span><span class="l" data-n="35">    {</span><span class="l" data-n="36">        return std::nullopt;</span><span class="l" data-n="37">    }</span><span class="l" data-n="38"></span><span class="l" data-n="39">    <span class="c">// visit 看 variant 現在放的是哪一種，用那個型別呼叫這個 lambda。</span></span><span class="l" data-n="40">    <span class="c">// 參數寫 auto，所以編譯器會替四種型別各產生一份，就是一個 template。</span></span><span class="l" data-n="41">    <span class="c">// if constexpr 在編譯時選邊：文字那一份只有 return nullopt，</span></span><span class="l" data-n="42">    <span class="c">// 不會因為「std::string 不能轉成 double」而編不過。</span></span><span class="l hl" data-n="43">    const std::optional&lt;double&gt; number = std::visit(</span><span class="l" data-n="44">        [](const auto&amp; value) -&gt; std::optional&lt;double&gt; {</span><span class="l" data-n="45">            using T = std::decay_t&lt;decltype(value)&gt;;</span><span class="l hl" data-n="46">            if constexpr (std::is_arithmetic_v&lt;T&gt;)</span><span class="l" data-n="47">            {</span><span class="l" data-n="48">                return static_cast&lt;double&gt;(value);</span><span class="l" data-n="49">            }</span><span class="l" data-n="50">            else</span><span class="l" data-n="51">            {</span><span class="l" data-n="52">                return std::nullopt;</span><span class="l" data-n="53">            }</span><span class="l" data-n="54">        },</span><span class="l" data-n="55">        found-&gt;second);</span><span class="l" data-n="56"></span><span class="l hl" data-n="57">    if (number &amp;&amp; !std::isfinite(*number)) <span class="c">// NaN 和無限大</span></span><span class="l" data-n="58">    {</span><span class="l" data-n="59">        return std::nullopt;</span><span class="l" data-n="60">    }</span><span class="l" data-n="61">    return number;</span></pre></figure>
+<p>lambda 的參數寫 <code>auto</code>，就變成一個 template（樣板）：編譯器照 <code>variant</code> 的四種型別，各產生一份。<code>if constexpr</code> 在產生時就選好走哪一邊，沒選到的那邊不會編：</p>
+<table>
+<thead><tr><th>現在放的是</th><th>例子</th><th><code>is_arithmetic_v</code></th><th>結果</th></tr></thead>
+<tbody>
+<tr><td><code>std::string</code></td><td><code>"80"</code></td><td>否</td><td class="warn">沒有值，這份設定被拒絕</td></tr>
+<tr><td><code>std::int64_t</code></td><td><code>-5</code></td><td>是</td><td class="good">-5.0</td></tr>
+<tr><td><code>std::uint64_t</code></td><td><code>80</code></td><td>是</td><td class="good">80.0</td></tr>
+<tr><td><code>double</code></td><td><code>80.5</code></td><td>是</td><td class="good">80.5。<code>NaN</code> 和無限大會在後面被擋下</td></tr>
+</tbody></table>
+
+<h3>std::optional：把「可能沒有」寫進回傳型別</h3>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:89–111</code> — parseThreshold() 的前半段：拿到就檢查，不對就回傳 nullopt</div><pre data-src="threshold/modern/threshold.cpp" data-a="89" data-b="111"><span class="l" data-n="89">std::optional&lt;Threshold&gt; parseThreshold(const Config&amp; config)</span><span class="l" data-n="90">{</span><span class="l" data-n="91">    const auto severity = readNumber(config, "Severity");</span><span class="l hl" data-n="92">    if (!severity || *severity &lt; 0 || *severity &gt;= severityNames.size() ||</span><span class="l" data-n="93">        *severity != std::floor(*severity))</span><span class="l" data-n="94">    {</span><span class="l" data-n="95">        return std::nullopt;</span><span class="l" data-n="96">    }</span><span class="l" data-n="97"></span><span class="l" data-n="98">    const auto found = config.find("Direction");</span><span class="l" data-n="99">    if (found == config.end())</span><span class="l" data-n="100">    {</span><span class="l" data-n="101">        return std::nullopt;</span><span class="l" data-n="102">    }</span><span class="l" data-n="103">    <span class="c">// get_if：放的是文字就給指標，不是就給 nullptr</span></span><span class="l" data-n="104">    const auto* text = std::get_if&lt;std::string&gt;(&amp;found-&gt;second);</span><span class="l" data-n="105">    const auto direction = text ? toDirection(*text) : std::nullopt;</span><span class="l hl" data-n="106">    if (!direction)</span><span class="l" data-n="107">    {</span><span class="l" data-n="108">        return std::nullopt;</span><span class="l" data-n="109">    }</span><span class="l" data-n="110"></span><span class="l" data-n="111">    const auto value = readNumber(config, "Value");</span></pre></figure>
+<table>
+<thead><tr><th>寫法</th><th>意思</th><th>沒有值的時候</th></tr></thead>
+<tbody>
+<tr><td><code>if (x)</code></td><td>問有沒有值</td><td><code>false</code></td></tr>
+<tr><td><code>*x</code></td><td>拿出來用</td><td class="warn">未定義行為，不會提醒你</td></tr>
+<tr><td><code>x.value()</code></td><td>拿出來用，順便檢查</td><td>丟例外</td></tr>
+<tr><td><code>x.value_or(0)</code></td><td>拿出來用，沒有就用 0</td><td>0</td></tr>
+</tbody></table>
+<p>第二列要小心，<code>optional</code> 沒有擋住所有的錯。清掉門檻之後直接用 <code>*</code>，拿到的是舊的值，也沒有任何人發現：</p>
+<div class="cmd"><pre>try_bug unchecked/dereference</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻是 80.0 度</pre></div>
+
+<div class="box"><h4>什麼是 string_view</h4>
+<p><code>std::string_view</code> 是「指到別人的字串」的指標加長度。函式的參數用它，不管傳進來的是 <code>std::string</code> 還是 <code>"greater than"</code>，都不用複製一份。這一章用在 <code>readNumber()</code> 的 <code>key</code> 和比對方向的 <code>toDirection()</code>。</p>
+<p>它不擁有字串，所以當參數很適合，存起來就危險。函式回傳的暫時字串，在那一行的分號就消失了：</p>
+<div class="cmd"><pre>try_bug lifetime/string_view</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略呼叫堆疊的其他行）</span><pre>==2572==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000040 ...
+    #0 0x5617bd79a80b in main threshold/bugs/lifetime/string_view.cpp:17</pre></div></div>
+
+<h2 id="s7">2.7 驗收：哪些 bug 在現代版寫不出來</h2>
+<h3>先跑一次：完整的驗收</h3>
+<div class="cmd"><pre>scripts/accept-step02.sh 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| -Wall -Wextra -Werror 編譯 | 現代版用 C++23，經典版用 C++98 | ✅ | <b class="n">1</b>
+| 兩個版本的測試 | classic 過 21 條，modern 過 21 條，互相對照過 1 條 | ✅ | <b class="n">2</b>
+| ASan 和 UBSan | classic 過 21 條，modern 過 21 條，互相對照過 1 條 | ✅ | <b class="n">3</b>
+| 現代版沒有 new 和 delete | 沒有找到 | ✅ | <b class="n">4</b>
+| bugs/callback/classic.cpp | 沒有人發現 | ✅ | <b class="n">5</b>
+| bugs/callback/modern.cpp | 正常結束 | ✅ |
+| bugs/copy/classic.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/copy/modern.cpp | 編譯失敗 | ✅ |
+| bugs/leak/classic.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/leak/modern.cpp | 正常結束 | ✅ |
+| bugs/lifetime/fixed.cpp | 正常結束 | ✅ |
+| bugs/lifetime/modern.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/lifetime/string_view.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/unchecked/classic.cpp | 沒有人發現 | ✅ |
+| bugs/unchecked/dereference.cpp | 沒有人發現 | ✅ |
+| bugs/unchecked/modern.cpp | 編譯失敗 | ✅ |
+| bugs/wrong_type/classic.cpp | 沒有人發現 | ✅ |
+| bugs/wrong_type/modern.cpp | 執行時丟例外 | ✅ |</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>實際下給編譯器的參數有 <code>-Wall -Wextra -Werror</code>，任何警告都算失敗。</span></li>
+<li><b class="n">2</b><span>兩版通過的測試，數量和名稱都相同。</span></li>
+<li><b class="n">3</b><span class="good"><strong>開著 ASan 和 UBSan 再跑一次，沒有任何回報。</strong></span></li>
+<li><b class="n">4</b><span>拿掉註解之後，現代版找不到 <code>new</code> 和 <code>delete</code>。<code>= delete</code> 是禁止函式，不算。</span></li>
+<li><b class="n">5</b><span>後面 14 列是 <code>bugs/</code>。每個檔案的第一行寫著預期的結果，驗收會確認它現在還是那樣。</span></li>
+</ol>
+
+<h3>同一個錯，兩版各自在哪裡被發現</h3>
+<table>
+<thead><tr><th>犯的錯</th><th>經典版</th><th>現代版</th></tr></thead>
+<tbody>
+<tr><td>複製了擁有資源的物件</td><td>執行時當掉</td><td class="good">編譯失敗，或正確地複製</td></tr>
+<tr><td>提早離開，忘了還記憶體</td><td>慢慢漏，ASan 才看得到</td><td class="good">寫不出來，沒有東西要還</td></tr>
+<tr><td>忘了檢查「沒有值」</td><td class="warn">沒人發現，用了錯的門檻</td><td class="good">編譯失敗</td></tr>
+<tr><td>callback 的資料轉錯型別</td><td class="warn">沒人發現，值是錯的</td><td class="good">寫不出來，不用轉型</td></tr>
+<tr><td>從設定讀錯型別</td><td class="warn">沒人發現，值是錯的</td><td>執行時丟例外</td></tr>
+<tr><td>lambda 抓的物件已經不在</td><td>指標也有同樣的問題</td><td class="warn">照樣會發生，要用 <code>weak_ptr</code> 加 ASan</td></tr>
+<tr><td><code>string_view</code> 指到消失的字串</td><td>指標也有同樣的問題</td><td class="warn">照樣會發生，ASan 看得到</td></tr>
+<tr><td>對空的 <code>optional</code> 用 <code>*</code></td><td>—</td><td class="warn">沒人發現。改用 <code>.value()</code></td></tr>
+</tbody></table>
+<p>最上面五列是換語法就得到的好處。最下面三列說明現代 C++ 不等於安全，所以 sanitizer 還是要開。</p>
+
+<h3>代價：編出來的程式比較大</h3>
+<div class="cmd"><pre>g++ -std=c++98 -Os -c threshold/classic/threshold.cpp -o /tmp/classic.o
+g++ -std=c++23 -Os -c threshold/modern/threshold.cpp -o /tmp/modern.o
+size /tmp/classic.o /tmp/modern.o</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>   text	   data	    bss	    dec	    hex	filename
+   2338	     48	      0	   2386	    952	/tmp/classic.o
+   4884	     88	      0	   4972	   136c	/tmp/modern.o</pre></div>
+<p>看 <code>text</code> 那一欄，也就是程式碼：現代版 4,884 byte，經典版 2,338 byte，<strong>大約兩倍</strong>。多出來的有 <code>std::map</code>、<code>std::variant</code> 和 <code>std::vector</code> 這些 template 展開的程式碼。這是單一個 <code>.o</code> 檔，實際連結時，相同的 template 會合併。OpenBMC 的風格指南說，BMC 的 flash 通常只有 32 到 64 MB，所以評估效能時第一個看的是程式大小。這裡多 2.5 KB 換掉五種 bug，很划算；到處都用很大的 template 時，就要量過再說。</p>
+
+<h2 id="s8">2.8 常見錯誤</h2>
+<div class="traps">
+<section><h4>以為 UBSan 沒讓測試失敗，就是沒有問題</h4><dl><dt>症狀</dt><dd>畫面上有 <code>runtime error</code>，結束碼卻是 0</dd><dt>後果</dt><dd>自動測試顯示通過，沒有人去看那一行</dd><dt>正解</dt><dd>設 <code>UBSAN_OPTIONS=halt_on_error=1</code>，發現問題就停</dd></dl></section>
+<section><h4>structured binding 少了 &amp;</h4><dl><dt>症狀</dt><dd><code>for (auto [threshold, asserted] : alarms)</code> 改了 <code>asserted</code>，下一輪又變回來</dd><dt>後果</dt><dd>改到的是複本，警告每個讀值都重新通知一次</dd><dt>正解</dt><dd>要改就寫 <code>auto&amp;</code>，只讀就寫 <code>const auto&amp;</code></dd></dl></section>
+<section><h4>存起來的 callback 用 [&amp;]</h4><dl><dt>症狀</dt><dd>平常沒事，移除感測器時偶爾當掉</dd><dt>後果</dt><dd>讀到已經還回去的記憶體</dd><dt>正解</dt><dd>逐一寫出要抓什麼，並想一次誰先消失。見 <a href="#s5">2.5</a></dd></dl></section>
+<section><h4>把 string_view 存成成員</h4><dl><dt>症狀</dt><dd>名稱有時正常，有時是亂碼</dd><dt>後果</dt><dd>原本的字串已經不在</dd><dt>正解</dt><dd>參數用 <code>string_view</code>，要留著就存成 <code>std::string</code></dd></dl></section>
+<section><h4>直接拿 OpenBMC 的 .clang-format 來用</h4><dl><dt>症狀</dt><dd><code>unknown key 'BreakAfterReturnType'</code></dd><dt>後果</dt><dd>Ubuntu 24.04 的 clang-format 18 比較舊，整份設定都不讀</dd><dt>正解</dt><dd>這個 repo 的版本已經改掉兩個新的鍵，檔案開頭有說明</dd></dl></section>
+<section><h4>為了現代而用指標</h4><dl><dt>症狀</dt><dd>到處都是 <code>shared_ptr</code></dd><dt>後果</dt><dd>說不出誰擁有它，也說不出什麼時候會還</dd><dt>正解</dt><dd>先想能不能直接放成員或 <code>vector</code>。這個函式庫只有 <code>makeMonitor()</code> 用到 <code>unique_ptr</code>，沒有 <code>shared_ptr</code></dd></dl></section>
+</div>
+
+<h2 id="s9">2.9 小結與下一步</h2>
+<ul>
+<li>hysteresis 只管解除，不管開始。讀不到的時候維持原狀。</li>
+<li>擁有權寫進型別：一串用 <code>vector</code>，一個用 <code>unique_ptr</code>，就沒有 <code>delete</code> 要記得。</li>
+<li>「可能沒有」用 <code>optional</code>，「可能是好幾種」用 <code>variant</code>。</li>
+<li>lambda 存起來以後才執行時，先問它抓的東西那時還在不在。編譯器不會幫你問。</li>
+</ul>
+<p>想再深入，OpenBMC 的 <a href="https://github.com/openbmc/docs/blob/master/cpp-style-and-conventions.md">C++ 風格指南</a>推薦《Effective Modern C++》，它是寫給從舊 C++ 過來的人的。這一章碰到的，對到書裡講智慧指標、lambda 和右值參考的那三章。</p>
+<p><strong>目前的限制：</strong>溫度是自己餵的，設定也是寫在程式裡的，還沒有接上 D-Bus。和 dbus-sensors 的差別只讀過原始碼，沒有實際比過。下一章 Step 3 回到 BMC，用 Redfish 和 IPMI 問同一件事。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。輸出是在 GitHub 的 Ubuntu 24.04、GCC 13.3 上跑的。之後的 step 可能會改這個函式庫，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>門檻 80、hysteresis 2，讀值依序是 81、78、80、77。會有幾個事件？</summary><p>兩個。81 開始警告；78 還沒低於 78，維持；80 本來就在警告；77 解除。</p></details>
+<details><summary>經典版的 <code>createMonitor()</code> 為什麼需要兩個 <code>delete</code>，現代版一個都不用？</summary><p>經典版一開始就 <code>new</code> 了物件，之後每一條提早離開的路都要還。現代版的東西都放在 <code>vector</code> 裡，離開函式時由它的解構子還，不管從哪裡離開。</p></details>
+<details><summary><code>[this]</code> 抓的是什麼？為什麼「抄一份」還是不安全？</summary><p>抄的是指標，不是物件。物件被移除之後，那個指標指到的就是已經還回去的記憶體。</p></details>
+<details><summary><code>optional</code> 已經有了，為什麼還要跑 sanitizer？</summary><p>因為 <code>*x</code> 不檢查，lambda 和 <code>string_view</code> 也不知道自己指到的東西還在不在。型別擋得住一部分，擋不住的要靠執行時檢查。空的 <code>optional</code> 用 <code>*</code> 這一種，連 sanitizer 都沒有發現，只能靠寫法避免。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+</div>
+<script>
+// 圖 2.2 的模擬。規則和 threshold.hpp 的 nextState() 相同，只有上限
+const temps = [74, 75.5, 77, 78.4, 79.3, 80.2, 79.6, 80.5, 79.8, 80.1, 79.2, 80.7, 81.6, 80.9, 79.5, 80.3, 79.1, 80.0, 78.9, 79.7, 78.2, 77.6, 76.8, 75.9, 74.6, 73.8];
+const slider = document.getElementById('hy');
+slider.addEventListener('input', () => {
+  const h = Number(slider.value);
+  let on = false, events = 0, path = '';
+  temps.forEach((t, i) => {
+    const next = t >= 80 ? true : t < 80 - h ? false : on;
+    if (next !== on) events++;
+    on = next;
+    if (on) path += `M${60 + i * 31.53846153846154},222h31.6v26h-31.6z`;
+  });
+  document.getElementById('simbar').setAttribute('d', path);
+  document.getElementById('simband').setAttribute('height', h * 15);
+  document.getElementById('hyv').textContent = `${h.toFixed(1)} 度，${events} 個事件`;
+});
+</script>
+</body>
+</html>
