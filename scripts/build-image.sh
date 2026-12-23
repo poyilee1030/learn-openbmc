@@ -31,7 +31,8 @@ shift $((OPTIND - 1))
 IMAGE_DIR=$(cd "$(dirname "$0")/../image" && pwd) || exit 2
 COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2
 # bitbake 的設定檔要絕對路徑
-mkdir -p "$1" && WORK=$(cd "$1" && pwd) || bad_env "建不出目錄：$1"
+mkdir -p "$1" || bad_env "建不出目錄：$1"
+WORK=$(cd "$1" && pwd) || exit 2
 SOURCE=$WORK/openbmc
 LOG=$WORK/$NAME.log
 command -v git > /dev/null || bad_env "找不到 git，要裝哪些套件見 docs/step06.html"
@@ -42,9 +43,11 @@ if [ ! -e "$SOURCE" ]; then
     # 要完整的 clone，不能加 --depth：image 的版本號由 git describe 算，要有 tag 和中間的歷史。
     # 先放在別的名稱，好了才改名，下載到一半的才不會被當成已經有了
     rm -rf "$SOURCE.part"
-    git clone -q --no-checkout "${OPENBMC_URL:-https://github.com/openbmc/openbmc.git}" "$SOURCE.part" &&
-        git -C "$SOURCE.part" checkout -q --detach "$COMMIT" &&
-        mv "$SOURCE.part" "$SOURCE" || { rm -rf "$SOURCE.part"; bad_env "openbmc 下載失敗"; }
+    if ! { git clone -q --no-checkout "${OPENBMC_URL:-https://github.com/openbmc/openbmc.git}" "$SOURCE.part" &&
+        git -C "$SOURCE.part" checkout -q --detach "$COMMIT" && mv "$SOURCE.part" "$SOURCE"; }; then
+        rm -rf "$SOURCE.part"
+        bad_env "openbmc 下載失敗"
+    fi
 fi
 [ "$(git -C "$SOURCE" rev-parse HEAD)" = "$COMMIT" ] ||
     bad_env "$SOURCE 不在 ${COMMIT:0:10}。要編它的話，先執行 git -C $SOURCE checkout $COMMIT"
@@ -58,7 +61,9 @@ done
 # --- 編譯環境 ---
 # setup 會讀沒設定的變數，set -u 之下會直接結束
 set +u
-cd "$SOURCE" && . ./setup romulus > /dev/null || bad_env "setup romulus 失敗"
+cd "$SOURCE" || exit 2
+# shellcheck source=/dev/null
+. ./setup romulus > /dev/null || bad_env "setup romulus 失敗"
 set -u
 # auto.conf 是 bitbake 留給腳本寫的設定檔，你自己的 local.conf 不會被動到
 cat > "$BUILD/conf/auto.conf" << END || exit 2
