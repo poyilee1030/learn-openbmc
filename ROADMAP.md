@@ -209,14 +209,16 @@ busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc
 
 **內容**
 
-- [ ] 測試：自動讀兩邊的值，換算後必須相等
-- [ ] 追蹤表：至少五個 Redfish 欄位，各寫出 service、object path、interface、property，以及 [bmcweb](https://github.com/openbmc/bmcweb) 讀它的檔案和行號
-- [ ] 用 `busctl monitor` 錄下一次狀態改變的 signal
+- [x] 測試：自動讀兩邊的值，換算後必須相等。[`tools/redfish-trace`](tools/redfish-trace) 用的是 bmcweb 自己從 D-Bus 聽到的值，所以也確認了它真的問過那個 property
+- [x] 追蹤表：至少五個 Redfish 欄位，各寫出 service、object path、interface、property，以及 [bmcweb](https://github.com/openbmc/bmcweb) 讀它的檔案和行號。做了七個：[`docs/redfish-dbus.md`](docs/redfish-dbus.md)
+- [x] 用 `busctl monitor` 錄下一次狀態改變的 signal。在教學頁的 4.6
 
 **驗收標準**
 
-- [ ] 量測端是 Redfish 的輸出：五個欄位都和 D-Bus 的值對得起來
-- [ ] 停掉其中一個 daemon，說得出 Redfish 會怎麼變，並附上實際結果
+- [x] 量測端是 Redfish 的輸出：五個欄位都和 D-Bus 的值對得起來
+- [x] 停掉其中一個 daemon，說得出 Redfish 會怎麼變，並附上實際結果
+
+**結果：** 七個欄位都對得上。停掉給值的 daemon，Redfish 有三種反應：回 200 但少一個欄位、整頁 500、回 404。最容易漏看的是第一種，主機狀態問不到時，`Status.State` 還會說 `Enabled`。數據在 [docs/baseline.md](docs/baseline.md#step-4從-redfish-追到-d-bus)，教學頁是 [docs/step04.html](docs/step04.html)。
 
 ---
 
@@ -687,6 +689,9 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | 兩個版本用同一份測試，中間隔一層 adapter | 測試不碰任何一版的寫法，才能證明重寫沒有改變行為 |
 | 2026-12-23 | `bmc-status` 的結束碼分成三種：一致 0、不一致 1、問不到 2 | 問不到不代表電源有問題，混在一起會變成假警報 |
 | 2026-12-23 | 比三個說法：Redfish 的主機、Redfish 的機殼、IPMI | IPMI 和 Redfish 的機殼讀同一個 D-Bus 屬性，只比這兩個幾乎永遠一致；Redfish 的主機讀另一個，不同時要看得出是誰 |
+| 2026-12-23 | `redfish-trace` 除了比值，也錄 D-Bus 上的對話，確認 bmcweb 真的問過那個 property | 主機和機殼平常都是 `Off`，只比值的話，追蹤表寫反了也看不出來 |
+| 2026-12-23 | D-Bus 那一邊的值，用 bmcweb 剛才聽到的回答，不自己再讀一次 | 兩次讀取之間值可能剛好變了，例如開機失敗的那十幾秒，會把正常的變化誤報成不同 |
+| 2026-12-23 | 追蹤表寫死 OpenBMC 的路徑，不像 `bmc-status` 從首頁走 | 它講的就是 OpenBMC 內部的名稱，換一家的 BMC 本來就不能用。只有韌體編號每個 image 不同，用問的 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -696,8 +701,10 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
 - [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
-- [ ] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）
-- [ ] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）
+- [x] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）。**結果：** 事件，IPMI 讀 D-Bus 的 `Logging`，Redfish 讀 `/var/log/redfish*`，這台沒有那種檔案。感測器，IPMI 用編 image 時寫好的清單，Redfish 找掛在機殼底下的，這台的四個感測器都沒有掛上去
+- [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
+- [ ] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）
+- [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
