@@ -86,11 +86,12 @@ def thresholds(password):
 
 def describe(threshold):
     """給人看的一行。欄位不對的時候照樣印，原因由函式庫和 dbus-sensors 去說。"""
-    severity, value = threshold.get("Severity"), threshold.get("Value")
-    high = threshold.get("Direction") == "greater than"
+    severity, direction, value = (threshold.get(key) for key in ("Severity", "Direction", "Value"))
     away = threshold.get("Hysteresis", 0)
-    if severity not in range(len(LEVELS)) or not all(isinstance(number, (int, float)) for number in (value, away)):
+    if (severity not in range(len(LEVELS)) or direction not in ("greater than", "less than")
+            or not all(isinstance(number, (int, float)) for number in (value, away))):
         return " ".join(f"{key}={text}" for key, text in threshold.items())
+    high = direction == "greater than"
     name = f"{LEVELS[int(severity)]}Alarm{'High' if high else 'Low'}"
     if "Hysteresis" not in threshold:
         return f"{name:<18} 到 {value:g} 度開始，沒寫 Hysteresis"

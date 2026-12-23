@@ -375,6 +375,9 @@ class AlarmTrace(unittest.TestCase):
         self.daemon.muted = 0
         self.assertEqual(self.trace(70), 1, self.err)
         self.assertIn("Hysteresis=two", self.out)
+        self.daemon.use(threshold(0, 80, direction="above"))
+        self.assertEqual(self.trace(70), 1, self.err)
+        self.assertIn("Direction=above", self.out)
 
     def test_daemon_that_is_half_a_degree_off(self):
         self.daemon.off = 0.5
