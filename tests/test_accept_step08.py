@@ -23,6 +23,7 @@ BMC_QMP=/fake/qmp "$@" || exit 1
 
 # 假的 sensor-path，照真的格式印。
 #   FAKE_CODE   這個溫度要用別的結束碼，例如 25=1      FAKE_SEEN  這個溫度每一層都讀成別的，例如 42.3=42.5
+#   FAKE_LOST   量時間的第一輪，Redfish 沒有等到
 #   FAKE_SLOW   Redfish 要幾秒，依序用，最後一個一直用
 PATH_TOOL = r"""#!/bin/bash
 [ "$BMC_PASSWORD" = 0penBmc ] && [ "$BMC_QMP" = /fake/qmp ] || exit 2
@@ -39,6 +40,7 @@ for t in "$@"; do
     echo "QEMU     $t 度"
     echo "sysfs    $seen 度  0.05 秒"
     echo "D-Bus    $seen 度  0.40 秒"
+    [ -n "$FAKE_LOST" ] && [ "$#" -eq 2 ] && [ $n -eq 0 ] && { echo "Redfish  1 度  不同，該是 $seen 度"; continue; }
     echo "Redfish  $seen 度  ${slow[$((n < ${#slow[@]} ? n : ${#slow[@]} - 1))]} 秒"
 done
 [ "${FAKE_CODE%=*}" != "$target" ] || exit "${FAKE_CODE#*=}"
@@ -46,9 +48,9 @@ done
 
 # 假的 sshpass。FAKE_FAILED 是失敗的服務，FAKE_JOBS 是還在等的，FAKE_BUSY 是前幾次問還沒排完，
 #FAKE_ETC 是 /etc 裡的設定檔，
-# FAKE_GONE 是 image 裡沒有那份設定檔，FAKE_DOWN 是 SSH 連不上
+# FAKE_GONE 是 image 裡沒有那份設定檔，FAKE_DOWN 是問到這個字時 SSH 斷線
 SSHPASS = r"""#!/bin/bash
-[ -z "$FAKE_DOWN" ] || exit 255
+[ -z "$FAKE_DOWN" ] || [[ ${!#} != *"$FAKE_DOWN"* ]] || exit 255
 case ${!#} in
     *list-jobs*)
         n=$(($(cat "$FAKE_DIR/jobs" 2> /dev/null || echo 0) + 1)); echo $n > "$FAKE_DIR/jobs"
@@ -133,7 +135,10 @@ class AcceptStep08(unittest.TestCase):
 
     def test_bmc_that_does_not_answer(self):
         # 什麼都沒說，不能當成「沒有失敗的服務」和「/etc 裡沒有設定檔」
-        self.rejected("沒有卡住的服務", "設定檔在 image 裡", FAKE_DOWN="1")
+        self.rejected("沒有卡住的服務", "設定檔在 image 裡", FAKE_DOWN=" ")
+        self.rejected("沒有卡住的服務", FAKE_DOWN="--failed")
+        self.rejected("沒有卡住的服務", FAKE_DOWN="list-jobs")
+        self.rejected("設定檔在 image 裡", FAKE_DOWN="ls /etc")
 
     def test_sensor_must_be_listed(self):
         self.rejected("從 Chassis 找得到", FAKE_CHASSIS="")
@@ -156,6 +161,10 @@ class AcceptStep08(unittest.TestCase):
         limit = float(re.search(r"^LIMIT=([\d.]+)", (ROOT / "scripts/accept-step08.sh").read_text(), re.M)[1])
         self.assertEqual(self.accept(FAKE_SLOW=f"0.2 {limit} 0.3"), 0, self.out)
         self.rejected("幾秒後 Redfish 看得到", FAKE_SLOW=f"0.2 {limit + 0.01} 0.3")
+
+    def test_a_change_that_never_arrived(self):
+        # 只看有等到的那些的話，等不到的反而不會被算進「最慢」
+        self.rejected("幾秒後 Redfish 看得到", FAKE_LOST="1")
 
     def test_median_and_slowest(self):
         self.assertEqual(self.accept("-n", "3", "qemu", "image", FAKE_SLOW="0.10 0.50 0.30"), 0, self.out)

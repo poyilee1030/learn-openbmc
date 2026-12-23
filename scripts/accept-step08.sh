@@ -51,9 +51,8 @@ bmc() { # 選項的理由見 boot-bmc.sh
     timeout --foreground 60 sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no \
         -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o PubkeyAuthentication=no root@127.0.0.1 "$@" < /dev/null
 }
-members() { # members <路徑>：那一份 Redfish 清單裡的每一個 @odata.id，不含它自己
-    curl -sk -m 60 -u root:0penBmc "https://127.0.0.1:2443$1" |
-        sed -n 's/.*"@odata.id": *"\([^"]*\)".*/\1/p' | grep -vxF "$1"
+links() { # links <路徑>：那一頁 Redfish 裡的每一個 @odata.id。第一個是它自己，不影響下面的用法
+    curl -sk -m 60 -u root:0penBmc "https://127.0.0.1:2443$1" | sed -n 's/.*"@odata.id": *"\([^"]*\)".*/\1/p'
 }
 
 # 1. 到了 Ready，也要沒有服務失敗，或還在排隊等別人。有幾支是 Ready 之後才開始的，給它們一點時間
@@ -81,8 +80,8 @@ row "設定檔在 image 裡" "${there:-沒有}${extra:+；/etc 裡還有 $extra}
 
 # 3. 從 Chassis 的清單走到這顆感測器，不是只有知道路徑的人才找得到
 found=
-for chassis in $(members /redfish/v1/Chassis); do
-    found+=$(members "$chassis/Sensors" | grep '/temperature_QEMU_Temp$')
+for chassis in $(links /redfish/v1/Chassis); do
+    found+=$(links "$chassis/Sensors" | grep '/temperature_QEMU_Temp$')
 done
 [ -n "$found" ]
 ok=$?
