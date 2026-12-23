@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # 假的 boot-bmc.sh，輸出格式和真的一樣。$FAKE_DIR/<image>.times 一行一次開機：登入提示 Ready
 #   FAKE_NOT_READY  這個 image 開不起來      FAKE_ENV  結束碼 2，像 port 被佔住
+#   FAKE_FLAKY      這個 image 第二次開不起來  FAKE_STUCK  這個 image 的 QEMU 最後關不掉
 BOOT = r"""#!/bin/bash
 [ "$1" = -q ] && shift 2
 image=$(basename "$1" .mtd)
@@ -22,6 +23,7 @@ shift
 echo "$image" >> "$FAKE_DIR/boots"
 [ "$image" != "$FAKE_NOT_READY" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
 n=$(grep -c "^$image$" "$FAKE_DIR/boots")
+[ "$image$n" != "${FAKE_FLAKY}2" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
 read -r login ready < <(sed -n "${n}p" "$FAKE_DIR/$image.times")
 echo "login: ${login:-70.0} 秒"
 echo "Ready: ${ready:-85.0} 秒"
@@ -31,13 +33,14 @@ echo "VERSION_ID: $(cat "$FAKE_DIR/$image.version" 2> /dev/null || echo 3.2.0-de
 shift
 export FAKE_IMAGE=$image
 "$@" || exit 1
+[ "$image" != "$FAKE_STUCK" ]
 """
 
-# 假的 sshpass：回答 journalctl。FAKE_HELLO 是有那句話的 image
+# 假的 sshpass：回答 journalctl。FAKE_HELLO 是有那句話的 image，FAKE_EMPTY 是什麼都沒回答的
 SSHPASS = r"""#!/bin/bash
 [[ $* == *journalctl*State.BMC* ]] || exit 1
+[ "$FAKE_IMAGE" != "$FAKE_EMPTY" ] || exit 0
 echo "Dec 23 11:00:01 romulus systemd[1]: Started Phosphor BMC State Manager."
-[ "$FAKE_IMAGE" != nojournal ] || exit 255
 [[ " $FAKE_HELLO " != *" $FAKE_IMAGE "* ]] || echo "Dec 23 11:00:02 romulus phosphor-bmc-state-manager[300]: Hello World"
 """
 
@@ -121,6 +124,13 @@ class AcceptStep06(unittest.TestCase):
         self.assertEqual(self.run_script(FAKE_NOT_READY="official"), 1)
         self.assertIn("開機時間", self.failed())
 
+    def test_ready_only_sometimes(self):
+        self.assertEqual(self.run_script(FAKE_FLAKY="own"), 1)
+        self.assertEqual(self.failed(), ["自己編的到 Ready"])
+        (self.dir / "boots").unlink()
+        self.assertEqual(self.run_script(FAKE_FLAKY="official"), 1)
+        self.assertEqual(self.failed(), ["開機時間"])
+
     def test_slower_within_tolerance(self):
         self.times("official", "70.0 85.0", "71.0 90.0", "70.5 86.0")
         self.times("own", "73.5 105.0", "70.0 86.0", "67.5 70.0")
@@ -175,6 +185,15 @@ class AcceptStep06(unittest.TestCase):
     def test_hello_everywhere(self):
         # 沒改過的 image 也有那句話，就不能證明是自己加的
         self.assertEqual(self.run_script(FAKE_HELLO="own hello"), 1)
+        self.assertEqual(self.failed(), ["Hello World"])
+
+    def test_empty_journal(self):
+        # 沒讀到 log，不能當成「沒有那句話」
+        self.assertEqual(self.run_script(FAKE_EMPTY="own"), 1)
+        self.assertIn("Hello World", self.failed())
+
+    def test_hello_image_does_not_shut_down(self):
+        self.assertEqual(self.run_script(FAKE_STUCK="hello"), 1)
         self.assertEqual(self.failed(), ["Hello World"])
 
     def test_hello_image_never_gets_ready(self):

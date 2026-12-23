@@ -151,7 +151,7 @@ cp "$OUTPUT" "$WORK/$NAME.static.mtd" || bad_env "複製 image 失敗"
 
 {
     echo "commit: $COMMIT"
-    echo "版本: $(git -C "$SOURCE" describe --tags)"
+    echo "版本: $(git -C "$SOURCE" describe --dirty)"
     echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)，$(nproc) 核心"
     echo "時間: $(((SECONDS - START) / 60)) 分鐘"
     echo "磁碟: 最多比開始前多用了 $(((PEAK - BEFORE) / 1024)) GB"

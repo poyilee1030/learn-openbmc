@@ -113,6 +113,7 @@ class ImageDiff(unittest.TestCase):
         self.assertEqual(self.diff(b=self.image(self.b, kernel=FIT + b"other!")), 0, self.out)
         self.assertIn("編譯的時間", self.out)
         self.assertEqual(len(self.lines("已知")), 2)
+        self.assertNotIn("沒有用到", self.out)
 
     def test_known_pattern_covers_only_what_it_says(self):
         self.known.write_text("/etc/* 設定\n")
@@ -138,6 +139,12 @@ class ImageDiff(unittest.TestCase):
             junk.write_bytes(data)
             self.assertEqual(self.diff(b=junk), 2, data[:10])
             self.assertIn("junk.mtd", self.err)
+
+    def test_download_cut_short(self):
+        # 前面都是好的，所以只看開頭看不出來
+        image = self.image(self.b)
+        image.write_bytes(image.read_bytes()[:-1])
+        self.assertEqual(self.diff(b=image), 2)
 
     def test_missing_file(self):
         self.assertEqual(self.diff(b=self.dir / "nope.mtd"), 2)
