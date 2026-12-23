@@ -7,7 +7,7 @@ cat > spike.py <<'P'
 import importlib.machinery,importlib.util,os,random,time
 l=importlib.machinery.SourceFileLoader("at","tools/alarm-trace"); s=importlib.util.spec_from_loader("at",l); m=importlib.util.module_from_spec(s); l.exec_module(m)
 e=m.Events("0penBmc"); q=m.sensor_path.Qemu(os.environ["BMC_QMP"])
-while not e.values: q.set(60); time.sleep(1); q.set(70); time.sleep(1)
+while not e.heard: q.set(95); time.sleep(1); q.set(70); time.sleep(1)
 for w in (0.1,0.25,0.5,0.75,1):
     seen=0
     for i in range(20):
