@@ -30,8 +30,9 @@ shift
 #   sneaky     WriteFru 說不收，其實寫進去了
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
 #   forgets    重開機後 EEPROM 是空的       away     其實沒有重開機
-#   stuck      重開機後一直是 NotReady          cut      叫它重開機時剛好斷線，什麼都沒做
+#   stuck      重開機後一直是 NotReady    cut      叫它重開機時剛好斷線，什麼都沒做
 #   down       每次問物件都斷線             no-redfish  Redfish 上一直沒有
+#   no-sensor  D-Bus 上有板子，但沒有感測器
 #   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  剛好相反
 SSHPASS = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys
@@ -71,7 +72,9 @@ elif "busctl tree" in command:
     if name := published().get("BOARD_PRODUCT_NAME"):
         print("/xyz/openbmc_project/FruDevice/" + re.sub(r"\W", "_", name))
     if known():
-        print("/xyz/openbmc_project/inventory/system/board/QEMU_Board\n/xyz/openbmc_project/sensors/temperature/QEMU_Temp")
+        print("/xyz/openbmc_project/inventory/system/board/QEMU_Board")
+        if bug != "no-sensor":
+            print("/xyz/openbmc_project/sensors/temperature/QEMU_Temp")
 elif "WriteFru" in command:
     bus, address, size, *data = map(int, command.split("qyay")[1].split())
     data = bytes(data)
@@ -200,6 +203,9 @@ class AcceptStep10(unittest.TestCase):
 
     def test_redfish_matters_too(self):
         self.assertIn("名稱對，感測器出現", self.rejected("no-redfish"))
+
+    def test_board_without_its_sensor(self):
+        self.assertIn("名稱對，感測器出現", self.rejected("no-sensor"))
 
     def test_both_sides_must_say_it_is_gone(self):
         for bug in ("dbus-only", "redfish-only"):
