@@ -23,10 +23,13 @@ QEMU=$1
 IMAGE=$2
 BOOT=$(dirname "$0")/boot-bmc.sh
 
-# comm 最多 15 個字元，qemu-system-arm 剛好 15 個，所以 -x（整個名稱都要相同）比得到
-leftover() { pgrep -x qemu-system-arm; }
+# 用執行檔的名稱找，不寫死，換成別的檔名時才不會永遠找不到。
+# kernel 只記前 15 個字元，qemu-system-arm 剛好 15 個
+NAME=$(basename "$QEMU")
+NAME=${NAME:0:15}
+leftover() { pgrep -x "$NAME"; }
 if leftover > /dev/null; then
-    echo "已經有 qemu-system-arm 在跑，先關掉它，不然分不出是誰留下的" >&2
+    echo "已經有 $NAME 在跑，先關掉它，不然分不出是誰留下的" >&2
     exit 2
 fi
 DIR=$(mktemp -d) || exit 2
@@ -40,7 +43,7 @@ row() { # row <名稱> <結果> <符不符合，0 是符合> <說明>
 }
 no_leftover() { # no_leftover <名稱>
     local pids
-    pids=$(leftover) && row "$1" "留下 QEMU：${pids//$'\n'/ }" 1 "結束後不該有 qemu-system-arm"
+    pids=$(leftover) && row "$1" "留下 QEMU：${pids//$'\n'/ }" 1 "結束後不該有 $NAME"
 }
 
 # --- 好的 image ---

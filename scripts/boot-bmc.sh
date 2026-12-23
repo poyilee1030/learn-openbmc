@@ -69,6 +69,8 @@ group_running() { qemu_running || kill -0 -- "-$QPID" 2> /dev/null; }
 cleanup() {
     local code=$?
     trap '' HUP INT TERM # 清理到一半不要再被打斷
+    # 訊號可能剛好落在「QEMU 已經在背景跑」和「QPID=$!」之間，所以再拿一次 $!
+    QPID=${QPID:-${!:-}}
     if [ -n "$QPID" ]; then
         # 剛 fork 出來、setsid 還沒執行時，group 還不存在，所以 PID 本身也送一次
         kill -- "-$QPID" 2> /dev/null
