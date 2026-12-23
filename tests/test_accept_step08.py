@@ -36,19 +36,25 @@ if [ $# -eq 0 ]; then
 fi
 target=$1
 seen=$(awk -v t="$target" 'BEGIN { s = int(t * 2); if (s > t * 2) s--; print s / 2 }')
-[ "${FAKE_SEEN%=*}" != "$target" ] || seen=${FAKE_SEEN#*=}
-read -ra slow <<< "${FAKE_SLOW:-0.6}"
+# 前五次是量五個溫度，之後是量時間
 n=$(($(cat "$FAKE_DIR/times" 2> /dev/null || echo 0)))
-[ "$#" -ne 2 ] || echo $((n + 1)) > "$FAKE_DIR/times"
-for t in "$@"; do
-    [ "$t" = "$target" ] || seen=$t
-    echo "設成 $t 度，每一層都該是 $seen 度"
-    echo "QEMU     $t 度"
-    echo "sysfs    $seen 度  0.05 秒"
-    echo "D-Bus    $seen 度  0.40 秒"
-    [ -n "$FAKE_LOST" ] && [ "$#" -eq 2 ] && [ $n -eq 0 ] && { echo "Redfish  1 度  不同，該是 $seen 度"; continue; }
-    echo "Redfish  $seen 度  ${slow[$((n < ${#slow[@]} ? n : ${#slow[@]} - 1))]} 秒"
-done
+echo $((n + 1)) > "$FAKE_DIR/times"
+n=$((n - 5))
+read -ra slow <<< "${FAKE_SLOW:-0.6}"
+echo "設成 $target 度，每一層都該是 $seen 度"
+if [ $n -lt 0 ]; then
+    [ "${FAKE_SEEN%=*}" != "$target" ] || seen=${FAKE_SEEN#*=}
+    n=0
+elif [ -n "$FAKE_LOST" ] && [ $n -eq 0 ]; then
+    echo "Redfish  1 度  不同，該是 $seen 度"
+    exit 1
+else
+    FAKE_CODE=
+fi
+echo "QEMU     $target 度"
+echo "sysfs    $seen 度  0.05 秒"
+echo "D-Bus    $seen 度  0.40 秒"
+echo "Redfish  $seen 度  ${slow[$((n < ${#slow[@]} ? n : ${#slow[@]} - 1))]} 秒"
 [ "${FAKE_CODE%=*}" != "$target" ] || exit "${FAKE_CODE#*=}"
 """
 
@@ -116,12 +122,16 @@ class AcceptStep08(unittest.TestCase):
 
     def test_measures_as_often_as_asked(self):
         self.assertEqual(self.accept("-n", "7", "qemu", "image"), 0, self.out)
-        pairs = [line for line in (self.dir / "asked").read_text().splitlines() if " " in line]
-        self.assertEqual(len(pairs), 7)
-        for line in pairs:  # 兩個溫度要不同，不然沒有東西可以等
-            first, second = line.split()
-            self.assertGreaterEqual(abs(float(first) - float(second)), 1)
-        self.assertIn("14 次", self.out)
+        asked = [float(line) for line in (self.dir / "asked").read_text().split()]
+        self.assertEqual(len(asked), 5 + 7)
+        self.assertIn("7 次", self.out)
+
+    def test_the_reading_changes_every_time(self):
+        # 和上一次同一格的話，沒有東西可以等，那一次就沒有秒數。亂數偶爾才會碰到，所以多跑幾次
+        self.assertEqual(self.accept("-n", "200", "qemu", "image"), 0, self.out)
+        asked = [float(line) for line in (self.dir / "asked").read_text().split()]
+        for before, after in zip(asked, asked[1:]):
+            self.assertGreaterEqual(abs(before - after), 0.5)
 
     def test_password_in_the_shell_does_not_matter(self):
         self.assertEqual(self.accept(BMC_PASSWORD="another-bmc"), 0, self.out + self.err)

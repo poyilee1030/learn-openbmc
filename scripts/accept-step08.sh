@@ -4,7 +4,7 @@
 #
 #   scripts/accept-step08.sh [-n 次數] QEMU IMAGE
 #
-#   -n 次數   量時間量幾輪，一輪改兩次溫度，預設 30
+#   -n 次數   量時間量幾次，預設 40
 #
 # IMAGE 是 scripts/build-image.sh -E 編出來的 evb-learn.static.mtd
 # 需要：sudo apt install qemu-system-arm sshpass curl
@@ -17,7 +17,7 @@ LIMIT=1.0 # Redfish 通常幾秒內要看得到（中位數），見 docs/baseli
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
 SENSOR=$HERE/../tools/sensor-path
-ROUNDS=30
+ROUNDS=40
 INSIDE=
 while getopts n:x opt; do
     case $opt in
@@ -114,10 +114,10 @@ done << END
 END
 
 # 6. 要幾秒。dbus-sensors 每隔一段時間讀一次，改的時候剛好落在哪裡是碰運氣，所以要量很多次。
-# 每一輪都重新執行工具，重新登入的時間不固定，才不會每次都剛好落在同一個地方
+# 每一次都重新執行工具。一次改好幾個的話，下一個會緊接在 dbus-sensors 剛讀完之後，每次都要等滿。
+# 整數和 .5 輪流，才不會剛好和上一次相同，那樣沒有東西可以等
 measured=$(for ((i = 0; i < ROUNDS; i++)); do
-    base=$((RANDOM % 60 + 20))
-    "$SENSOR" $base $((base + 5))
+    "$SENSOR" $((RANDOM % 50 + 20)).$((i % 2 * 5))
 done)
 times() { sed -n "s/^$1 .* 度  \([0-9.]*\) 秒$/\1/p" <<< "$measured" | sort -n; } # times <層>：由快到慢
 echo "改溫度之後，每一層幾秒看得到："
@@ -133,7 +133,7 @@ count=$(times Redfish | grep -c .)
 typical=$(median Redfish)
 # 少了幾次就是有幾次沒等到，不能只看等到的那些。
 # 比中位數，不比最慢的：整台 BMC 偶爾會停一下，那時候每一層都慢，不是這條路的問題
-[ "$count" -eq $((ROUNDS * 2)) ] && awk -v a="$typical" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
+[ "$count" -eq "$ROUNDS" ] && awk -v a="$typical" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
 ok=$?
 row "幾秒後 Redfish 看得到" "$count 次，中位數 ${typical:-沒有} 秒，最慢 $(times Redfish | tail -n 1) 秒" $ok
 
