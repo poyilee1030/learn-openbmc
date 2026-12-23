@@ -59,6 +59,8 @@ class Redfish:
             raise too_slow from None
         except (OSError, http.client.HTTPException) as error:
             raise NoAnswer(f"連不上，停在 GET {path}：{error}") from None
+        except UnicodeError:
+            raise NoAnswer(f"連結裡有不能放進網址的字：{path}") from None
         if self.verbose:
             print(f"GET {path} → {response.status}", file=sys.stderr)
         if response.status == 401:

@@ -235,6 +235,12 @@ class BmcStatus(unittest.TestCase):
                 self.assert_no_answer("Redfish", link)
                 self.assertEqual(self.bmc.asked, ["/redfish/v1"])
 
+    def test_link_that_cannot_be_a_url(self):
+        for path in ("/redfish/v1/系統", "/redfish/v1/two words"):
+            with self.subTest(path=path):
+                self.bmc.pages["/redfish/v1"]["Systems"]["@odata.id"] = path
+                self.assert_no_answer("Redfish", path)
+
     # --- IPMI 問不到 ---
 
     def test_ipmi_denied(self):
