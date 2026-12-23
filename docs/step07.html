@@ -99,7 +99,7 @@ td:first-child code{white-space:nowrap}
 <a href="#s4"><rect x="216" y="50" width="196" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="314" y="78" text-anchor="middle">boot-counter_git.bb</text><text class="s-sm" x="314" y="100" text-anchor="middle">下載、交叉編譯，再加上</text><text class="s-sm" x="314" y="118" text-anchor="middle">unit 和 D-Bus 設定</text></a>
 <a href="#s3"><rect x="448" y="50" width="196" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="546" y="78" text-anchor="middle">….bbappend</text><text class="s-sm" x="546" y="100" text-anchor="middle">image 裡要有這一包</text><text class="s-sm" x="546" y="118" text-anchor="middle">順便 systemctl enable</text></a>
 <rect x="680" y="50" width="190" height="84" rx="10" class="s-box b-qemu"/><text class="s-key" x="775" y="78" text-anchor="middle">romulus-learn</text><text class="s-key" x="775" y="96" text-anchor="middle">.static.mtd</text><text class="s-sm" x="775" y="118" text-anchor="middle">多五個檔案</text>
-<rect x="12" y="196" width="876" height="162" rx="12" fill="none" stroke="#ffc46b" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="30" y="218">BMC：每次開機的時候</text>
+<rect x="12" y="196" width="876" height="162" rx="12" fill="none" stroke="#ffc46b" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="130" y="218">BMC：每次開機的時候</text>
 <a href="#s5"><rect x="30" y="236" width="170" height="104" rx="10" class="s-box b-linux"/><text class="s-lbl" x="115" y="264" text-anchor="middle" font-weight="700">systemd</text><text class="s-sm" x="115" y="286" text-anchor="middle">建 /var/lib/boot-counter</text><text class="s-sm" x="115" y="304" text-anchor="middle">啟動程式，等名稱出現</text><text class="s-sm" x="115" y="322" text-anchor="middle">當掉就再啟動</text></a>
 <rect x="250" y="236" width="170" height="104" rx="10" class="s-box b-obmc"/><text class="s-key" x="335" y="264" text-anchor="middle">boot-counter</text><text class="s-sm" x="335" y="286" text-anchor="middle">讀次數檔</text><text class="s-sm" x="335" y="304" text-anchor="middle">換了開機編號就加一</text><text class="s-sm" x="335" y="322" text-anchor="middle">存好，再登記名稱</text>
 <a href="#s6"><rect x="470" y="236" width="150" height="104" rx="10" class="s-box b-linux"/><text class="s-lbl" x="545" y="264" text-anchor="middle" font-weight="700">system bus</text><text class="s-sm" x="545" y="286" text-anchor="middle">先看設定准不准</text><text class="s-sm" x="545" y="304" text-anchor="middle">它登記這個名稱</text></a>
@@ -126,7 +126,7 @@ td:first-child code{white-space:nowrap}
 <h3>先跑一次：編進 image，開機，問它次數</h3>
 <p>和 Step 6 一樣，有兩個地方可以編：</p>
 <ul>
-<li><strong>不在自己的電腦上編：</strong>到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，跳過下面第一塊指令。要重編就到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step07-build.yml">Step 7 build</a> 按 <strong>Run workflow</strong>。</li>
+<li><strong>不在自己的電腦上編：</strong>到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51404792639">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，跳過下面第一塊指令。要重編就到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step07-build.yml">Step 7 build</a> 按 <strong>Run workflow</strong>。</li>
 <li><strong>自己編：</strong>照 <a href="step06.html#s2">6.2</a> 選好做法。Step 6 編過的話，這次只要幾分鐘。</li>
 </ul>
 <p>指令都在 repo 的根目錄執行：</p>
@@ -143,7 +143,7 @@ SHA-256: 91ca63b03ca75c520b4df2130c396f0b760d8126ae3171446a328552784a7e77</pre><
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass
 cp ~/openbmc-lab/build/romulus-learn.static.mtd ~/openbmc-lab/flash.mtd
 scripts/boot-bmc.sh -k ~/openbmc-lab/flash.mtd -- bash</pre></div>
-<p>等一分多鐘，它會給你一個 shell。<strong>到 7.8 斷電為止，標著綠線的都在這個 shell 裡執行：</strong></p>
+<p>等一分多鐘，它會給你一個 shell。<strong>到 7.8 斷電為止，標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
 <div class="cmd in"><pre>bmc() {
   sshpass -p 0penBmc ssh -n -p 2222 -o StrictHostKeyChecking=no \
     -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
@@ -233,10 +233,10 @@ meta-learn            ~/learn-openbmc/meta-learn                6 <b class="n">2
 <div class="cmd oe"><pre>oe-pkgdata-util list-pkg-files -l boot-counter
 oe-pkgdata-util read-value RDEPENDS boot-counter</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>boot-counter:
-    /usr/bin/boot-counter   38376 <b class="n">1</b>
-    /usr/lib/systemd/system-preset/98-boot-counter.preset   28 <b class="n">2</b>
-    /usr/lib/systemd/system/boot-counter.service    610
-    /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf   456
+    /usr/bin/boot-counter                                                38376 <b class="n">1</b>
+    /usr/lib/systemd/system-preset/98-boot-counter.preset                   28 <b class="n">2</b>
+    /usr/lib/systemd/system/boot-counter.service                           610
+    /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf      456
 glibc (&gt;= 2.44+git0+34106fee69) libgcc (&gt;= 16.2.0) libstdc++ (&gt;= 16.2.0) libsystemd (&gt;= 262) sdbusplus (&gt;= git) <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>38 KB。Step 5 在 x86-64 上是 72 KB。</span></li>
@@ -253,8 +253,8 @@ glibc (&gt;= 2.44+git0+34106fee69) libgcc (&gt;= 16.2.0) libstdc++ (&gt;= 16.2.0
 <rect x="490" y="20" width="170" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="575" y="48" text-anchor="middle">server.cpp</text><text class="s-sm" x="575" y="72" text-anchor="middle">產生的 C++</text>
 <rect x="20" y="140" width="170" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="105" y="168" text-anchor="middle">src/*.cpp</text><text class="s-sm" x="105" y="192" text-anchor="middle">自己寫的</text>
 <rect x="240" y="140" width="200" height="76" rx="10" class="s-box b-obmc"/><text class="s-key" x="340" y="168" text-anchor="middle">sdbusplus</text><text class="s-sm" x="340" y="192" text-anchor="middle">ARM 的函式庫</text>
-<rect x="710" y="80" width="170" height="76" rx="10" class="s-box b-obmc"/><text class="s-key" x="795" y="108" text-anchor="middle">boot-counter</text><text class="s-sm" x="795" y="132" text-anchor="middle">ARM 執行檔</text>
-<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="192" y1="58" x2="236" y2="58" marker-end="url(#g2)"/><line x1="442" y1="58" x2="486" y2="58" marker-end="url(#g2)"/><path d="M662,58 H686 V104 H706" marker-end="url(#g2)"/><path d="M442,178 H686 V132 H706" marker-end="url(#g2)"/><path d="M192,196 H214 V228 H698 V146" stroke-dasharray="4 3"/></g>
+<rect x="710" y="80" width="170" height="92" rx="10" class="s-box b-obmc"/><text class="s-key" x="795" y="108" text-anchor="middle">boot-counter</text><text class="s-sm" x="795" y="132" text-anchor="middle">ARM 執行檔</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="192" y1="58" x2="236" y2="58" marker-end="url(#g2)"/><line x1="442" y1="58" x2="486" y2="58" marker-end="url(#g2)"/><path d="M662,58 H686 V104 H706" marker-end="url(#g2)"/><path d="M442,178 H686 V132 H706" marker-end="url(#g2)"/><path d="M192,196 H214 V228 H698 V158 H706" stroke-dasharray="4 3" marker-end="url(#g2)"/></g>
 <text class="s-sm" x="464" y="170">連結</text>
 </svg>
 <figcaption>圖 7.2 — 同一個專案的東西，一個給電腦用、一個給 BMC 用。<code>DEPENDS</code> 要把兩個都寫上：少了 <code>-native</code> 那個，Meson 會說找不到 <code>sdbus++</code>。</figcaption>
@@ -363,7 +363,7 @@ t 1</pre></div>
 <svg viewBox="0 0 900 214" role="img" aria-label="三段時間。第一段：名稱在 systemd 啟動的那支手上，systemd 說 active。第二段：名稱被另一支搶走，systemd 還是說 active。第三段：另一支結束，名稱沒有人用，systemd 重新啟動服務，名稱回來">
 <text class="s-sm" x="20" y="34">時間</text><line x1="130" y1="30" x2="880" y2="30" stroke="#33466e" stroke-width="2"/>
 <text class="s-lbl" x="20" y="76">名稱在誰手上</text><rect x="130" y="54" width="230" height="36" rx="8" class="s-box b-obmc"/><text class="s-sm" x="245" y="77" text-anchor="middle">systemd 啟動的那支</text><rect x="360" y="54" width="250" height="36" rx="8" class="s-box b-bad"/><text class="s-sm" x="485" y="77" text-anchor="middle">手動開的那支</text><rect x="650" y="54" width="230" height="36" rx="8" class="s-box b-obmc"/><text class="s-sm" x="765" y="77" text-anchor="middle">重新啟動後的那支</text><text class="s-sm" x="630" y="77" text-anchor="middle">空</text>
-<text class="s-lbl" x="20" y="130">systemd 說</text><rect x="130" y="108" width="480" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="370" y="131" text-anchor="middle">active (running)</text><rect x="650" y="108" width="230" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="765" y="131" text-anchor="middle">active (running)</text><text class="s-sm" x="630" y="131" text-anchor="middle">停</text>
+<text class="s-lbl" x="20" y="130">systemd 說</text><rect x="130" y="108" width="480" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="245" y="131" text-anchor="middle">active (running)</text><rect x="650" y="108" width="230" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="765" y="131" text-anchor="middle">active (running)</text><text class="s-sm" x="630" y="131" text-anchor="middle">停</text>
 <g stroke="#ff8f8f" stroke-width="1.5" stroke-dasharray="4 3"><line x1="360" y1="24" x2="360" y2="164"/><line x1="610" y1="24" x2="610" y2="164"/></g>
 <text class="s-sm" x="360" y="184" text-anchor="middle">第二支啟動，搶走名稱</text><text class="s-sm" x="610" y="184" text-anchor="middle">第二支結束，名稱沒人用</text><text class="s-sm" x="485" y="204" text-anchor="middle">這一段問到的次數都是錯的，沒有任何警告</text>
 </svg>
@@ -396,7 +396,8 @@ t 1</pre></div>
 <tr><td>只有 <code>org.openbmc.conf</code></td><td class="good">正常（沒附自己的那份時就是這樣）</td></tr>
 <tr><td>都沒有</td><td class="warn">啟動失敗，見下面</td></tr>
 </tbody></table>
-<div class="out"><span class="cap">兩份都拿掉之後的 journal（另外錄的，不用執行）</span><pre>16:34:45 romulus boot-counter[757]: boot-counter: sd_bus_request_name: org.freedesktop.DBus.Error.AccessDenied: Permission denied
+<div class="out"><span class="cap">兩份都拿掉之後的 journal（另外錄的，不用執行）</span><pre>16:34:45 romulus boot-counter[757]: boot-counter: sd_bus_request_name:
+      org.freedesktop.DBus.Error.AccessDenied: Permission denied
 16:34:45 romulus systemd[1]: boot-counter.service: Main process exited, code=exited, status=1/FAILURE
 16:34:46 romulus systemd[1]: boot-counter.service: Start request repeated too quickly.</pre></div>
 <p>還是附上自己的，因為那份「全部都准」是別人的決定。哪天 OpenBMC 收緊它，或這個 layer 用在沒有它的 image，計數器不該跟著壞掉。</p>
@@ -517,7 +518,7 @@ sudo apt install ipmitool curl squashfs-tools
 scripts/accept-step07.sh -c 5 qemu-system-arm \
   ~/openbmc-lab/build/romulus.static.mtd \
   ~/openbmc-lab/build/romulus-learn.static.mtd 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: Intel(R) Xeon(R) 6973P-C
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: Intel(R) Xeon(R) 6975P-C
 QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 SHA-256: 沒有它 23a6b7fcf720，有它 91ca63b03ca7
 
@@ -529,25 +530,25 @@ SHA-256: 沒有它 23a6b7fcf720，有它 91ca63b03ca7
       /usr/lib/systemd/system/boot-counter.service
       /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf | ✅ |
 | image 大了多少 | 根目錄從 24135750 變成 24151734 byte，多 15984 | ✅ | <b class="n">2</b>
-| 開機時間 | 登入提示：沒有它 66.4 67.4，有它 67.4 68.4 <b class="n">3</b>
-      Ready：沒有它 73.5 82.5，有它 79.5 81.3 | ✅ |
-| 它自己花的時間 | 第 31.9 秒啟動，14.74 秒後登記好名稱； <b class="n">4</b>
-      第 32.3 秒啟動，14.30 秒後登記好名稱；
-      第 33.0 秒啟動，14.32 秒後登記好名稱 | ✅ |
+| 開機時間 | 登入提示：沒有它 55.2 57.2 57.3，有它 55.7 56.2 59.3 <b class="n">3</b>
+      Ready：沒有它 66.6 68.0 75.8，有它 62.3 63.8 64.3 | ✅ |
+| 它自己花的時間 | 第 27.6 秒啟動，12.95 秒後登記好名稱、 <b class="n">4</b>
+      第 26.9 秒啟動，10.79 秒後登記好名稱、
+      第 26.9 秒啟動，10.70 秒後登記好名稱 | ✅ |
 | 第一次開機 | Count 是 1、1、1 | ✅ |
 | 重開機兩次 | Count 是 1、2、3 | ✅ |
 | kill -9 之後 | Count 和 systemd 重新啟動它的次數：3 1 | ✅ | <b class="n">5</b>
 | Reset 之後馬上斷電 | 再開機，Count 是 1 | ✅ |
-| 在 Reset 的每一筆寫入之間斷電 | 寫了 19 筆，斷在 5 個位置再開機，Count 是 4、4、4、1、1 | ✅ | <b class="n">6</b>
+| 在 Reset 的每一筆寫入之間斷電 | 寫了 15 筆，斷在 5 個位置再開機，Count 是 4、4、4、4、1 | ✅ | <b class="n">6</b>
 | Step 3 的驗收 | 5 項符合，0 項不符合 | ✅ |
 | Step 4 的驗收 | 12 項符合，0 項不符合 | ✅ |</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>用 Step 6 的 <code>image-diff</code> 比。<strong class="good">剛好多這五個，別的一個 byte 都沒變。</strong></span></li>
 <li><b class="n">2</b><span>唯讀的根目錄壓縮之後大了多少。整個 image 永遠是 32 MiB，看檔案大小看不出來。</span></li>
-<li><b class="n">3</b><span>輪流各開三次，由快到慢列出來，比中間那一次。不比最慢的，因為同一個 image 偶爾就會慢十幾秒。另外各開 40 次比過：登入提示平均晚 0.5 秒，<code>Ready</code> 平均晚 1.4 秒。</span></li>
+<li><b class="n">3</b><span>輪流各開三次，由快到慢列出來，比中間那一次。不比最慢的，因為同一個 image 每次開機就可以差十幾秒。另外各開 60 次比過：登入提示平均晚 0.4 秒，<code>Ready</code> 平均晚 0.9 秒，後者在浮動的範圍裡。</span></li>
 <li><b class="n">4</b><span>計數器自己從被啟動到登記好名稱花的時間。它和別人同時啟動，所以沒有讓整台變慢這麼多。</span></li>
 <li><b class="n">5</b><span>第二個數字是 systemd 救了幾次。</span></li>
-<li><b class="n">6</b><span>只換一次，換了就不會變回來。在 GitHub 上<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">完整跑的那次</a>，兩種 QEMU 都是 〔CUTS〕 個位置全試。</span></li>
+<li><b class="n">6</b><span>只換一次，換了就不會變回來。在 GitHub 上<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51404792639">完整跑的那次</a>，兩種 QEMU 都是 17 個位置全試。</span></li>
 </ol>
 
 <h2 id="s10">7.10 常見錯誤</h2>
