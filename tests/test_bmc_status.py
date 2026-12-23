@@ -44,6 +44,17 @@ class Bmc(BaseHTTPRequestHandler):
             return
         if broken == "slow":
             time.sleep(0.8)
+        if broken == "drip":  # 一直有在送，只是很慢，送不完
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            for _ in range(100):
+                self.wfile.write(b" ")
+                self.wfile.flush()
+                if self.server.release.wait(0.3):
+                    break
+            self.close_connection = True
+            return
         # 真的 bmcweb 只有 ServiceRoot 不用登入
         if self.path != "/redfish/v1" and self.headers.get("Authorization") != LOGIN:
             return self.answer(401)
@@ -99,7 +110,9 @@ class BmcStatus(unittest.TestCase):
         self.addCleanup(self.bmc.release.set)
 
     def ask(self, *args, ipmi="off", path=f"{ROOT / 'tests/fakes'}:{os.environ['PATH']}", **env):
-        env = {**os.environ, "PATH": path, "FAKE_DIR": str(self.dir), "FAKE_IPMI": ipmi, **env}
+        # 你的 shell 裡可能設了別台 BMC 的密碼，不能影響測試
+        mine = {name: value for name, value in os.environ.items() if name != "BMC_PASSWORD"}
+        env = {**mine, "PATH": path, "FAKE_DIR": str(self.dir), "FAKE_IPMI": ipmi, **env}
         began = time.monotonic()
         done = subprocess.run([sys.executable, TOOL, "--https-port", str(self.bmc.server_port), *args],
                               env=env, text=True, capture_output=True, timeout=20)
@@ -178,6 +191,12 @@ class BmcStatus(unittest.TestCase):
     def test_time_limit_covers_all_requests_together(self):
         # 第一頁花掉 0.8 秒，第二頁就只剩 0.2 秒可以等，不是重新給 1 秒
         self.bmc.broken = {"/redfish/v1": "slow", "/redfish/v1/Systems": "hang"}
+        self.assert_no_answer("Redfish", "1 秒", "/redfish/v1/Systems")
+        self.assertLess(self.seconds, 1.6)
+
+    def test_time_limit_when_the_answer_keeps_trickling_in(self):
+        # 每隔 0.3 秒來一個 byte：只設 socket 的 timeout 的話，每來一個就重新計時，永遠等不到逾時
+        self.bmc.broken = {"/redfish/v1/Systems": "drip"}
         self.assert_no_answer("Redfish", "1 秒", "/redfish/v1/Systems")
         self.assertLess(self.seconds, 1.6)
 
@@ -271,6 +290,11 @@ class BmcStatus(unittest.TestCase):
         self.assertEqual(args, "-I lanplus -C 17 -H 127.0.0.1 -p 2624 -U root -E chassis power status".split())
         self.assertEqual((self.dir / "ipmi.password").read_text(), "0penBmc\n")
 
+    def test_password_wins_over_the_ones_already_in_the_shell(self):
+        # ipmitool -E 會先看 IPMITOOL_PASSWORD，再看 IPMI_PASSWORD
+        self.assertEqual(self.ask(IPMITOOL_PASSWORD="other", IPMI_PASSWORD="other"), 0, self.err)
+        self.assertEqual((self.dir / "ipmi.password").read_text(), "0penBmc\n")
+
     def test_password_is_not_on_the_command_line(self):
         # 命令列的參數，同一台電腦上的人用 ps 就看得到
         self.assertEqual(self.ask(), 0)
@@ -279,10 +303,25 @@ class BmcStatus(unittest.TestCase):
     # --- 用法 ---
 
     def test_usage_errors_are_2(self):
-        for args in (["-t", "0"], ["-t", "x"], ["-t", "nan"], ["--nope"], ["extra"]):
+        for args in (["-t", "0"], ["-t", "x"], ["-t", "nan"], ["-t", "1e12"], ["--ipmi-port", "0"],
+                     ["--https-port", "65536"], ["--nope"], ["extra"]):
             with self.subTest(args=args):
                 self.assertEqual(self.ask(*args), 2)
                 self.assertEqual(self.bmc.asked, [])
+
+    def test_bad_host_is_2(self):
+        for host in ("127.0.0.1 ", "a..b", ""):
+            with self.subTest(host=host):
+                self.assertEqual(self.ask("-H", host, ipmi="denied"), 2, self.out)
+                self.assertIn("Redfish", self.err)
+
+    def test_a_bug_in_the_tool_is_not_a_mismatch(self):
+        # Python 沒接住的例外，結束碼預設是 1，正好是「不一致」。用一個寫不進去的 stdout 製造意外
+        env = {**os.environ, "PATH": f"{ROOT / 'tests/fakes'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir), "FAKE_IPMI": "off"}
+        with open("/dev/full", "w") as full:
+            done = subprocess.run([sys.executable, "-u", TOOL, "--https-port", str(self.bmc.server_port)], env=env,
+                                  stdout=full, stderr=subprocess.PIPE, timeout=20)
+        self.assertEqual(done.returncode, 2)
 
 
 if __name__ == "__main__":

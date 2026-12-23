@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 3：用 Redfish 和 IPMI 問同一件事</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.wide td:nth-child(3) code{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step02.html">← Step 2</a><span class="off">Step 4 →</span></nav>
+
+<header>
+<span class="badge">Step 3</span>
+<h1>同一個問題問兩次，BMC 的兩個答案不一定一樣</h1>
+<p class="lead">BMC 對外有兩種主要的介面：新的 Redfish 和舊的 IPMI。這一章兩種都用手問一次，再寫一支工具比對「電源開了嗎」。關機的時候兩邊說法一致。真的去開機之後，會看到 Redfish 說 <code>On</code>、IPMI 說 <code>off</code>，而且兩個都沒有說謊。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th>小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s4">3.4</a></td><td><code>tools/bmc-status</code><span class="new">新增</span></td><td>用兩種介面各問一次電源狀態，比對說法</td></tr>
+<tr><td><a href="#s8">3.8</a></td><td><code>scripts/accept-step03.sh</code><span class="new">新增</span></td><td>驗收：開一台 BMC，從關機問到開機失敗</td></tr>
+<tr><td><a href="#s4">3.4</a></td><td><code>tests/recorded/</code><span class="new">新增</span></td><td>真的 BMC 回的 JSON，拿來當測試的假資料</td></tr>
+<tr><td>—</td><td><code>tests/test_bmc_status.py</code>、<code>tests/test_accept_step03.py</code>、<code>tests/fakes/ipmitool</code><span class="new">新增</span></td><td>工具和驗收腳本的測試，不用開 BMC</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step03.yml</code><span class="new">新增</span></td><td>在 GitHub 上跑測試和驗收的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>比較兩個答案之前，先確認它們回答的是同一個問題。<br>
+<strong>誰和誰互動：</strong>你的電腦用 HTTPS 問 <code>bmcweb</code>，用 UDP 問 <code>netipmid</code>。它們再去問 BMC 裡管狀態的服務。<br>
+<strong>這一步不做：</strong>不看 BMC 裡面的服務怎麼互相溝通（D-Bus，Step 4），也不修「開不了機」，因為缺的是真的硬體。</div>
+</header>
+
+<h2 id="s1">3.1 為什麼有兩種介面</h2>
+<p>IPMI 是 1990 年代末的規格，伺服器廠商用了二十幾年，很多機房的腳本都靠它。Redfish 是 DMTF 在 2015 年推出的，用來取代它。OpenBMC 兩種都支援，所以你會同時碰到。</p>
+<table>
+<thead><tr><th></th><th>Redfish</th><th>IPMI</th></tr></thead>
+<tbody>
+<tr><td>走什麼</td><td>HTTPS，TCP 443</td><td>自己的協定，UDP 623</td></tr>
+<tr><td>一句話長什麼樣子</td><td>JSON，人看得懂</td><td>幾個 byte，要查規格</td></tr>
+<tr><td>用什麼工具</td><td>任何會 HTTPS 的東西，<code>curl</code> 就行</td><td>專用的工具，最常見的是 <code>ipmitool</code></td></tr>
+<tr><td>東西在哪裡</td><td>跟著回應裡的連結走</td><td>每個指令有固定的編號</td></tr>
+<tr><td>誰在 BMC 上回答</td><td><code>bmcweb</code></td><td><code>netipmid</code> 收封包，<code>ipmid</code> 執行</td></tr>
+</tbody></table>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="你的電腦用兩條路問 BMC。Redfish 經過 bmcweb，去問主機和機殼兩個狀態。IPMI 經過 netipmid 和 ipmid，只問機殼的狀態">
+<defs><marker id="c1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="200" y="14" width="96" height="302" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="248" y="40" text-anchor="middle" font-weight="700">QEMU</text><text class="s-sm" x="248" y="58" text-anchor="middle">轉接 port</text>
+<rect x="326" y="14" width="560" height="302" rx="12" fill="none" stroke="#5fd6b5" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="872" y="36" text-anchor="end">BMC</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="162" y1="110" x2="340" y2="110" marker-end="url(#c1)"/><line x1="162" y1="240" x2="340" y2="240" marker-end="url(#c1)"/><line x1="462" y1="240" x2="486" y2="240" marker-end="url(#c1)"/><path d="M462,96 L626,96" marker-end="url(#c1)"/><path d="M462,124 L626,214" marker-end="url(#c1)"/><line x1="592" y1="240" x2="626" y2="240" marker-end="url(#c1)"/></g>
+<a href="#s2"><rect x="14" y="76" width="146" height="68" rx="10" class="s-box b-pc"/><text class="s-key" x="87" y="104" text-anchor="middle">curl</text><text class="s-sm" x="87" y="126" text-anchor="middle">Redfish，見 3.2</text></a>
+<a href="#s3"><rect x="14" y="206" width="146" height="68" rx="10" class="s-box b-pc"/><text class="s-key" x="87" y="234" text-anchor="middle">ipmitool</text><text class="s-sm" x="87" y="256" text-anchor="middle">IPMI，見 3.3</text></a>
+<text class="s-mono" x="248" y="100" text-anchor="middle">2443 → 443</text><text class="s-mono" x="248" y="230" text-anchor="middle">2623 → 623</text>
+<rect x="344" y="76" width="116" height="68" rx="10" class="s-box b-obmc"/><text class="s-key" x="402" y="115" text-anchor="middle">bmcweb</text>
+<rect x="344" y="206" width="116" height="68" rx="10" class="s-box b-obmc"/><text class="s-key" x="402" y="245" text-anchor="middle">netipmid</text>
+<rect x="490" y="206" width="100" height="68" rx="10" class="s-box b-obmc"/><text class="s-key" x="540" y="245" text-anchor="middle">ipmid</text>
+<a href="#s5"><rect x="630" y="62" width="242" height="82" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="751" y="88" text-anchor="middle" font-weight="700">主機的狀態</text><text class="s-mono" x="751" y="110" text-anchor="middle">CurrentHostState</text><text class="s-sm" x="751" y="131" text-anchor="middle">主機有沒有在跑</text></a>
+<a href="#s5"><rect x="630" y="192" width="242" height="82" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="751" y="218" text-anchor="middle" font-weight="700">機殼的狀態</text><text class="s-mono" x="751" y="240" text-anchor="middle">CurrentPowerState</text><text class="s-sm" x="751" y="261" text-anchor="middle">機殼有沒有供電</text></a>
+<text class="s-sm" x="606" y="300" text-anchor="middle">右邊兩格是兩個不同的服務各自記的</text>
+</svg>
+<figcaption>圖 3.1 — 一個問題的兩條路。IPMI 只走到「機殼」，Redfish 兩個都走得到。兩邊答案不同時，先看問到的是哪一格。藍框和右邊兩格可以點。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table>
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>主機（host）</td><td>BMC 照顧的那台伺服器，跑客戶作業系統的那一邊</td><td>QEMU 只模擬 BMC，沒有主機。<a href="#s6">3.6</a> 會看到後果</td></tr>
+<tr><td>機殼（chassis）</td><td>裝著主機的整台機器，在這裡指它的主電源</td><td>IPMI 的 <code>power status</code> 看的就是它</td></tr>
+<tr><td>DMTF</td><td>制定管理標準的組織，Redfish 是它的</td><td>欄位名稱和意思以它的規格為準</td></tr>
+<tr><td>JSON</td><td>用文字寫的巢狀資料。<code>{}</code> 是名稱對到值，<code>[]</code> 是清單</td><td>Qt 裡是 <code>QJsonDocument</code></td></tr>
+<tr><td>HTTP 狀態碼</td><td>回應開頭的三位數。200 是成功，401 是沒登入或密碼不對，404 是沒有這一頁</td><td>工具靠它分辨哪裡出錯</td></tr>
+<tr><td>jq</td><td>在命令列挑出 JSON 欄位的小工具</td><td>回應很長，只看要看的</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">3.2 Redfish：一頁一頁跟著連結走</h2>
+<h3>先跑一次：從首頁走到電源狀態</h3>
+<p>安裝這一章要用的工具：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass ipmitool curl jq</pre></div>
+<p>image 沿用 Step 1 下載的那一個，還沒有的話先照 <a href="step01.html#s3">Step 1</a> 做。開一台 BMC，等它到 Ready 之後給你一個 shell。<strong>接下來到 3.6 為止，指令都在這個 shell 裡執行</strong>，離開它 BMC 就會關機：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash</pre></div>
+<p>首頁是 <code>/redfish/v1</code>，不用登入就能看：</p>
+<div class="cmd"><pre>curl -sk https://127.0.0.1:2443/redfish/v1 | jq '{RedfishVersion, Systems, Chassis, Managers}'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>{
+  "RedfishVersion": "1.17.0",
+  "Systems": {
+    "@odata.id": "/redfish/v1/Systems" <b class="n">1</b>
+  },
+  "Chassis": {
+    "@odata.id": "/redfish/v1/Chassis"
+  },
+  "Managers": {
+    "@odata.id": "/redfish/v1/Managers"
+  }
+}</pre></div>
+<p>照它說的走到 <code>Systems</code>。這一頁要登入，先試試不登入會怎樣，<code>-w</code> 那段是請 <code>curl</code> 印出狀態碼：</p>
+<div class="cmd"><pre>curl -sk -w '狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems
+curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Systems | jq .Members</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>狀態碼 401 <b class="n">2</b>
+[
+  {
+    "@odata.id": "/redfish/v1/Systems/system" <b class="n">3</b>
+  }
+]</pre></div>
+<p>再走一步就到了：</p>
+<div class="cmd"><pre>curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Systems/system |
+  jq '{PowerState, Status, Chassis: .Links.Chassis}'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>{
+  "PowerState": "Off", <b class="n">4</b>
+  "Status": {
+    "Health": "OK",
+    "State": "Disabled"
+  },
+  "Chassis": [
+    {
+      "@odata.id": "/redfish/v1/Chassis/chassis" <b class="n">5</b>
+    }
+  ]
+}</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>每個 <code>@odata.id</code> 都是一個連結，指到另一頁。</span></li>
+<li><b class="n">2</b><span>沒有登入，<strong>401</strong>，內容是空的。</span></li>
+<li><b class="n">3</b><span><code>Systems</code> 是一份清單，因為一台 BMC 可以管好幾台主機。這裡只有一台，名字叫 <code>system</code>。</span></li>
+<li><b class="n">4</b><span>要找的答案：<code>PowerState</code> 是 <code>Off</code>。</span></li>
+<li><b class="n">5</b><span>同一頁還告訴你這台主機裝在哪個機殼裡，又是一個連結。</span></li>
+</ol>
+<table>
+<thead><tr><th><code>curl</code> 的參數</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td><code>-s</code></td><td>不印進度</td></tr>
+<tr><td><code>-k</code></td><td>不檢查憑證。BMC 的憑證是自己簽的，沒有人替它擔保。只在自己的 QEMU 或隔離的網路這樣做</td></tr>
+<tr><td><code>-u 帳號:密碼</code></td><td>HTTP Basic 登入，每次都把帳號密碼一起送出去</td></tr>
+</tbody></table>
+
+<h3>路徑不要寫死，因為只有首頁是規格保證的</h3>
+<p>上面你可以直接打 <code>/redfish/v1/Systems/system</code>，因為已經知道它在那裡。換一家廠商的 BMC，最後那段可能是序號或 <code>1</code>。Redfish 的規格明講，不要自己假設清單成員的網址。</p>
+<figure class="fig">
+<svg viewBox="0 0 900 190" role="img" aria-label="四頁依序相連。首頁的 Systems 指到清單，清單的 Members 指到主機，主機的 Links.Chassis 指到機殼">
+<defs><marker id="c2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#ffd86b"/></marker></defs>
+<g stroke="#ffd86b" stroke-width="2"><line x1="192" y1="96" x2="232" y2="96" marker-end="url(#c2)"/><line x1="422" y1="96" x2="462" y2="96" marker-end="url(#c2)"/><line x1="672" y1="96" x2="712" y2="96" marker-end="url(#c2)"/></g>
+<rect x="12" y="50" width="178" height="92" rx="10" class="s-box b-obmc"/><text class="s-mono" x="101" y="76" text-anchor="middle">/redfish/v1</text><text class="s-sm" x="101" y="100" text-anchor="middle">首頁，不用登入</text><text class="s-key" x="101" y="126" text-anchor="middle">Systems</text>
+<rect x="236" y="50" width="184" height="92" rx="10" class="s-box b-obmc"/><text class="s-mono" x="328" y="76" text-anchor="middle">…/Systems</text><text class="s-sm" x="328" y="100" text-anchor="middle">主機的清單</text><text class="s-key" x="328" y="126" text-anchor="middle">Members[0]</text>
+<rect x="466" y="50" width="204" height="92" rx="10" class="s-box b-obmc"/><text class="s-mono" x="568" y="76" text-anchor="middle">…/Systems/system</text><text class="s-sm" x="568" y="100" text-anchor="middle">主機，有 PowerState</text><text class="s-key" x="568" y="126" text-anchor="middle">Links.Chassis[0]</text>
+<rect x="716" y="50" width="172" height="92" rx="10" class="s-box b-obmc"/><text class="s-mono" x="802" y="76" text-anchor="middle">…/Chassis/chassis</text><text class="s-sm" x="802" y="100" text-anchor="middle">機殼，也有 PowerState</text>
+<text class="s-sm" x="101" y="30" text-anchor="middle">寫死的只有這一個</text><text class="s-sm" x="450" y="172" text-anchor="middle">黃色的字是那一頁裡的欄位，裡面放著下一頁的 @odata.id</text>
+</svg>
+<figcaption>圖 3.2 — 工具走的就是這四頁。路徑裡的 <code>system</code> 和 <code>chassis</code> 都是問出來的，不是猜的。</figcaption>
+</figure>
+<div class="box"><h4>兩種登入：每次帶密碼，或先換一張票</h4>
+<p>Basic 每次都帶密碼，BMC 每次都要重新驗證。另一種是先登入一次，拿到一串 token，之後只帶 token。在這台 BMC 上讀同一頁，Basic 三次都是 0.26 到 0.30 秒，token 是 0.13 到 0.14 秒，約一半。</p>
+<p>這一章的工具一次只問四頁，用 Basic 比較簡單，也不用記得登出。要一直問的監控程式才值得換 token，用完要把 session 刪掉，不然要等它逾時才會消失。</p></div>
+
+<h2 id="s3">3.3 IPMI：問的和答的都是幾個 byte</h2>
+<h3>先跑一次：同一個問題，用 ipmitool 問</h3>
+<div class="cmd"><pre>ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status
+ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P 0penBmc raw 0x00 0x01</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Chassis Power is off <b class="n">1</b>
+ 00 00 70 30 <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>ipmitool</code> 幫你翻譯過的版本。</span></li>
+<li><b class="n">2</b><span>BMC 真正回的四個 byte。<code>0x00</code> 是「機殼類的指令」，<code>0x01</code> 是「問狀態」，合起來叫 Get Chassis Status。答案在第一個 byte 的最右邊那一位。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 196" role="img" aria-label="Get Chassis Status 第一個 byte 的八個位元。第 0 位是電源，1 是開，0 是關">
+<text class="s-sm" x="14" y="30">第一個 byte，從右邊的第 0 位數起</text>
+<g fill="#1e2d4f" stroke="#33466e" stroke-width="1.5"><rect x="14" y="44" width="66" height="48"/><rect x="80" y="44" width="132" height="48"/><rect x="212" y="44" width="66" height="48"/><rect x="278" y="44" width="66" height="48"/><rect x="344" y="44" width="66" height="48"/><rect x="410" y="44" width="66" height="48"/></g>
+<rect x="476" y="44" width="66" height="48" fill="#3d3a20" stroke="#ffd86b" stroke-width="2.5"/>
+<g><text class="s-mono" x="47" y="74" text-anchor="middle">0</text><text class="s-mono" x="113" y="74" text-anchor="middle">0</text><text class="s-mono" x="179" y="74" text-anchor="middle">0</text><text class="s-mono" x="245" y="74" text-anchor="middle">0</text><text class="s-mono" x="311" y="74" text-anchor="middle">0</text><text class="s-mono" x="377" y="74" text-anchor="middle">0</text><text class="s-mono" x="443" y="74" text-anchor="middle">0</text><text class="s-mono" x="509" y="74" text-anchor="middle">0</text></g>
+<g><text class="s-sm" x="47" y="112" text-anchor="middle">7</text><text class="s-sm" x="113" y="112" text-anchor="middle">6</text><text class="s-sm" x="179" y="112" text-anchor="middle">5</text><text class="s-sm" x="245" y="112" text-anchor="middle">4</text><text class="s-sm" x="311" y="112" text-anchor="middle">3</text><text class="s-sm" x="377" y="112" text-anchor="middle">2</text><text class="s-sm" x="443" y="112" text-anchor="middle">1</text><text class="s-sm" x="509" y="112" text-anchor="middle">0</text></g>
+<text class="s-sm" x="47" y="136" text-anchor="middle">保留</text><text class="s-sm" x="146" y="136" text-anchor="middle">停電後要不要開</text><text class="s-sm" x="344" y="136" text-anchor="middle">控制錯誤、電源錯誤、互鎖、過載</text>
+<text class="s-lbl" x="576" y="64" font-weight="700">第 0 位：電源</text><text class="s-sm" x="576" y="88">1 是開，0 是關。沒有第三種說法，</text><text class="s-sm" x="576" y="108">所以「正在開」只能硬選一邊</text>
+<text class="s-sm" x="14" y="180">排列照 phosphor-host-ipmid 的 ipmiGetChassisStatus()，和 IPMI 2.0 規格的 Get Chassis Status 相同</text>
+</svg>
+<figcaption>圖 3.3 — IPMI 用一個位元回答電源狀態。省下很多空間，也少說了很多事。</figcaption>
+</figure>
+<table>
+<thead><tr><th><code>ipmitool</code> 的參數</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td><code>-I lanplus</code></td><td>IPMI 2.0，封包有加密。舊的 1.5 是 <code>-I lan</code>，這台 BMC 不收，會說 <code>Authentication type NONE not supported</code></td></tr>
+<tr><td><code>-C 17</code></td><td>用哪一組加密方式。這台只收 17 號，換成 3 號會說 <code>invalid authentication algorithm</code></td></tr>
+<tr><td><code>-P 密碼</code></td><td>方便，但同一台電腦上的人用 <code>ps</code> 就看得到。寫進程式時改用 <code>-E</code>，從環境變數 <code>IPMI_PASSWORD</code> 拿</td></tr>
+</tbody></table>
+
+<h3>問不到的時候，IPMI 幾乎不說原因</h3>
+<p>故意打錯密碼，再故意打錯 port，各計時一次：</p>
+<div class="cmd"><pre>time ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P wrong power status
+time ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2999 -U root -P 0penBmc power status</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留 real 那一行時間）</span><pre>Error: Unable to establish IPMI v2 / RMCP+ session
+real	0m0.045s
+Error: Unable to establish IPMI v2 / RMCP+ session
+real	0m20.079s</pre></div>
+<p>兩次的訊息一模一樣。差別只在時間：密碼不對馬上就知道，沒有人聽要等 20 秒，因為 UDP 沒有「連線被拒絕」這回事，只能等到放棄。加 <code>-v</code> 會多一行，密碼不對是 <code>RAKP 2 HMAC is invalid</code>，帳號不對是 <code>unauthorized name</code>。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">Redfish 和 IPMI 差在哪裡？為什麼要換？</p>
+<p>IPMI 是 UDP 上的二進位協定，指令編號和 byte 的意思都寫死在規格裡，要專用工具。Redfish 是 HTTPS 加 JSON，一般的網路工具就能用，資料之間用連結串起來，新增欄位不會弄壞舊的程式。以電源狀態來說，IPMI 只有一個位元，Redfish 說得出「正在開」。代價是 Redfish 比較重：在我的 QEMU 上，一頁要 0.3 到 0.4 秒，IPMI 整個問完是 0.2 秒。機房裡還有很多 IPMI 的腳本，所以 OpenBMC 兩種都留著。</p></div>
+
+<h2 id="s4">3.4 bmc-status：讓程式問，讓程式比</h2>
+<h3>先跑一次：兩邊都說是關的</h3>
+<p>還在剛才那個 shell 裡。<code>-v</code> 會印出它走過哪幾頁：</p>
+<div class="cmd"><pre>tools/bmc-status -v; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>GET /redfish/v1 → 200 <b class="n">1</b>
+GET /redfish/v1/Systems → 200
+GET /redfish/v1/Systems/system → 200
+GET /redfish/v1/Chassis/chassis → 200
+Redfish 主機  Off          /redfish/v1/Systems/system  Status.State=Disabled <b class="n">2</b>
+Redfish 機殼  Off          /redfish/v1/Chassis/chassis  Status.State=StandbyOffline
+IPMI    機殼  off          chassis power status
+一致：都說是關的 <b class="n">3</b>
+結束碼 0</pre></div>
+<p>故意給錯密碼：</p>
+<div class="cmd"><pre>BMC_PASSWORD=wrong tools/bmc-status; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出（節錄：IPMI 那行後面的說明太長，省略成 ...）</span><pre>Redfish 問不到：帳號或密碼不對，GET /redfish/v1/Systems 回 401
+IPMI 問不到：Error: Unable to establish IPMI v2 / RMCP+ session...
+結束碼 2 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>走的就是圖 3.2 那四頁。首頁以外的路徑都是問出來的。</span></li>
+<li><b class="n">2</b><span>三個說法排在一起，後面是在哪裡問到的。</span></li>
+<li><b class="n">3</b><span><strong class="good">一致</strong>，結束碼 0。</span></li>
+<li><b class="n">4</b><span>「問不到」是 <strong>2</strong>，不是 1。要是混在一起，密碼過期就會被當成電源有問題。</span></li>
+</ol>
+<h3>main() 從頭到尾</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 372" role="img" aria-label="main 先讀參數，再問 Redfish，再問 IPMI，最後比較。用法不對或有一邊問不到，結束碼 2。都一樣是 0，不一樣是 1">
+<defs><marker id="c4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="230" y1="70" x2="230" y2="90" marker-end="url(#c4)"/><line x1="230" y1="156" x2="230" y2="176" marker-end="url(#c4)"/><line x1="230" y1="242" x2="230" y2="262" marker-end="url(#c4)"/><line x1="432" y1="42" x2="626" y2="42" marker-end="url(#c4)"/><line x1="432" y1="122" x2="560" y2="122"/><line x1="432" y1="208" x2="560" y2="208"/><path d="M560,122 V208"/><path d="M560,165 H626" marker-end="url(#c4)"/><line x1="432" y1="286" x2="626" y2="286" marker-end="url(#c4)"/><line x1="432" y1="312" x2="626" y2="340" marker-end="url(#c4)"/></g>
+<rect x="30" y="14" width="400" height="56" rx="10" class="s-box b-pc"/><text class="s-lbl" x="50" y="38" font-weight="700">讀參數和密碼</text><text class="s-sm" x="50" y="58">parse_arguments()，第 187 行起</text>
+<rect x="30" y="94" width="400" height="62" rx="10" class="s-box b-pc"/><text class="s-lbl" x="50" y="120" font-weight="700">問 Redfish：走四頁，拿兩個 PowerState</text><text class="s-sm" x="50" y="142">ask_redfish()，第 108 行起</text>
+<rect x="30" y="180" width="400" height="62" rx="10" class="s-box b-pc"/><text class="s-lbl" x="50" y="206" font-weight="700">問 IPMI：執行 ipmitool，拿 on 或 off</text><text class="s-sm" x="50" y="228">ask_ipmi()，第 147 行起。上一步失敗也照問</text>
+<rect x="30" y="266" width="400" height="62" rx="10" class="s-box b-pc"/><text class="s-lbl" x="50" y="292" font-weight="700">三個說法都一樣嗎？</text><text class="s-sm" x="50" y="314">main() 的最後，第 221 行起</text>
+<rect x="630" y="18" width="250" height="48" rx="10" class="s-box b-bad"/><text class="s-lbl" x="650" y="47">用法不對：結束碼 2</text>
+<rect x="630" y="141" width="250" height="48" rx="10" class="s-box b-bad"/><text class="s-lbl" x="650" y="170">有一邊問不到：結束碼 2</text>
+<rect x="630" y="262" width="250" height="44" rx="10" class="s-box b-ok"/><text class="s-lbl" x="650" y="289">都一樣：結束碼 0</text>
+<rect x="630" y="318" width="250" height="44" rx="10" class="s-box" stroke="#ffd86b"/><text class="s-lbl" x="650" y="345">不一樣：結束碼 1</text>
+</svg>
+<figcaption>圖 3.4 — 一邊問不到，另一邊還是會問。只有一邊壞掉，本身就是線索。</figcaption>
+</figure>
+<div class="box"><h4>讀節錄之前：你可能沒看過的 Python 寫法</h4>
+<table>
+<thead><tr><th>寫法</th><th>意思</th><th>C++ 裡類似的</th></tr></thead>
+<tbody>
+<tr><td><code>raise X</code>、<code>except X:</code></td><td>丟例外、接例外</td><td><code>throw</code>、<code>catch</code></td></tr>
+<tr><td><code>f"{path} 回 401"</code></td><td>把變數填進字串</td><td><code>QString("%1 回 401").arg(path)</code></td></tr>
+<tr><td><code>*keys</code></td><td>後面的參數有幾個都行，收成一串</td><td>variadic template</td></tr>
+<tr><td><code>isinstance(value, dict)</code></td><td>這個值是不是 dict（名稱對到值的容器）</td><td><code>dynamic_cast</code> 成不成功</td></tr>
+<tr><td><code>a if 條件 else b</code></td><td>條件成立用 a，不然用 b</td><td><code>條件 ? a : b</code></td></tr>
+</tbody></table></div>
+
+<h3>走連結：每一步都可能沒有你要的東西</h3>
+<figure class="code"><div class="cap"><code>tools/bmc-status:75–90</code> — field() 拿欄位，link() 拿連結</div><pre data-src="tools/bmc-status" data-a="75" data-b="90"><span class="l" data-n="75">def field(page, path, *keys, kind):</span><span class="l" data-n="76">    """從一頁裡取出 page[keys[0]][keys[1]]...，型別要是 kind。path 只用在錯誤訊息。"""</span><span class="l" data-n="77">    value = page</span><span class="l" data-n="78">    for key in keys:</span><span class="l" data-n="79">        value = value.get(key) if isinstance(value, dict) else None</span><span class="l hl" data-n="80">    if not isinstance(value, kind):</span><span class="l" data-n="81">        raise NoAnswer(f"{path} 沒有可以用的 {'.'.join(keys)}")</span><span class="l" data-n="82">    return value</span><span class="l" data-n="83"></span><span class="l" data-n="84"></span><span class="l" data-n="85">def link(page, path, *keys):</span><span class="l" data-n="86">    """取出一個連結。只收 BMC 自己的路徑，不收別台的網址。"""</span><span class="l" data-n="87">    target = field(page, path, *keys, "@odata.id", kind=str)</span><span class="l hl" data-n="88">    if not target.startswith("/") or target.startswith("//"):</span><span class="l" data-n="89">        raise NoAnswer(f"{path} 的 {'.'.join(keys)} 指到別的地方：{target}")</span><span class="l" data-n="90">    return target</span></pre></figure>
+<figure class="code"><div class="cap"><code>tools/bmc-status:124–138</code> — 從首頁走到主機和機殼</div><pre data-src="tools/bmc-status" data-a="124" data-b="138"><span class="l" data-n="124">def walk(redfish):</span><span class="l" data-n="125">    """從 /redfish/v1 走到主機和機殼，回傳 [(誰, PowerState, 路徑, Status.State), ...]。"""</span><span class="l" data-n="126">    <span class="c"># 規格只保證這一個路徑，其他的都要問了才知道</span></span><span class="l" data-n="127">    root = "/redfish/v1"</span><span class="l hl" data-n="128">    systems = link(redfish.get(root), root, "Systems")</span><span class="l hl" data-n="129">    system = only_link(redfish.get(systems), systems, "Members")</span><span class="l" data-n="130">    found = []</span><span class="l" data-n="131">    page = redfish.get(system)</span><span class="l" data-n="132">    <span class="c"># 主機和機殼是兩件事：機殼有沒有供電，和主機有沒有在跑。bmcweb 也分別去問兩個服務，</span></span><span class="l" data-n="133">    <span class="c"># 所以兩個都要看。只看主機的話，不知道和 IPMI 不同時是誰的問題</span></span><span class="l" data-n="134">    found.append(("主機", field(page, system, "PowerState", kind=str), system, state_of(page)))</span><span class="l hl" data-n="135">    chassis = only_link(page, system, "Links", "Chassis")</span><span class="l" data-n="136">    page = redfish.get(chassis)</span><span class="l" data-n="137">    found.append(("機殼", field(page, chassis, "PowerState", kind=str), chassis, state_of(page)))</span><span class="l" data-n="138">    return found</span></pre></figure>
+<p><code>link()</code> 多檢查一件事：連結要是 BMC 自己的路徑。回應是對方給的，如果它指到別台，照著走就會把密碼送過去。</p>
+
+<h3>時限：說 10 秒，就是整趟 10 秒</h3>
+<figure class="code"><div class="cap"><code>tools/bmc-status:103–121</code> — 設一個鬧鐘，管整趟</div><pre data-src="tools/bmc-status" data-a="103" data-b="121"><span class="l" data-n="103">def ring(signum, frame):</span><span class="l" data-n="104">    """鬧鐘響了。從正在等的那一行丟出 TimeoutError。"""</span><span class="l" data-n="105">    raise TimeoutError</span><span class="l" data-n="106"></span><span class="l" data-n="107"></span><span class="l" data-n="108">def ask_redfish(redfish):</span><span class="l" data-n="109">    """在時限內走完四頁。</span><span class="l" data-n="110"></span><span class="l" data-n="111">    時限管整趟：設一個鬧鐘，時間到就打斷，不管卡在連線、加密還是收資料。</span><span class="l" data-n="112">    socket 的 timeout 做不到，它每收到一點資料就重新計時，對方慢慢送就永遠不會到。</span><span class="l" data-n="113">    """</span><span class="l" data-n="114">    signal.signal(signal.SIGALRM, ring)</span><span class="l hl" data-n="115">    signal.setitimer(signal.ITIMER_REAL, redfish.seconds)</span><span class="l" data-n="116">    try:</span><span class="l" data-n="117">        return walk(redfish)</span><span class="l" data-n="118">    except TimeoutError:</span><span class="l" data-n="119">        raise NoAnswer(f"{redfish.seconds:g} 秒內沒有回答完，停在 GET {redfish.asking}") from None</span><span class="l" data-n="120">    finally:</span><span class="l" data-n="121">        signal.setitimer(signal.ITIMER_REAL, 0)  <span class="c"># 關掉鬧鐘，後面問 IPMI 時不能響</span></span></pre></figure>
+<p>最直覺的寫法是給每個連線設 timeout，但有兩個漏洞。一頁 10 秒，四頁就是 40 秒。而且 socket 的 timeout 是「多久沒有<strong>任何</strong>資料」，每收到一點就重新計時。用一個每 0.7 秒只送一個 byte 的假伺服器試過，設 1 秒的時限，結果等了 8.5 秒。</p>
+<p>所以改用 Linux 的計時器：時間到，核心送一個 <code>SIGALRM</code> 訊號，Python 就從正在等的那一行丟出例外。代價是一個程式只有一個這種鬧鐘，而且只能在主執行緒用，寫成函式庫就不適合。</p>
+
+<h3>問 IPMI：借用 ipmitool</h3>
+<figure class="code"><div class="cap"><code>tools/bmc-status:149–153</code> — 密碼不放在命令列上</div><pre data-src="tools/bmc-status" data-a="149" data-b="153"><span class="l" data-n="149">    command = ["ipmitool", "-I", "lanplus",  <span class="c"># IPMI 2.0。OpenBMC 不收舊的 1.5（-I lan）</span></span><span class="l" data-n="150">               "-C", "17",  <span class="c"># 加密方式，Romulus 只收這一種。舊版 ipmitool 的預設值不是它</span></span><span class="l" data-n="151">               "-H", host, "-p", str(port), "-U", user,</span><span class="l hl" data-n="152">               "-E",  <span class="c"># 密碼從環境變數拿。用 -P 的話，別人用 ps 就看得到</span></span><span class="l" data-n="153">               "chassis", "power", "status"]</span></pre></figure>
+
+<h3>為什麼用 Python，不用 C++ 或 bash</h3>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>跑在哪裡</td><td>你的電腦，不是 BMC。不用省 flash，也不用交叉編譯</td></tr>
+<tr><td>要處理什麼</td><td>HTTPS 和巢狀的 JSON。Python 兩個都內建，C++ 要多兩個函式庫，bash 要靠 <code>curl</code> 和 <code>jq</code> 拼起來</td></tr>
+<tr><td>怎麼知道是哪裡錯</td><td>逾時、401、少一個欄位要分得開。例外比 bash 的結束碼容易做到</td></tr>
+<tr><td>IPMI 為什麼不自己寫</td><td>要自己做加密的連線流程，而 <code>ipmitool</code> 已經用了二十年</td></tr>
+</tbody></table>
+<h3>沒有 BMC 也能測：把真的回答錄下來</h3>
+<p><code>tests/recorded/</code> 有兩份，都來自同一次開機：一份是剛到 Ready，一份是開機失敗之後。測試在自己的電腦上開一個假的 HTTPS 伺服器，把錄下來的 JSON 原樣送回去，再故意弄壞：不回答、回 401、少一個欄位。這些情況真的 BMC 很少剛好遇到，用假的隨時都有。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">寫一支去問別台機器的程式，你會注意什麼？</p>
+<p>先分清楚「答案是否定的」和「根本沒問到」，兩個給不同的結束碼，不然網路斷了會被當成設備壞了。時限要管整件事，不是每一個請求各算一次，也要想到對方一直有在回、只是很慢的情況。對方回的東西不能直接相信：欄位可能不在，連結可能指到別的地方。密碼不放命令列。代價是程式裡處理錯誤的行數，比正常流程還多。</p></div>
+
+<h2 id="s5">3.5 兩邊問的其實不是同一件事</h2>
+<p>先看 BMC 自己怎麼說。定義一個小指令，在 BMC 上執行東西，然後問它的狀態。它只在這個 shell 有效：</p>
+<div class="cmd"><pre>bmc() {
+  sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+bmc obmcutil state</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready
+CurrentPowerState   : xyz.openbmc_project.State.Chassis.PowerState.Off <b class="n">1</b>
+CurrentHostState    : xyz.openbmc_project.State.Host.HostState.Off <b class="n">2</b>
+BootProgress        : xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified
+OperatingSystemState: xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Inactive</pre></div>
+<p>電源有<strong>兩個</strong>狀態。①是機殼有沒有供電，②是主機有沒有在跑。一般的伺服器會先供電，主機才開始跑，所以中間一定有一段不一樣。三個介面各看其中一個：</p>
+<table class="wide">
+<thead><tr><th>你看到的</th><th>它讀的是</th><th>怎麼換算</th></tr></thead>
+<tbody>
+<tr><td>Redfish 主機的 <code>PowerState</code></td><td>主機的狀態</td><td><code>Running</code>、<strong class="warn"><code>Quiesced</code></strong>、<code>DiagnosticMode</code> 都算 <code>On</code>。正在開是 <code>PoweringOn</code>，正在關是 <code>PoweringOff</code>，其他是 <code>Off</code></td></tr>
+<tr><td>Redfish 機殼的 <code>PowerState</code></td><td>機殼的狀態</td><td>照原本的四種：<code>On</code>、<code>Off</code>、<code>PoweringOn</code>、<code>PoweringOff</code></td></tr>
+<tr><td>IPMI 的 <code>power status</code></td><td>機殼的狀態</td><td><code>On</code> 和<strong class="warn">正在關</strong>都算 <code>on</code>。其他都是 <code>off</code>，包括正在開</td></tr>
+</tbody></table>
+<p>出處：bmcweb <code>7a92009</code> 的 <a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp">systems.hpp</a>（<code>getHostState</code>）和 <a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/chassis.hpp">chassis.hpp</a>（<code>handleChassisPowerState</code>），phosphor-host-ipmid 的 <a href="https://github.com/openbmc/phosphor-host-ipmid/blob/bd0a97c0acd03914e4f406752f9372fa629b317b/chassishandler.cpp">chassishandler.cpp</a>（<code>getPowerStatus</code>）。</p>
+<p><code>Quiesced</code> 是「主機出了問題，停在這裡等人來看」。Redfish 這時仍然說 <code>On</code>，要看旁邊的 <code>Status.State</code> 才知道不對勁。工具會把它一起印出來，就是這個原因。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">Redfish 說主機是 On，IPMI 說電源是 off，你怎麼查？</p>
+<p>先不要當成哪一邊壞了，它們讀的是不同的狀態：Redfish 的 ComputerSystem 看主機，IPMI 的 power status 看機殼。我會先隔幾秒再問一次，排除剛好在切換。還是不同，就看 ComputerSystem 的 <code>Status.State</code>，如果是 <code>Quiesced</code>，代表開機失敗停住了。再到 BMC 上用 <code>obmcutil state</code> 確認兩個狀態，用 <code>journalctl</code> 找第一個失敗的服務。我在 QEMU 裡遇過一次，根源是電壓調節器那幾顆晶片沒有回應。</p></div>
+
+<h2 id="s6">3.6 真的去開機，看兩邊怎麼說</h2>
+<h3>先跑一次：開機，每兩秒問一次</h3>
+<p>還在同一個 shell 裡，要用到上一節的 <code>bmc</code>。這一段會跑 90 秒左右，<code>uniq</code> 讓沒有變化的行不重複印：</p>
+<div class="cmd"><pre>bmc obmcutil poweron
+for i in {1..40}; do
+  tools/bmc-status | awk '/^(Redfish|IPMI)/ {printf "%-13s", $3} END {print ""}'
+  sleep 1
+done | uniq</pre></div>
+<div class="out"><span class="cap">輸出（三欄依序是 Redfish 主機、Redfish 機殼、IPMI 機殼）</span><pre>Off          PoweringOn   off <b class="n">1</b>
+PoweringOn   PoweringOff  on <b class="n">2</b>
+Off          Off          off
+PoweringOff  Off          off
+Off          Off          off
+PoweringOff  PoweringOff  on
+Off          Off          off
+PoweringOn   PoweringOff  off
+On           Off          off <b class="n">3</b></pre></div>
+<p>停下來之後，再完整問一次，也問 BMC 自己：</p>
+<div class="cmd"><pre>tools/bmc-status; echo "結束碼 $?"
+bmc obmcutil state</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Redfish 主機  On           /redfish/v1/Systems/system  Status.State=Quiesced
+Redfish 機殼  Off          /redfish/v1/Chassis/chassis  Status.State=StandbyOffline
+IPMI    機殼  off          chassis power status
+不一致
+結束碼 1
+CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready
+CurrentPowerState   : xyz.openbmc_project.State.Chassis.PowerState.Off <b class="n">4</b>
+CurrentHostState    : xyz.openbmc_project.State.Host.HostState.Quiesced
+BootProgress        : xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified
+OperatingSystemState: xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Inactive</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>機殼開始供電，主機還沒動。IPMI 沒有「正在開」，所以說 <code>off</code>。</span></li>
+<li><b class="n">2</b><span>失敗了，開始關。這時 IPMI 反而說 <code>on</code>，因為它把「正在關」算成開著。</span></li>
+<li><b class="n">3</b><span>最後停在這裡：Redfish 說主機 <strong><code>On</code></strong>，IPMI 說 <strong><code>off</code></strong>，之後不會再變。</span></li>
+<li><b class="n">4</b><span>BMC 自己的說法。主機是 <code>Quiesced</code>，機殼是 <code>Off</code>。兩邊轉述的都對，只是轉述的東西不同。</span></li>
+</ol>
+<div class="box"><h4>你的結果可能停在別的地方，那也是正常的</h4>
+<p>這台 BMC 有三種結局。這一章用同一個 image 和 QEMU 8.2.2 開了 34 次：</p>
+<table>
+<thead><tr><th>主機</th><th>機殼</th><th>兩邊怎麼說</th><th>次數</th></tr></thead>
+<tbody>
+<tr><td><code>Off</code></td><td><code>Off</code></td><td class="good">一致，都是關的</td><td class="num">14</td></tr>
+<tr><td><code>Quiesced</code></td><td><code>Off</code></td><td class="warn">Redfish 主機 <code>On</code>，IPMI <code>off</code>。就是上面這次</td><td class="num">13</td></tr>
+<tr><td>6 次 <code>Quiesced</code>，1 次 <code>Off</code></td><td>卡在「正在關」</td><td class="warn">Redfish 機殼一直是 <code>PoweringOff</code>，IPMI 一直說 <code>on</code></td><td class="num">7</td></tr>
+</tbody></table></div>
+
+<h3>為什麼開不起來：QEMU 裡沒有那幾顆晶片</h3>
+<div class="cmd"><pre>bmc "journalctl -b -o short-monotonic | grep -m 3 avsbus-disable.sh"
+bmc "journalctl -b -o short-monotonic | grep -m 2 'Dependency failed'"
+bmc i2cdetect -y 4</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>[  101.639452] romulus avsbus-disable.sh[558]: Error: Write failed <b class="n">1</b>
+[  101.721931] romulus avsbus-disable.sh[559]: Error: Write failed
+[  101.753691] romulus avsbus-disable.sh[560]: Error: Write failed
+[  102.126406] romulus systemd[1]: Dependency failed for Chassis0 (Power On). <b class="n">2</b>
+[  102.136031] romulus systemd[1]: Dependency failed for Start Host0 Minimum.
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+00:                         -- -- -- -- -- -- -- -- 
+10: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+20: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+30: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+40: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+50: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+60: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+70: -- -- -- -- -- -- -- -- <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>開機流程裡有一步，是透過 I2C（板子上晶片之間的低速線路，Step 8 會用到）設定電壓調節器。寫不進去。</span></li>
+<li><b class="n">2</b><span>這一步失敗，「機殼供電」就失敗，靠它的「主機開機」跟著失敗。systemd 接著啟動關機流程。</span></li>
+<li><b class="n">3</b><span>證據：腳本要找的是 4 號線路上的 <code>0x70</code> 和 <code>0x73</code>，掃過去是空的。真的 Romulus 板子上才有。</span></li>
+</ol>
+
+<h3>為什麼有時走到 Quiesced，有時沒有：重試太快，撞到 systemd 的上限</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 384" role="img" aria-label="兩次開機的時間軸。慢的那次試了四次，最後主機停在 Quiesced。快的那次試了兩次，之後停在關機">
+<g><rect x="118" y="8" width="16" height="14" fill="#1e2d4f" stroke="#33466e"/><text class="s-sm" x="140" y="20">關</text><rect x="178" y="8" width="16" height="14" fill="#ffd86b"/><text class="s-sm" x="200" y="20">正在開</text><rect x="262" y="8" width="16" height="14" fill="#8a7a3f"/><text class="s-sm" x="284" y="20">正在關</text><rect x="346" y="8" width="16" height="14" fill="#9be15d"/><text class="s-sm" x="368" y="20">IPMI 說 on</text><rect x="452" y="8" width="16" height="14" fill="#ff7088"/><text class="s-sm" x="474" y="20">Quiesced</text></g>
+<text class="s-lbl" x="14" y="54" font-weight="700">比較慢的那一次：試了四次，停在 Quiesced</text>
+<text class="s-lbl" x="104" y="82" text-anchor="end">主機</text><rect x="118.0" y="64" width="44.8" height="26" fill="#1e2d4f"/><rect x="162.8" y="64" width="85.1" height="26" fill="#ffd86b"/><rect x="247.9" y="64" width="45.9" height="26" fill="#8a7a3f"/><rect x="293.8" y="64" width="142.2" height="26" fill="#1e2d4f"/><rect x="436.1" y="64" width="23.5" height="26" fill="#8a7a3f"/><rect x="459.6" y="64" width="166.9" height="26" fill="#1e2d4f"/><rect x="626.5" y="64" width="34.7" height="26" fill="#8a7a3f"/><rect x="661.2" y="64" width="161.3" height="26" fill="#1e2d4f"/><rect x="822.5" y="64" width="17.9" height="26" fill="#8a7a3f"/><rect x="840.4" y="64" width="4.5" height="26" fill="#1e2d4f"/><rect x="844.9" y="64" width="34.7" height="26" fill="#ff7088"/><text class="s-lbl" x="836.9" y="82" text-anchor="end">Quiesced，Redfish 說 On →</text>
+<text class="s-lbl" x="104" y="114" text-anchor="end">機殼</text><rect x="118.0" y="96" width="43.7" height="26" fill="#1e2d4f"/><rect x="161.7" y="96" width="86.2" height="26" fill="#ffd86b"/><rect x="247.9" y="96" width="24.6" height="26" fill="#8a7a3f"/><rect x="272.6" y="96" width="161.3" height="26" fill="#1e2d4f"/><rect x="433.8" y="96" width="25.8" height="26" fill="#8a7a3f"/><rect x="459.6" y="96" width="164.6" height="26" fill="#1e2d4f"/><rect x="624.2" y="96" width="34.7" height="26" fill="#8a7a3f"/><rect x="659.0" y="96" width="157.9" height="26" fill="#1e2d4f"/><rect x="816.9" y="96" width="23.5" height="26" fill="#8a7a3f"/><rect x="840.4" y="96" width="39.2" height="26" fill="#1e2d4f"/>
+<text class="s-lbl" x="104" y="146" text-anchor="end">IPMI</text><rect x="118.0" y="128" width="761.6" height="26" fill="#1e2d4f"/><rect x="247.9" y="128" width="24.6" height="26" fill="#9be15d"/><rect x="433.8" y="128" width="25.8" height="26" fill="#9be15d"/><rect x="624.2" y="128" width="34.7" height="26" fill="#9be15d"/><rect x="816.9" y="128" width="23.5" height="26" fill="#9be15d"/>
+<text class="s-mono" x="118.0" y="174" text-anchor="middle">0</text>
+<text class="s-mono" x="230.0" y="174" text-anchor="middle">10</text>
+<text class="s-mono" x="342.0" y="174" text-anchor="middle">20</text>
+<text class="s-mono" x="454.0" y="174" text-anchor="middle">30</text>
+<text class="s-mono" x="566.0" y="174" text-anchor="middle">40</text>
+<text class="s-mono" x="678.0" y="174" text-anchor="middle">50</text>
+<text class="s-mono" x="790.0" y="174" text-anchor="middle">60</text>
+<text class="s-lbl" x="14" y="228" font-weight="700">比較快的那一次：試了兩次就被擋下來，停在關機</text>
+<text class="s-lbl" x="104" y="256" text-anchor="end">主機</text><rect x="118.0" y="238" width="45.9" height="26" fill="#1e2d4f"/><rect x="163.9" y="238" width="61.6" height="26" fill="#ffd86b"/><rect x="225.5" y="238" width="28.0" height="26" fill="#8a7a3f"/><rect x="253.5" y="238" width="116.5" height="26" fill="#1e2d4f"/><rect x="370.0" y="238" width="22.4" height="26" fill="#8a7a3f"/><rect x="392.4" y="238" width="487.2" height="26" fill="#1e2d4f"/>
+<text class="s-lbl" x="104" y="288" text-anchor="end">機殼</text><rect x="118.0" y="270" width="35.8" height="26" fill="#1e2d4f"/><rect x="153.8" y="270" width="67.2" height="26" fill="#ffd86b"/><rect x="221.0" y="270" width="24.6" height="26" fill="#8a7a3f"/><rect x="245.7" y="270" width="126.6" height="26" fill="#1e2d4f"/><rect x="372.2" y="270" width="15.7" height="26" fill="#8a7a3f"/><rect x="387.9" y="270" width="491.7" height="26" fill="#1e2d4f"/>
+<text class="s-lbl" x="104" y="320" text-anchor="end">IPMI</text><rect x="118.0" y="302" width="761.6" height="26" fill="#1e2d4f"/><rect x="221.0" y="302" width="24.6" height="26" fill="#9be15d"/><rect x="372.2" y="302" width="15.7" height="26" fill="#9be15d"/>
+<text class="s-mono" x="118.0" y="348" text-anchor="middle">0</text>
+<text class="s-mono" x="230.0" y="348" text-anchor="middle">10</text>
+<text class="s-mono" x="342.0" y="348" text-anchor="middle">20</text>
+<text class="s-mono" x="454.0" y="348" text-anchor="middle">30</text>
+<text class="s-mono" x="566.0" y="348" text-anchor="middle">40</text>
+<text class="s-mono" x="678.0" y="348" text-anchor="middle">50</text>
+<text class="s-mono" x="790.0" y="348" text-anchor="middle">60</text>
+<text class="s-sm" x="851.6" y="174" text-anchor="middle">秒</text></svg>
+<figcaption>圖 3.5 — 兩次真的開機，同一個 image、同一個 QEMU，0 秒是送出開機指令。時間來自 BMC 上的 D-Bus 訊息，IPMI 那一列照上一節的規則從機殼的狀態換算。</figcaption>
+</figure>
+<table>
+<thead><tr><th></th><th>比較慢的那一次</th><th>比較快的那一次</th></tr></thead>
+<tbody>
+<tr><td>第一次失敗到第三次啟動，隔多久</td><td>33 到 39 秒</td><td>25 到 28 秒</td></tr>
+<tr><td>30 秒內啟動幾次</td><td>2 次，剛好在上限內</td><td>第 3 次，被擋下來</td></tr>
+<tr><td>接下來</td><td>三次重試都用完，服務判定開不起來，進入 <code>Quiesced</code></td><td>systemd 不再啟動關機要用的服務，流程中途停住，狀態留在 <code>Off</code></td></tr>
+<tr><td>兩邊的說法</td><td class="warn">一直不一致</td><td class="good">一致</td></tr>
+</tbody></table>
+<p>OpenBMC 把 systemd 的上限改成「30 秒內最多啟動 2 次」，寫在 <a href="https://github.com/openbmc/openbmc/blob/431188c9f8cbefb7d9b5bef105a69f56ff15c88e/meta-phosphor/recipes-core/systemd/phosphor-systemd-policy/service-restart-policy.conf">service-restart-policy.conf</a>。被擋下來時，log 裡會有 <code>start-limit-hit</code>。表裡的秒數來自另外六次開機：三次停在 <code>Quiesced</code>，三次停在 <code>Off</code>，剛好落在 30 秒的兩邊。後來又故意讓別的程式和 QEMU 搶同一顆 CPU，把它放慢，四次都走到 <code>Quiesced</code>。</p>
+<p>第三種結局是時間上的巧合，七次都發生在一直從外面問它的時候。機殼的服務收到「關機流程跑完了」時，會再確認那個流程還在，才把狀態記成 <code>Off</code>。如果流程這時已經被下一個動作停掉，例如進入 <code>Quiesced</code>，就不會記，機殼從此停在「正在關」。這是讀 <a href="https://github.com/openbmc/phosphor-state-manager/blob/5e57c0000178eabc069eb24c74d29038fa8e974b/chassis_state_manager.cpp">chassis_state_manager.cpp</a> 的推論，沒有錄到當時的 log。</p>
+<p>停在 <code>Quiesced</code> 之後，<code>obmcutil poweroff</code>、Redfish 的 <code>ForceOff</code>、<code>obmcutil chassisoff</code> 都沒有讓它離開。機殼本來就是關的，關機流程沒有事情可做（這句是推論）。在 BMC 上先 <code>systemctl reset-failed</code> 清掉失敗紀錄，再執行一次 <code>obmcutil chassison</code>，它失敗後會重跑關機流程，15 秒後主機就回到 <code>Off</code>。最簡單的還是離開這個 shell 重開一台，每次都從乾淨的 image 開始。</p>
+<p>看完了，離開這個 shell，BMC 會跟著關機：</p>
+<div class="cmd"><pre>exit</pre></div>
+
+<h2 id="s7">3.7 同一個概念，兩邊各叫什麼</h2>
+<p>右欄是在這台剛到 Ready 的 Romulus 上實際問到的。寫「沒試」的只列出名稱。</p>
+<table>
+<thead><tr><th>概念</th><th>Redfish</th><th><code>ipmitool</code></th><th>在 QEMU 的 Romulus 上</th></tr></thead>
+<tbody>
+<tr><td>機殼有沒有供電</td><td>Chassis 的 <code>PowerState</code></td><td><code>chassis power status</code></td><td><code>Off</code>／<code>off</code></td></tr>
+<tr><td>主機有沒有在跑</td><td>ComputerSystem 的 <code>PowerState</code> 和 <code>Status.State</code></td><td>沒有直接對應的</td><td><code>Off</code>、<code>Disabled</code></td></tr>
+<tr><td>開機</td><td><code>ComputerSystem.Reset</code>，<code>On</code></td><td><code>chassis power on</code></td><td>都收下，之後和 3.6 一樣失敗</td></tr>
+<tr><td>強制關機</td><td>同上，<code>ForceOff</code></td><td><code>chassis power off</code></td><td>都收下</td></tr>
+<tr><td>BMC 自己</td><td>Manager</td><td><code>mc info</code></td><td>沒有 <code>FirmwareVersion</code> 這個欄位／版本 3.02</td></tr>
+<tr><td>重開 BMC</td><td><code>Manager.Reset</code></td><td><code>mc reset cold</code></td><td>沒試</td></tr>
+<tr><td>感測器</td><td>Chassis 底下的 <code>Sensors</code></td><td><code>sdr list</code></td><td>0 個／135 個，其中 132 個是停用</td></tr>
+<tr><td>事件紀錄</td><td>ComputerSystem 的 <code>LogServices</code></td><td><code>sel list</code></td><td>0 筆／2 筆</td></tr>
+<tr><td>板子的身分（FRU）</td><td>Chassis 的 <code>PartNumber</code>、<code>SerialNumber</code></td><td><code>fru print</code></td><td>沒有欄位／<code>Device not present</code></td></tr>
+<tr><td>從哪裡開機</td><td><code>Boot.BootSourceOverrideTarget</code></td><td><code>chassis bootdev</code></td><td><code>None</code>／<code>No override</code></td></tr>
+<tr><td>使用者</td><td>AccountService 的 <code>Accounts</code></td><td><code>user list 1</code></td><td>都只有 <code>root</code></td></tr>
+<tr><td>BMC 的網路</td><td>Manager 的 <code>EthernetInterfaces</code></td><td><code>lan print 1</code></td><td>都是 10.0.2.15，DHCP</td></tr>
+<tr><td>主機的文字畫面</td><td><code>SerialConsole</code> 告訴你用 SSH 連 2200</td><td><code>sol activate</code></td><td>沒試</td></tr>
+<tr><td>讓機器閃燈，方便找</td><td><code>LocationIndicatorActive</code></td><td><code>chassis identify</code></td><td>IPMI 收下了，沒確認燈的狀態</td></tr>
+</tbody></table>
+<p>感測器和事件紀錄的數量兩邊差很多。IPMI 的清單是編 image 時就寫好的，感測器在不在都列出來。Redfish 為什麼是空的，這一章沒有查，記在 ROADMAP 的後續清單。</p>
+
+<h2 id="s8">3.8 驗收：從關機問到開機失敗</h2>
+<div class="cmd"><pre>scripts/accept-step03.sh qemu-system-arm \
+  ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略開機那幾行）</span><pre>obmcutil poweron 之後，狀態改變的時間：
+
+| 秒 | Redfish 主機 | Redfish 機殼 | IPMI 機殼 | 結束碼 |
+| --- | --- | --- | --- | --- |
+| 6 | Off | PoweringOn | off | 1 | <b class="n">1</b>
+| 13 | PoweringOn | PoweringOff | on | 1 |
+| 17 | Off | Off | off | 0 |
+| 27 | Off | PoweringOff | on | 1 |
+| 31 | Off | Off | off | 0 |
+| 43 | Off | PoweringOff | on | 1 |
+| 48 | Off | Off | off | 0 |
+| 63 | On | Off | off | 1 |
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 剛到 Ready | bmc-status：Off Off off，結束碼 0；obmcutil：主機 Off，機殼 Off | ✅ | <b class="n">2</b>
+| 密碼不對 | 結束碼 2，兩邊都說問不到 | ✅ |
+| obmcutil poweron | 指令送出，結束碼 0 | ✅ |
+| 開機過程 | 問了 40 次，29 次不一致，0 次問不到 | ✅ |
+| 停下來之後 | bmc-status：On Off off，結束碼 1；obmcutil：主機 Quiesced，機殼 Off | ✅ | <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>每次狀態改變印一行。一次要問 1 到 2 秒，所以很短的狀態可能沒問到。</span></li>
+<li><b class="n">2</b><span>ROADMAP 的第一個驗收標準：什麼都沒動時，兩邊都是關機。</span></li>
+<li><b class="n">3</b><span>最後一關比的是「工具的判斷」和「BMC 自己的說法」合不合，不寫死要停在哪裡，因為三種結局都是正常的。</span></li>
+</ol>
+<p>自己的電腦跑出來，秒數和停下來的地方可能不同，五個 ✅ 應該一樣。</p>
+
+<h2 id="s9">3.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>兩邊不同，就說其中一邊有 bug</h4><dl><dt>症狀</dt><dd>Redfish <code>On</code>，IPMI <code>off</code></dd><dt>後果</dt><dd>去修沒有壞的東西</dd><dt>正解</dt><dd>先確認它們讀的是不是同一個狀態。見 <a href="#s5">3.5</a></dd></dl></section>
+<section><h4>只看 PowerState，不看 Status</h4><dl><dt>症狀</dt><dd>監控畫面顯示主機開著，其實連不上</dd><dt>後果</dt><dd><code>Quiesced</code> 被當成正常</dd><dt>正解</dt><dd><code>Status.State</code> 要一起看</dd></dl></section>
+<section><h4>開機指令成功，就當成開好了</h4><dl><dt>症狀</dt><dd><code>power on</code> 印 <code>Up/On</code>，Redfish 回 204</dd><dt>後果</dt><dd>十秒後它自己關掉了，沒有人知道</dd><dt>正解</dt><dd>那只代表「收到了」。要再問狀態，等它到想要的樣子</dd></dl></section>
+<section><h4>ipmitool 說連不上，就去查網路</h4><dl><dt>症狀</dt><dd><code>Unable to establish IPMI v2 / RMCP+ session</code></dd><dt>後果</dt><dd>查半天，其實是密碼不對</dd><dt>正解</dt><dd>看它多久才放棄，再加 <code>-v</code>。見 <a href="#s3">3.3</a></dd></dl></section>
+<section><h4>把 /redfish/v1/Systems/system 寫死</h4><dl><dt>症狀</dt><dd>在 OpenBMC 上正常，換一家就 404</dd><dt>後果</dt><dd>每一家寫一份</dd><dt>正解</dt><dd>從首頁跟著 <code>@odata.id</code> 走</dd></dl></section>
+<section><h4>問不到和不一致用同一個結束碼</h4><dl><dt>症狀</dt><dd>BMC 在重開，監控卻發出電源異常</dd><dt>後果</dt><dd>假警報多了，真的就沒人看</dd><dt>正解</dt><dd>分成兩個。這個 repo 用 1 和 2</dd></dl></section>
+</div>
+
+<h2 id="s10">3.10 小結與下一步</h2>
+<ul>
+<li>Redfish 是 HTTPS 加 JSON，從 <code>/redfish/v1</code> 跟著連結走。IPMI 是 UDP 上的幾個 byte。</li>
+<li>電源有兩個狀態：機殼有沒有供電，主機有沒有在跑。IPMI 只看前者。</li>
+<li>Romulus 在 QEMU 裡開不了主機，因為缺少電壓調節器。之後的 step 都在主機關著的情況下做。</li>
+<li>「問不到」和「答案不同」要分開。</li>
+</ul>
+<p><strong>目前的限制：</strong>工具只比電源，而且兩邊是先後問的，差不到兩秒，剛好在切換時會看到不一致。它也沒有檢查憑證，不要拿去管理真的網路上的機器。這一章一直說「讀的是主機的狀態」，卻沒有親眼看到它怎麼讀。下一章 Step 4 進到 BMC 裡面，看 <code>bmcweb</code> 是問了誰、怎麼問的。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。輸出是在 GitHub 的 Ubuntu 24.04、QEMU 8.2.2 上跑的。之後的 step 可能會改這支工具，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>機殼正在關，IPMI 會說什麼？Redfish 的機殼會說什麼？</summary><p>IPMI 說 <code>on</code>，因為電還在。Redfish 說 <code>PoweringOff</code>。</p></details>
+<details><summary>為什麼工具不能只比 Redfish 的機殼和 IPMI？</summary><p>它們讀的是同一個狀態，除了切換中的那幾秒，永遠一致，什麼都查不出來。真正會不同的是主機和機殼。</p></details>
+<details><summary>連結是 <code>https://別台/redfish/v1/Systems</code> 的話，工具會怎麼做？</summary><p>停下來，結束碼 2。照著走會把帳號密碼送到別台。</p></details>
+<details><summary>同一個 image，為什麼有時停在 <code>Quiesced</code>，有時停在 <code>Off</code>？</summary><p>跑得比較快的那一次，重試得比較密，30 秒內第三次啟動同一個服務，被 systemd 擋下來，流程沒走到判定失敗那一步。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step02.html">← Step 2</a><span class="off">Step 4 →</span></nav>
+</div>
+</body>
+</html>

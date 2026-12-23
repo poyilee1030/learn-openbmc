@@ -14,10 +14,11 @@ import http.client
 import json
 import os
 import re
+import signal
 import ssl
 import subprocess
 import sys
-import time
+import traceback
 
 
 class NoAnswer(Exception):
@@ -34,33 +35,28 @@ class Redfish:
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         # 用 http.client 而不是 urllib：它不會自動跟著轉址走，密碼不會被帶到別台
-        self.connection = http.client.HTTPSConnection(host, port, context=context)
+        try:
+            self.connection = http.client.HTTPSConnection(host, port, context=context)
+        except http.client.InvalidURL as error:
+            raise NoAnswer(f"BMC 的位址不對：{error}") from None
         login = base64.b64encode(f"{user}:{password}".encode()).decode()
         self.headers = {"Authorization": f"Basic {login}", "Accept": "application/json"}
         self.seconds = seconds
-        self.deadline = time.monotonic() + seconds
         self.verbose = verbose
+        self.asking = None  # 正在問哪一頁，逾時的時候才說得出停在哪裡
 
     def get(self, path):
         """拿一頁，回傳 dict。拿不到就丟 NoAnswer。"""
-        # 時限是整趟的，不是每一頁各有一份，不然走四頁就會等四倍
-        left = self.deadline - time.monotonic()
-        too_slow = NoAnswer(f"{self.seconds:g} 秒內沒有回答完，停在 GET {path}")
-        if left <= 0:
-            raise too_slow
-        self.connection.timeout = left  # 還沒連線時，連線用這個
-        if self.connection.sock:
-            self.connection.sock.settimeout(left)  # 已經連上的，要另外改
+        self.asking = path
         try:
             self.connection.request("GET", path, headers=self.headers)
             response = self.connection.getresponse()
             body = response.read()
         except TimeoutError:
-            raise too_slow from None
-        except (OSError, http.client.HTTPException) as error:
+            raise  # 鬧鐘響了，交給 ask_redfish()。它也是一種 OSError，所以要先挑出來
+        except (OSError, http.client.HTTPException, UnicodeError) as error:
+            # UnicodeError：位址或連結裡有不能放進網址的字
             raise NoAnswer(f"連不上，停在 GET {path}：{error}") from None
-        except UnicodeError:
-            raise NoAnswer(f"連結裡有不能放進網址的字：{path}") from None
         if self.verbose:
             print(f"GET {path} → {response.status}", file=sys.stderr)
         if response.status == 401:
@@ -104,7 +100,28 @@ def only_link(page, path, *keys):
     return link({name: members[0]}, path, name)
 
 
+def ring(signum, frame):
+    """鬧鐘響了。從正在等的那一行丟出 TimeoutError。"""
+    raise TimeoutError
+
+
 def ask_redfish(redfish):
+    """在時限內走完四頁。
+
+    時限管整趟：設一個鬧鐘，時間到就打斷，不管卡在連線、加密還是收資料。
+    socket 的 timeout 做不到，它每收到一點資料就重新計時，對方慢慢送就永遠不會到。
+    """
+    signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, redfish.seconds)
+    try:
+        return walk(redfish)
+    except TimeoutError:
+        raise NoAnswer(f"{redfish.seconds:g} 秒內沒有回答完，停在 GET {redfish.asking}") from None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)  # 關掉鬧鐘，後面問 IPMI 時不能響
+
+
+def walk(redfish):
     """從 /redfish/v1 走到主機和機殼，回傳 [(誰, PowerState, 路徑, Status.State), ...]。"""
     # 規格只保證這一個路徑，其他的都要問了才知道
     root = "/redfish/v1"
@@ -132,10 +149,12 @@ def ask_ipmi(host, port, user, password, seconds):
     command = ["ipmitool", "-I", "lanplus",  # IPMI 2.0。OpenBMC 不收舊的 1.5（-I lan）
                "-C", "17",  # 加密方式，Romulus 只收這一種。舊版 ipmitool 的預設值不是它
                "-H", host, "-p", str(port), "-U", user,
-               "-E",  # 密碼從環境變數 IPMI_PASSWORD 拿。用 -P 的話，別人用 ps 就看得到
+               "-E",  # 密碼從環境變數拿。用 -P 的話，別人用 ps 就看得到
                "chassis", "power", "status"]
+    # 兩個都設：ipmitool 先看 IPMITOOL_PASSWORD，你的 shell 裡可能已經有一個別台的
+    env = {**os.environ, "IPMITOOL_PASSWORD": password, "IPMI_PASSWORD": password}
     try:
-        done = subprocess.run(command, env={**os.environ, "IPMI_PASSWORD": password}, timeout=seconds,
+        done = subprocess.run(command, env=env, timeout=seconds,
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
     except FileNotFoundError:
         raise NoAnswer("找不到 ipmitool，Ubuntu 用 sudo apt install ipmitool") from None
@@ -153,16 +172,23 @@ def ask_ipmi(host, port, user, password, seconds):
 
 def seconds(text):
     value = float(text)
-    if not 0 < value < float("inf"):  # nan 也會在這裡被擋下來
-        raise ValueError
+    if not 0 < value <= 3600:  # nan 也會在這裡被擋下來
+        raise argparse.ArgumentTypeError("要大於 0，最多 3600")
+    return value
+
+
+def port(text):
+    value = int(text)
+    if not 0 < value < 65536:
+        raise argparse.ArgumentTypeError("要在 1 到 65535 之間")
     return value
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-H", "--host", default="127.0.0.1", help="BMC 的位址，預設 %(default)s")
-    parser.add_argument("--https-port", type=int, default=2443, help="Redfish 的 port，預設 %(default)s，真的機器是 443")
-    parser.add_argument("--ipmi-port", type=int, default=2623, help="IPMI 的 UDP port，預設 %(default)s，真的機器是 623")
+    parser.add_argument("--https-port", type=port, default=2443, help="Redfish 的 port，預設 %(default)s，真的機器是 443")
+    parser.add_argument("--ipmi-port", type=port, default=2623, help="IPMI 的 UDP port，預設 %(default)s，真的機器是 623")
     parser.add_argument("-U", "--user", default="root", help="帳號，預設 %(default)s")
     parser.add_argument("-t", "--timeout", type=seconds, default=10, help="每一邊最多等幾秒，預設 %(default)s")
     parser.add_argument("-v", "--verbose", action="store_true", help="印出 Redfish 走過的每一頁")
@@ -201,4 +227,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # Python 沒接住的例外，結束碼是 1，在這裡會被看成「不一致」。工具自己壞掉算問不到
+        traceback.print_exc()
+        sys.exit(2)

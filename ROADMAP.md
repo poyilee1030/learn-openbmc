@@ -171,7 +171,7 @@ ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status
 - [x] 量測端是工具的輸出：對 Step 1 的 BMC 執行，兩邊都是關機
 - [x] 用 `obmcutil` 改變電源狀態後再量一次，記下 Romulus 在 QEMU 裡的實際行為
 
-**結果：** Romulus 在 QEMU 裡開不了主機，因為少了板子上的電壓調節器。最後停在哪裡看電腦快慢：兩邊都是關機，或 Redfish 說主機 `On`、IPMI 說 `off`。數據在 [docs/baseline.md](docs/baseline.md#step-3用-redfish-和-ipmi-問同一件事)，教學頁是 [docs/step03.html](docs/step03.html)。
+**結果：** Romulus 在 QEMU 裡開不了主機，因為少了板子上的電壓調節器。最後停在哪裡，看那一次跑得多快：可能兩邊都是關機，也可能 Redfish 說主機 `On`、IPMI 說 `off`，還有少數幾次機殼卡在「正在關」。數據在 [docs/baseline.md](docs/baseline.md#step-3用-redfish-和-ipmi-問同一件事)，教學頁是 [docs/step03.html](docs/step03.html)。
 
 ---
 
