@@ -45,9 +45,9 @@ with open(here / "ssh.args", "a") as log:
     log.write(json.dumps({"args": sys.argv[1:], "password": os.environ.get("SSHPASS")}) + "\n")
 scene = json.loads((here / "scene.json").read_text())
 command = sys.argv[-1]
-if os.environ.get("SSHPASS") != "0penBmc":
-    print("Permission denied, please try again.", file=sys.stderr)
-    sys.exit(5)
+if scene.get("refused"):
+    print("ssh: connect to host 127.0.0.1 port 2222: Connection refused", file=sys.stderr)
+    sys.exit(255)
 if "monitor" in command:
     if scene["owner"] is None:
         print("Call failed: Could not get owner of name 'xyz.openbmc_project.bmcweb': no such name", file=sys.stderr)
@@ -195,11 +195,14 @@ class RedfishTrace(unittest.TestCase):
         self.assertEqual(self.trace(), 2, self.out)
         self.assertRegex(self.out, r"問不到 +EthernetInterfaces\.MACAddress.*404")
 
-    def test_user_daemon_stopped(self):
-        page = "/redfish/v1/AccountService"
-        self.stopped("User.Manager", page)
+    def test_user_daemon_stopped_breaks_every_page(self):
+        # 每一次登入，bmcweb 都要問它這個帳號是誰，所以連首頁都是 500
+        broken = RECORDED["stop User.Manager"]["pages"]["/redfish/v1"]
+        self.assertEqual((broken["status"], broken["body"]), (500, ""))
+        self.scene["pages"] = {page: copy.deepcopy(broken) for page in self.scene["pages"]}
         self.assertEqual(self.trace(), 2, self.out)
-        self.assertRegex(self.out, r"問不到 +AccountService\.MinPasswordLength.*500")
+        self.assertEqual(set(self.verdicts().values()), {"問不到"})
+        self.assertEqual(len(self.verdicts()), 7)
 
     # --- 換算。D-Bus 的值照 phosphor-dbus-interfaces 的 YAML，Redfish 的值照 DMTF 的 schema ---
 
@@ -314,7 +317,12 @@ class RedfishTrace(unittest.TestCase):
 
     def test_wrong_password(self):
         self.assertEqual(self.trace(BMC_PASSWORD="wrong"), 2)
-        self.assertIn("Permission denied", self.err)
+        self.assertIn("帳號或密碼不對", self.err)
+
+    def test_ssh_refused(self):
+        self.scene["refused"] = True
+        self.assertEqual(self.trace(), 2)
+        self.assertIn("Connection refused", self.err)
 
     def test_password_is_not_on_the_command_line(self):
         self.trace()
@@ -358,11 +366,14 @@ class RedfishTrace(unittest.TestCase):
             with self.subTest(name=name):
                 self.scene["pages"][FIRMWARE]["body"]["Members"] = [{"@odata.id": f"{FIRMWARE}/{name}"}]
                 self.assertEqual(self.trace(), 2)
+                self.assertIn("沒有可以用的韌體編號", self.out)
                 self.assertNotIn("reboot", (self.dir / "ssh.args").read_text())
+                self.assertEqual(sorted(self.verdicts().values()), ["問不到"] + ["相符"] * 6)
 
     def test_no_firmware_listed(self):
         self.scene["pages"][FIRMWARE]["body"]["Members"] = []
         self.assertEqual(self.trace(), 2)
+        self.assertEqual(self.verdicts()["FirmwareInventory.Version"], "問不到")
 
     def test_usage(self):
         for args in (["-t", "0"], ["--ssh-port", "0"], ["a", "b"], ["--wat"]):
