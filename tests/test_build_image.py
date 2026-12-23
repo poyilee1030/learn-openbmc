@@ -326,7 +326,7 @@ class BuildImage(unittest.TestCase):
     def test_evb_without_openssl(self):
         bin_dir = self.dir / "bin"
         bin_dir.mkdir()
-        (bin_dir / "openssl").write_text("#!/bin/bash\nexit 1\n")
+        (bin_dir / "openssl").write_text('#!/bin/bash\necho "-----BEGIN" > "$3"\nexit 1\n')  # 寫到一半
         (bin_dir / "openssl").chmod(0o755)
         self.assertEqual(self.run_script("-E", self.work, PATH=f"{bin_dir}:{os.environ['PATH']}"), 2)
         self.assertIn("openssl", self.err)
