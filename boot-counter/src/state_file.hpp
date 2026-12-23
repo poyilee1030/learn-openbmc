@@ -21,6 +21,7 @@ class StateFile
     std::optional<std::string> read() const;
 
     // 換成新的內容。失敗時丟出 std::system_error，舊的內容還在。
+    // 例外是最後一步，fsync 目錄失敗：檔案已經是新的，但斷電後可能變回舊的。
     void write(std::string_view text) const;
 
     // 把內容損壞的檔案改名成 *.corrupt 留下來，回傳新的路徑
