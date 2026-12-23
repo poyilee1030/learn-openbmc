@@ -33,12 +33,12 @@ bmc busctl call xyz.openbmc_project.ObjectMapper /xyz/openbmc_project/object_map
   xyz.openbmc_project.ObjectMapper GetSubTreePaths sias /xyz/openbmc_project/sensors 0 0
 echo "@@EXIT $?"
 echo '@@BLOCK 9'
-tools/redfish-trace /redfish/v1/Systems/system/LogServices/EventLog/Entries | cut -c1-90
+tools/redfish-trace /redfish/v1/Systems/system/LogServices/EventLog/Entries
 bmc "busctl tree --list xyz.openbmc_project.Logging | grep entry/; ls /var/log"
 ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P 0penBmc sel list
 echo "@@EXIT $?"
 echo '@@BLOCK 10'
-tools/redfish-trace /redfish/v1/Chassis/chassis/Sensors | cut -c1-190
+tools/redfish-trace /redfish/v1/Chassis/chassis/Sensors
 echo "@@EXIT $?"
 echo '@@BLOCK 11'
 bmc "busctl --json=short monitor --match=\"type='signal',path='/xyz/openbmc_project/state/chassis0'\" &
@@ -47,7 +47,7 @@ bmc "busctl --json=short monitor --match=\"type='signal',path='/xyz/openbmc_proj
 echo "@@EXIT $?"
 echo '@@BLOCK 12'
 bmc systemctl stop xyz.openbmc_project.State.Host@0.service
-tools/redfish-trace | cut -c1-100
+tools/redfish-trace
 curl -sk -u root:0penBmc -w '狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system |
   grep -E 'PowerState|"State"|狀態碼'
 bmc systemctl start xyz.openbmc_project.State.Host@0.service
