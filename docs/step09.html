@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><span class="off">Step 10 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><a href="step10.html">Step 10 →</a></nav>
 
 <header>
 <span class="badge">Step 9</span>
@@ -636,7 +636,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 <details><summary>Redfish 說 <code>OK</code>，溫度是 79 度，一分鐘前是 85 度。警告應該還在，為什麼沒有？</summary><p>最可能是 hwmontempsensor 在這中間重新啟動過，它把「之前警告過」忘了。看 <code>systemctl show -p NRestarts</code> 和 log。</p></details>
 <details><summary>把 <code>Value</code> 寫成 79.7，溫度設 79.9 度，會不會警告？</summary><p>不會。kernel 0.5 度一格，79.9 讀到的是 79.5，低於 79.7。門檻最好設在感測器讀得到的格子上。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><span class="off">Step 10 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><a href="step10.html">Step 10 →</a></nav>
 </div>
 </body>
 </html>
