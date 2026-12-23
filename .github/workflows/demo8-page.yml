@@ -1,0 +1,29 @@
+name: page8
+on:
+  push:
+    branches: [step-8-demo]
+    paths: [.github/workflows/demo8-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, break, webui]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-8, path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51427644439", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          M=~/openbmc-lab/build/evb-learn.static.mtd; cat ~/openbmc-lab/build/evb-learn.txt; grep -m1 'model name' /proc/cpuinfo
+          case ${{ matrix.what }} in
+            page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            break) sudo apt-get install -y -qq sshpass qemu-system-arm > /dev/null; cp ~/demo/demo/explore3.sh .; bash explore3.sh "$(command -v qemu-system-arm)" $M ;;
+            webui) sudo apt-get install -y -qq sshpass qemu-system-arm python3-pip > /dev/null; pip install -q --break-system-packages playwright; scripts/boot-bmc.sh -M ast2600-evb $M -- bash ~/demo/v/webui.sh ;;
+          esac
