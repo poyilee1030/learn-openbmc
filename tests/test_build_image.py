@@ -42,8 +42,12 @@ case $FAKE_BITBAKE in
 esac
 out=tmp/deploy/images/romulus
 mkdir -p $out
-[ "$FAKE_BITBAKE" = nothing ] ||
-    cat ../../version workspace/sources/*/main.cpp 2> /dev/null > $out/obmc-phosphor-image-romulus.static.mtd
+inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null)
+# 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
+if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
+    echo "$inputs" > $out/obmc-phosphor-image-romulus.static.mtd
+    echo "$inputs" > tmp/stamp
+fi
 exit 0
 """
 
@@ -160,6 +164,7 @@ class BuildImage(unittest.TestCase):
     def test_second_run_needs_no_network(self):
         self.assertEqual(self.run_script(self.work), 0, self.err)
         self.assertEqual(self.run_script(self.work, OPENBMC_URL="/nowhere"), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
 
     def test_clone_fails(self):
         self.assertEqual(self.run_script(self.work, OPENBMC_URL="/nowhere"), 2)
@@ -192,11 +197,6 @@ class BuildImage(unittest.TestCase):
         self.assertFalse((self.work / "romulus.static.mtd").exists())
 
     def test_success_without_an_image(self):
-        self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="nothing"), 1)
-
-    def test_success_without_a_new_image(self):
-        self.assertEqual(self.run_script(self.work), 0, self.err)
-        shutil.rmtree(self.work / "openbmc/build/romulus/tmp")
         self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="nothing"), 1)
 
     def test_user_namespaces_are_blocked(self):

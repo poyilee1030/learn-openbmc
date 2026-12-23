@@ -81,6 +81,12 @@ jobs:
         run: timeout --signal=INT --kill-after=10m 320m scripts/build-image.sh ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build Hello World
         run: timeout --signal=INT --kill-after=10m 60m scripts/build-image.sh -H ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the plain one again
+        # 編過 Hello World 之後再編，要回到和第一次一樣，每個 byte 都相同
+        run: |
+          cp ~/bb/romulus.static.mtd ~/first.mtd
+          timeout --signal=INT --kill-after=10m 60m scripts/build-image.sh ~/bb > /dev/null
+          cmp ~/first.mtd ~/bb/romulus.static.mtd
       - name: Logs and disk
         if: always()
         run: tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/*

@@ -138,7 +138,7 @@ if [ $NAME = romulus-hello ]; then
 fi
 
 OUTPUT=$BUILD/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd
-rm -f "$OUTPUT" # 是一個連結，每次編完會重新指到新的
+# 這裡不能先刪掉 OUTPUT。材料沒變時 bitbake 什麼都不做，不會發現檔案不見了，也就不會補回來
 run bitbake obmc-phosphor-image || {
     if grep -q 'User namespaces are not usable by BitBake' "$LOG"; then
         bad_env "bitbake 要用 user namespace，被 Ubuntu 的 AppArmor 擋下來了。
