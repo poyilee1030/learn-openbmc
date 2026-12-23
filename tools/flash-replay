@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""把 flash 還原成「寫到第幾筆時斷電」的樣子。紀錄由 QEMU 的 blklogwrites 產生。
+
+  tools/flash-replay 紀錄檔                          印出總共有幾筆寫入
+  tools/flash-replay 紀錄檔 開機前的IMAGE N 輸出檔   從開機前的內容開始，照順序寫 N 筆，存成輸出檔
+
+結束碼：0 = 做好了，2 = 用法不對，或紀錄檔看不懂
+"""
+# 紀錄檔的格式和 Linux 的 dm-log-writes 相同，單位是 sector（大小寫在開頭）：
+#   第一個 sector   magic、版本、筆數、sector 的大小。筆數不是每次都更新，QEMU 被砍掉時不準，所以不看
+#   之後每一筆      一個 sector 的說明（寫到哪裡、幾個 sector、種類、沒用到的長度），後面接著寫入的內容
+import struct
+import sys
+from pathlib import Path
+
+MAGIC = 0x6A736677736872
+FLUSH = 1  # 要求把前面的都寫完，自己沒有內容
+FUA = 2  # 和一般的寫入相同，只是要求馬上寫完
+
+
+class BadInput(Exception):
+    pass
+
+
+def writes(log):
+    """依序產生 (從第幾個 byte 開始, 內容)"""
+    if len(log) < 28:
+        raise BadInput("紀錄檔是空的，或不完整")
+    magic, version, _, size = struct.unpack_from("<QQQI", log)
+    if magic != MAGIC or version != 1 or size < 32:
+        raise BadInput("不是 blklogwrites 的紀錄檔")
+    at = size
+    while at + size <= len(log):
+        sector, count, flags, _ = struct.unpack_from("<QQQQ", log, at)
+        if flags & ~(FLUSH | FUA):
+            raise BadInput(f"看不懂的寫入，種類是 {flags}")
+        at += size
+        data = log[at:at + count * size]
+        if len(data) < count * size:
+            return  # QEMU 寫紀錄寫到一半被砍掉，內容不完整，不能用
+        at += len(data)
+        if data:
+            yield sector * size, data
+
+
+def main(args):
+    if len(args) not in (1, 4) or (len(args) == 4 and not args[2].isdecimal()):
+        raise BadInput(__doc__)
+    found = list(writes(Path(args[0]).read_bytes()))
+    if len(args) == 1:
+        print(len(found))
+        return
+    flash = bytearray(Path(args[1]).read_bytes())
+    wanted = int(args[2])
+    if wanted > len(found):
+        raise BadInput(f"只有 {len(found)} 筆")
+    for start, data in found[:wanted]:
+        if start + len(data) > len(flash):
+            raise BadInput("寫到 image 外面，紀錄和 image 不是同一份")
+        flash[start:start + len(data)] = data
+    Path(args[3]).write_bytes(flash)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (BadInput, OSError) as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)

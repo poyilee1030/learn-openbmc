@@ -1,0 +1,35 @@
+name: demo7 nodes
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-nodes.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  nodes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: romulus-own
+          path: own
+          run-id: 51379123211
+          github-token: ${{ github.token }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm > /dev/null
+          cp own/romulus-learn.static.mtd f.mtd
+          export REAL_QEMU=/usr/bin/qemu-system-arm WRITE_LOG=$PWD/w.log; : > w.log
+          scripts/boot-bmc.sh -q demo/qemu-log.sh -k f.mtd -- bash demo/d.sh 2>&1
+          read a b < range
+          python3 demo/jffs2.py w.log own/romulus-learn.static.mtd $a $b
+          python3 demo/jffs2.py w.log own/romulus-learn.static.mtd $b $((b+6)) | tail -8 || true
