@@ -1,0 +1,31 @@
+name: demo7 oe
+on:
+  push:
+    paths: [.github/workflows/demo7-oe.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo}
+      - uses: actions/checkout@v5
+        with: {ref: step-7, path: repo, fetch-depth: 0}
+      - uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-x
+          restore-keys: sstate-romulus-
+      - shell: bash {0}
+        run: |
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 > /dev/null
+          mkdir -p ~/openbmc-lab/build; mv ~/bb/sstate ~/openbmc-lab/build/
+          mv demo repo ~/; mv ~/repo ~/learn-openbmc; cd ~/learn-openbmc
+          sed "s|@OPENBMC@|$HOME/openbmc-lab/build/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          scripts/build-image.sh -L ~/openbmc-lab/build > ~/log.b 2>&1; echo "rc $?"
+          bash ~/demo/v/oe.sh > ~/log.oe 2>&1 < /dev/null
+          sed 's/^/@V /' ~/log.oe
