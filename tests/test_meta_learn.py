@@ -114,7 +114,7 @@ class Evb(unittest.TestCase):
         text = STATE.read_text()
         unit = "${systemd_system_unitdir}/mapper-wait@-org-openbmc-control-power0.service"
         self.assertIn(f"ln -s /dev/null ${{D}}{unit}\n", text)
-        self.assertIn(f'FILES:${{PN}}-chassis:append:evb-ast2600 = " {unit}"', text)
+        self.assertIn(f'FILES:${{PN}}-chassis:append:evb-ast2600 = " {unit}"', text.splitlines())
 
     def test_romulus_does_not_change(self):
         # layer 是兩個 machine 共用的。Romulus 有自己的 LED 設定，被這一份蓋掉的話，燈就都不見了
