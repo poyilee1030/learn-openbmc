@@ -1,0 +1,981 @@
+{
+  "source": {
+    "image": "3.2.0-dev-412-g851a1c4d56",
+    "sha256": "f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4",
+    "qemu": "8.2.2",
+    "date": "2026-12-23",
+    "how": "用 busctl --json=short monitor xyz.openbmc_project.bmcweb 錄。只留 bmcweb 發的問題和收到的回答，拿掉 endian、flags、version、timestamp-realtime；ListUnits 的回答有五萬多字，只留第一個 unit。其他一個字都沒改"
+  },
+  "normal": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Systems/system": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Systems/system",
+          "@odata.type": "#ComputerSystem.v1_22_0.ComputerSystem",
+          "Actions": {"#ComputerSystem.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Systems/system/ResetActionInfo", "target": "/redfish/v1/Systems/system/Actions/ComputerSystem.Reset"}},
+          "Bios": {"@odata.id": "/redfish/v1/Systems/system/Bios"},
+          "Boot": {
+            "AutomaticRetryAttempts": 3,
+            "AutomaticRetryConfig": "RetryAttempts",
+            "AutomaticRetryConfig@Redfish.AllowableValues": ["Disabled", "RetryAttempts"],
+            "BootSourceOverrideEnabled": "Disabled",
+            "BootSourceOverrideMode": "UEFI",
+            "BootSourceOverrideMode@Redfish.AllowableValues": ["Legacy", "UEFI"],
+            "BootSourceOverrideTarget": "None",
+            "BootSourceOverrideTarget@Redfish.AllowableValues": ["None", "Pxe", "Hdd", "Cd", "Diags", "BiosSetup", "Usb"],
+            "RemainingAutomaticRetryAttempts": 3,
+            "StopBootOnFault": "Never",
+            "TrustedModuleRequiredToBoot": "Disabled"
+          },
+          "BootProgress": {"LastState": "None", "LastStateTime": "1970-01-01T00:00:00.000000+00:00"},
+          "Description": "Computer System",
+          "FabricAdapters": {"@odata.id": "/redfish/v1/Systems/system/FabricAdapters"},
+          "Id": "system",
+          "LastResetTime": "1970-01-01T00:00:00+00:00",
+          "Links": {"Chassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}]},
+          "LocationIndicatorActive": false,
+          "LogServices": {"@odata.id": "/redfish/v1/Systems/system/LogServices"},
+          "Memory": {"@odata.id": "/redfish/v1/Systems/system/Memory"},
+          "MemorySummary": {"TotalSystemMemoryGiB": 0.0},
+          "Name": "system",
+          "PCIeDevices": [],
+          "PCIeDevices@odata.count": 0,
+          "PowerRestorePolicy": "AlwaysOff",
+          "PowerState": "Off",
+          "ProcessorSummary": {"Count": 0},
+          "Processors": {"@odata.id": "/redfish/v1/Systems/system/Processors"},
+          "SerialConsole": {"IPMI": {"ServiceEnabled": true}, "MaxConcurrentSessions": 15, "SSH": {"HotKeySequenceDisplay": "Press ~. to exit console", "Port": 2200, "ServiceEnabled": true}},
+          "Status": {"Health": "OK", "State": "Disabled"},
+          "Storage": {"@odata.id": "/redfish/v1/Systems/system/Storage"},
+          "SystemType": "Physical"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 13, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.75", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 14, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 17, "reply_cookie": 14, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 15, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.systemd1.Manager", "member": "ListUnits", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 16, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify_blink", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_call", "cookie": 17, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Decorator.Asset", "xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Dimm", "xyz.openbmc_project.Inventory.Item.System", "xyz.openbmc_project.Common.UUID"]]}},
+          {"type": "method_call", "cookie": 18, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 19, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.PCIeDevice"]]}},
+          {"type": "method_call", "cookie": 20, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Host", "CurrentHostState"]}},
+          {"type": "method_call", "cookie": 21, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Source", "BootSource"]}},
+          {"type": "method_call", "cookie": 22, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Type", "BootType"]}},
+          {"type": "method_call", "cookie": 23, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Object.Enable", "Enabled"]}},
+          {"type": "method_call", "cookie": 24, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgress"]}},
+          {"type": "method_call", "cookie": 25, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgressLastUpdate"]}},
+          {"type": "method_call", "cookie": 26, "sender": ":1.13", "destination": "xyz.openbmc_project.Watchdog", "path": "/xyz/openbmc_project/watchdog/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.State.Watchdog"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 26, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 27, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/power_restore_policy", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Power.RestorePolicy", "PowerRestorePolicy"]}},
+          {"type": "method_call", "cookie": 28, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/logging/settings", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError"]}},
+          {"type": "method_call", "cookie": 29, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/auto_reboot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.RebootPolicy", "AutoReboot"]}},
+          {"type": "method_call", "cookie": 30, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "LastStateChangeTime"]}},
+          {"type": "method_call", "cookie": 31, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.TPM.Policy"]]}},
+          {"type": "method_call", "cookie": 32, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.Mode"]]}},
+          {"type": "method_call", "cookie": 33, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.IdlePowerSaver"]]}},
+          {"type": "method_return", "cookie": 63, "reply_cookie": 21, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Source.Sources.Default"}]}},
+          {"type": "method_return", "cookie": 64, "reply_cookie": 22, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Type.Types.EFI"}]}},
+          {"type": "method_return", "cookie": 65, "reply_cookie": 23, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 66, "reply_cookie": 27, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff"}]}},
+          {"type": "method_return", "cookie": 67, "reply_cookie": 28, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 68, "reply_cookie": 29, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": true}]}},
+          {"type": "error", "cookie": 179, "reply_cookie": 16, "sender": ":1.44", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/led/groups/enclosure_identify_blink'."]}},
+          {"type": "method_return", "cookie": 871, "reply_cookie": 17, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 24, "reply_cookie": 30, "sender": ":1.47", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 26, "reply_cookie": 20, "sender": ":1.58", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Host.HostState.Off"}]}},
+          {"type": "method_return", "cookie": 27, "reply_cookie": 24, "sender": ":1.58", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified"}]}},
+          {"type": "method_return", "cookie": 28, "reply_cookie": 25, "sender": ":1.58", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 873, "reply_cookie": 18, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_call", "cookie": 34, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Mode", "BootMode"]}},
+          {"type": "method_call", "cookie": 35, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Control.Boot.RebootAttempts"]}},
+          {"type": "method_call", "cookie": 36, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_return", "cookie": 1218, "reply_cookie": 15, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "a(ssssssouso)", "data": [[["xyz.openbmc_project.Dump.Manager.service", "Phosphor Dump Manager", "loaded", "active", "running", "", "/org/freedesktop/systemd1/unit/xyz_2eopenbmc_5fproject_2eDump_2eManager_2eservice", 0, "", "/"]]]}},
+          {"type": "method_return", "cookie": 875, "reply_cookie": 19, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 877, "reply_cookie": 31, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/control/host0/TPMEnable": {"xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Control.TPM.Policy"]}}]}},
+          {"type": "method_return", "cookie": 69, "reply_cookie": 34, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Mode.Modes.Regular"}]}},
+          {"type": "method_return", "cookie": 29, "reply_cookie": 35, "sender": ":1.58", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"AttemptsLeft": {"type": "u", "data": 3}, "RetryAttempts": {"type": "u", "data": 3}}]}},
+          {"type": "method_return", "cookie": 180, "reply_cookie": 36, "sender": ":1.44", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 879, "reply_cookie": 32, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 881, "reply_cookie": 33, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 37, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dconsole_2dssh_2esocket", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Socket", "Listen"]}},
+          {"type": "method_return", "cookie": 1225, "reply_cookie": 37, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "a(ss)", "data": [["Stream", "[::]:2200"]]}]}},
+          {"type": "method_call", "cookie": 38, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/TPMEnable", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.TPM.Policy", "TPMEnable"]}},
+          {"type": "method_return", "cookie": 70, "reply_cookie": 38, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}}
+        ]
+      },
+      "/redfish/v1/Chassis/chassis": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Chassis/chassis",
+          "@odata.type": "#Chassis.v1_22_0.Chassis",
+          "Actions": {"#Chassis.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Chassis/chassis/ResetActionInfo", "target": "/redfish/v1/Chassis/chassis/Actions/Chassis.Reset"}},
+          "Assembly": {"@odata.id": "/redfish/v1/Chassis/chassis/Assembly"},
+          "ChassisType": "RackMount",
+          "EnvironmentMetrics": {"@odata.id": "/redfish/v1/Chassis/chassis/EnvironmentMetrics"},
+          "Id": "chassis",
+          "Links": {"ComputerSystems": [{"@odata.id": "/redfish/v1/Systems/system"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}], "Processors": [], "Processors@odata.count": 0},
+          "Name": "chassis",
+          "NetworkAdapters": {"@odata.id": "/redfish/v1/Chassis/chassis/NetworkAdapters"},
+          "PowerState": "Off",
+          "PowerSubsystem": {"@odata.id": "/redfish/v1/Chassis/chassis/PowerSubsystem"},
+          "Sensors": {"@odata.id": "/redfish/v1/Chassis/chassis/Sensors"},
+          "Status": {"State": "StandbyOffline"},
+          "ThermalSubsystem": {"@odata.id": "/redfish/v1/Chassis/chassis/ThermalSubsystem"}
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 39, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.76", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 40, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 19, "reply_cookie": 40, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 41, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 42, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project", 0, ["xyz.openbmc_project.Chassis.Intrusion"]]}},
+          {"type": "method_return", "cookie": 883, "reply_cookie": 41, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_call", "cookie": 43, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/contained_by", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 44, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/containing", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 45, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/containing", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Accelerator"]]}},
+          {"type": "method_call", "cookie": 46, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/inventory/system/chassis/drive", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "method_call", "cookie": 47, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTree", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/identifying", "/xyz/openbmc_project/led/groups", 0, ["xyz.openbmc_project.Led.Group"]]}},
+          {"type": "method_return", "cookie": 885, "reply_cookie": 42, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 48, "sender": ":1.13", "destination": "xyz.openbmc_project.Inventory.Manager", "path": "/xyz/openbmc_project/inventory/system/chassis", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Inventory.Decorator.Asset"]}},
+          {"type": "method_call", "cookie": 49, "sender": ":1.13", "destination": "xyz.openbmc_project.Inventory.Manager", "path": "/xyz/openbmc_project/inventory/system/chassis", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Inventory.Item.Chassis"]}},
+          {"type": "error", "cookie": 9, "reply_cookie": 48, "sender": ":1.18", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownInterface", "payload": {"type": "s", "data": ["Unknown interface 'xyz.openbmc_project.Inventory.Decorator.Asset'."]}},
+          {"type": "method_return", "cookie": 887, "reply_cookie": 43, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 889, "reply_cookie": 44, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_call", "cookie": 50, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "CurrentPowerState"]}},
+          {"type": "method_call", "cookie": 51, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/inventory/system/chassis/storage", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "method_return", "cookie": 10, "reply_cookie": 49, "sender": ":1.18", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"Type": {"type": "s", "data": "xyz.openbmc_project.Inventory.Item.Chassis.ChassisType.RackMount"}}]}},
+          {"type": "method_return", "cookie": 891, "reply_cookie": 45, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "error", "cookie": 892, "reply_cookie": 46, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/inventory/system/chassis/drive'."]}},
+          {"type": "method_return", "cookie": 25, "reply_cookie": 50, "sender": ":1.47", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Chassis.PowerState.Off"}]}},
+          {"type": "method_return", "cookie": 894, "reply_cookie": 47, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "error", "cookie": 895, "reply_cookie": 51, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/inventory/system/chassis/storage'."]}}
+        ]
+      },
+      "/redfish/v1/Managers/bmc": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Managers/bmc",
+          "@odata.type": "#Manager.v1_15_0.Manager",
+          "Actions": {
+            "#Manager.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Managers/bmc/ResetActionInfo", "target": "/redfish/v1/Managers/bmc/Actions/Manager.Reset"},
+            "#Manager.ResetToDefaults": {"ResetType@Redfish.AllowableValues": ["ResetAll"], "target": "/redfish/v1/Managers/bmc/Actions/Manager.ResetToDefaults"}
+          },
+          "DateTime": "2026-12-23T08:39:15+00:00",
+          "DateTimeLocalOffset": "+00:00",
+          "Description": "Baseboard Management Controller",
+          "EthernetInterfaces": {"@odata.id": "/redfish/v1/Managers/bmc/EthernetInterfaces"},
+          "Id": "bmc",
+          "LastResetTime": "2026-12-23T08:37:54+00:00",
+          "Links": {
+            "ManagerForChassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}],
+            "ManagerForChassis@odata.count": 1,
+            "ManagerForServers": [{"@odata.id": "/redfish/v1/Systems/system"}],
+            "ManagerForServers@odata.count": 1
+          },
+          "LogServices": {"@odata.id": "/redfish/v1/Managers/bmc/LogServices"},
+          "ManagerDiagnosticData": {"@odata.id": "/redfish/v1/Managers/bmc/ManagerDiagnosticData"},
+          "ManagerType": "BMC",
+          "Model": "OpenBmc",
+          "Name": "OpenBmc Manager",
+          "NetworkProtocol": {"@odata.id": "/redfish/v1/Managers/bmc/NetworkProtocol"},
+          "Oem": {"OpenBmc": {"@odata.id": "/redfish/v1/Managers/bmc#/Oem/OpenBmc", "@odata.type": "#OpenBMCManager.v1_1_0.Manager", "Certificates": {"@odata.id": "/redfish/v1/Managers/bmc/Truststore/Certificates"}}},
+          "PowerState": "On",
+          "ServiceEntryPointUUID": "65729afc-e27f-481d-8f29-cbb2b09b8779",
+          "ServiceIdentification": "",
+          "Status": {"Health": "OK", "State": "Enabled"},
+          "UUID": "cd6e7a0a-b6a3-40a9-8376-4623cef9e6b6"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 52, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.77", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 53, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 21, "reply_cookie": 53, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 54, "sender": ":1.13", "destination": "org.freedesktop.timedate1", "path": "/org/freedesktop/timedate1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.timedate1", "Timezone"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 54, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 55, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/software/bmc/functional", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "error", "cookie": 896, "reply_cookie": 55, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/software/bmc/functional'."]}},
+          {"type": "method_call", "cookie": 56, "sender": ":1.13", "destination": "xyz.openbmc_project.State.BMC", "path": "/xyz/openbmc_project/state/bmc0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.BMC", "LastRebootTime"]}},
+          {"type": "method_call", "cookie": 57, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 58, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Manager", "Progress"]}},
+          {"type": "method_return", "cookie": 24, "reply_cookie": 56, "sender": ":1.54", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 1798015074000}]}},
+          {"type": "method_call", "cookie": 59, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Bmc"]]}},
+          {"type": "method_return", "cookie": 898, "reply_cookie": 57, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_return", "cookie": 1226, "reply_cookie": 58, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "d", "data": 1.0}]}},
+          {"type": "method_return", "cookie": 900, "reply_cookie": 59, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 60, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dbmc_2dservice_2dquiesce_400_2etarget", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Unit", "ActiveState"]}},
+          {"type": "method_return", "cookie": 1227, "reply_cookie": 60, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "inactive"}]}},
+          {"type": "method_call", "cookie": 61, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Configuration.Pid", "xyz.openbmc_project.Configuration.Pid.Zone", "org.freedesktop.DBus.ObjectManager", "xyz.openbmc_project.Configuration.Stepwise"]]}},
+          {"type": "method_call", "cookie": 62, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.ThermalMode"]]}},
+          {"type": "method_return", "cookie": 902, "reply_cookie": 61, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/": {"xyz.openbmc_project.Ipmi.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.ObjectMapper": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.bmcweb": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/open_power/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/openbmc/control": {"org.openbmc.control.Power": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/Chassis/Buttons": {"xyz.openbmc_project.Chassis.Buttons": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/certs/authority/truststore": {"xyz.openbmc_project.Certs.Manager.Authority.Truststore": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/client/ldap": {"xyz.openbmc_project.Certs.Manager.Client.Ldap": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/server/https": {"xyz.openbmc_project.Certs.Manager.Server.Https": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/control/service": {"xyz.openbmc_project.Control.Service.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/dump": {"xyz.openbmc_project.Dump.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/inventory": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Manager"]}, "/xyz/openbmc_project/ipmi/session": {"xyz.openbmc_project.Ipmi.Channel.eth0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/led": {"xyz.openbmc_project.LED.Controller": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Led.Sysfs.Internal"]}, "/xyz/openbmc_project/led/groups": {"xyz.openbmc_project.LED.GroupManager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/logging": {"xyz.openbmc_project.Logging": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Logging.Create"]}, "/xyz/openbmc_project/network": {"xyz.openbmc_project.Network": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.FactoryReset", "xyz.openbmc_project.Network.VLAN.Create"]}, "/xyz/openbmc_project/sensors": {"xyz.openbmc_project.Hwmon-90dc5dd3857daeb224c11f832395c5c454995ef20ee9cda4c1747f544f1f8541.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Hwmon-c802d5b0aa994ff2acc1a47875439b0307ccaf4671c4a383ba55073cebadade2.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/software": {"org.open_power.Software.Host.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_poject.Software.Host.Updater0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_project.Software.BMC.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset", "xyz.openbmc_project.Control.FieldMode"], "xyz.openbmc_project.Software.Download": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.TFTP"], "xyz.openbmc_project.Software.Version": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/state": {"xyz.openbmc_project.State.BMC": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Chassis": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Chassis0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/time": {"xyz.openbmc_project.Time.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/user": {"xyz.openbmc_project.User.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.User.AccountPolicy", "xyz.openbmc_project.User.Manager", "xyz.openbmc_project.User.MultiFactorAuthConfiguration", "xyz.openbmc_project.User.TOTPState"]}}]}},
+          {"type": "method_return", "cookie": 904, "reply_cookie": 62, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
+        ]
+      },
+      "/redfish/v1/AccountService": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/AccountService",
+          "@odata.type": "#AccountService.v1_15_0.AccountService",
+          "AccountLockoutDuration": 0,
+          "AccountLockoutThreshold": 0,
+          "Accounts": {"@odata.id": "/redfish/v1/AccountService/Accounts"},
+          "Description": "Account Service",
+          "HTTPBasicAuth": "Enabled",
+          "HTTPBasicAuth@Redfish.AllowableValues": ["Enabled", "Disabled"],
+          "Id": "AccountService",
+          "LDAP": {"Certificates": {"@odata.id": "/redfish/v1/AccountService/LDAP/Certificates"}},
+          "MaxPasswordLength": 20,
+          "MinPasswordLength": 8,
+          "MultiFactorAuth": {
+            "ClientCertificate": {"CertificateMappingAttribute": "CommonName", "Certificates": {"@odata.id": "/redfish/v1/AccountService/MultiFactorAuth/ClientCertificate/Certificates"}, "Enabled": false, "RespondToUnauthenticatedClients": true}
+          },
+          "Name": "Account Service",
+          "Oem": {
+            "OpenBMC": {"@odata.id": "/redfish/v1/AccountService#/Oem/OpenBMC", "@odata.type": "#OpenBMCAccountService.v1_0_0.AccountService", "AuthMethods": {"BasicAuth": true, "Cookie": true, "SessionToken": true, "TLS": false, "XToken": true}}
+          },
+          "Roles": {"@odata.id": "/redfish/v1/AccountService/Roles"},
+          "ServiceEnabled": true
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 63, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.78", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 64, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 23, "reply_cookie": 64, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 65, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.User.AccountPolicy"]}},
+          {"type": "method_call", "cookie": 66, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetObject", "payload": {"type": "sas", "data": ["/xyz/openbmc_project/user/ldap/openldap", ["xyz.openbmc_project.Object.Enable", "xyz.openbmc_project.User.Ldap.Config"]]}},
+          {"type": "method_call", "cookie": 67, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetObject", "payload": {"type": "sas", "data": ["/xyz/openbmc_project/user/ldap/openldap", ["xyz.openbmc_project.Object.Enable", "xyz.openbmc_project.User.Ldap.Config"]]}},
+          {"type": "method_return", "cookie": 24, "reply_cookie": 65, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"MaxLoginAttemptBeforeLockout": {"type": "q", "data": 0}, "AccountUnlockTimeout": {"type": "u", "data": 0}, "MinPasswordLength": {"type": "y", "data": 8}, "RememberOldPasswordTimes": {"type": "y", "data": 0}, "LoginPriority": {"type": "s", "data": "xyz.openbmc_project.User.AccountPolicy.LoginPriority.LocalFirst"}}]}},
+          {"type": "error", "cookie": 906, "reply_cookie": 66, "sender": ":1.16", "destination": ":1.13", "error_name": "xyz.openbmc_project.Common.Error.ResourceNotFound", "payload": {"type": "s", "data": ["The resource is not found."]}},
+          {"type": "error", "cookie": 908, "reply_cookie": 67, "sender": ":1.16", "destination": ":1.13", "error_name": "xyz.openbmc_project.Common.Error.ResourceNotFound", "payload": {"type": "s", "data": ["The resource is not found."]}}
+        ]
+      },
+      "/redfish/v1/Managers/bmc/EthernetInterfaces/eth0": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Managers/bmc/EthernetInterfaces/eth0",
+          "@odata.type": "#EthernetInterface.v1_9_0.EthernetInterface",
+          "DHCPv4": {"DHCPEnabled": true, "UseDNSServers": true, "UseDomainName": true, "UseNTPServers": true},
+          "DHCPv6": {"OperatingMode": "Enabled", "UseDNSServers": true, "UseDomainName": true, "UseNTPServers": true},
+          "Description": "Management Network Interface",
+          "EthernetInterfaceType": "Physical",
+          "FQDN": "romulus",
+          "FullDuplex": true,
+          "HostName": "romulus",
+          "IPv4Addresses": [{"Address": "10.0.2.15", "AddressOrigin": "DHCP", "Gateway": "10.0.2.2", "SubnetMask": "255.255.255.0"}],
+          "IPv4StaticAddresses": [],
+          "IPv6AddressPolicyTable": [],
+          "IPv6Addresses": [{"Address": "fe80::6049:99ff:fe8a:373", "AddressOrigin": "LinkLocal", "PrefixLength": 64}, {"Address": "fec0::6049:99ff:fe8a:373", "AddressOrigin": "DHCPv6", "PrefixLength": 64}],
+          "IPv6DefaultGateway": "0:0:0:0:0:0:0:0",
+          "IPv6StaticAddresses": [],
+          "IPv6StaticDefaultGateways": [],
+          "Id": "eth0",
+          "InterfaceEnabled": true,
+          "LinkStatus": "LinkUp",
+          "MACAddress": "62:49:99:8a:03:73",
+          "MTUSize": 1500,
+          "Name": "Manager Ethernet Interface",
+          "NameServers": [],
+          "SpeedMbps": 100,
+          "StatelessAddressAutoConfig": {"IPv6AutoConfigEnabled": true},
+          "StaticNameServers": [],
+          "Status": {"State": "Enabled"}
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 68, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.79", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 69, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 26, "reply_cookie": 69, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 70, "sender": ":1.13", "destination": "xyz.openbmc_project.Network", "path": "/xyz/openbmc_project/network", "interface": "org.freedesktop.DBus.ObjectManager", "member": "GetManagedObjects", "payload": {"type": "", "data": []}},
+          {"type": "method_return", "cookie": 43, "reply_cookie": 70, "sender": ":1.19", "destination": ":1.13", "payload": {"type": "a{oa{sa{sv}}}", "data": [{"/xyz/openbmc_project/network/eth0": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.EthernetInterface": {"InterfaceName": {"type": "s", "data": "eth0"}, "Speed": {"type": "u", "data": 100}, "FullDuplex": {"type": "b", "data": true}, "AutoNeg": {"type": "b", "data": true}, "MTU": {"type": "u", "data": 1500}, "DomainName": {"type": "as", "data": []}, "DHCPEnabled": {"type": "s", "data": "xyz.openbmc_project.Network.EthernetInterface.DHCPConf.both"}, "DHCP4": {"type": "b", "data": true}, "DHCP6": {"type": "b", "data": true}, "Nameservers": {"type": "as", "data": []}, "StaticNameServers": {"type": "as", "data": []}, "NTPServers": {"type": "as", "data": []}, "StaticNTPServers": {"type": "as", "data": []}, "LinkLocalAutoConf": {"type": "s", "data": "xyz.openbmc_project.Network.EthernetInterface.LinkLocalConf.fallback"}, "IPv6AcceptRA": {"type": "b", "data": true}, "NICEnabled": {"type": "b", "data": true}, "LinkUp": {"type": "b", "data": true}, "DefaultGateway": {"type": "s", "data": "10.0.2.2"}, "DefaultGateway6": {"type": "s", "data": ""}, "EmitLLDP": {"type": "b", "data": false}}, "xyz.openbmc_project.Network.MACAddress": {"MACAddress": {"type": "s", "data": "62:49:99:8a:03:73"}}, "xyz.openbmc_project.Network.IP.Create": {}, "xyz.openbmc_project.Network.Neighbor.CreateStatic": {}, "xyz.openbmc_project.Network.StaticGateway.Create": {}, "xyz.openbmc_project.Collection.DeleteAll": {}}, "/xyz/openbmc_project/network/eth0/_66e80_3a_3a6049_3a99ff_3afe8a_3a373_2f64": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.IP": {"Address": {"type": "s", "data": "fe80::6049:99ff:fe8a:373"}, "PrefixLength": {"type": "y", "data": 64}, "Origin": {"type": "s", "data": "xyz.openbmc_project.Network.IP.AddressOrigin.LinkLocal"}, "Gateway": {"type": "s", "data": ""}, "Type": {"type": "s", "data": "xyz.openbmc_project.Network.IP.Protocol.IPv6"}}, "xyz.openbmc_project.Object.Delete": {}}, "/xyz/openbmc_project/network/eth0/_66ec0_3a_3a6049_3a99ff_3afe8a_3a373_2f64": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.IP": {"Address": {"type": "s", "data": "fec0::6049:99ff:fe8a:373"}, "PrefixLength": {"type": "y", "data": 64}, "Origin": {"type": "s", "data": "xyz.openbmc_project.Network.IP.AddressOrigin.DHCP"}, "Gateway": {"type": "s", "data": ""}, "Type": {"type": "s", "data": "xyz.openbmc_project.Network.IP.Protocol.IPv6"}}, "xyz.openbmc_project.Object.Delete": {}}, "/xyz/openbmc_project/network/eth0/_310_2e0_2e2_2e15_2f24": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.IP": {"Address": {"type": "s", "data": "10.0.2.15"}, "PrefixLength": {"type": "y", "data": 24}, "Origin": {"type": "s", "data": "xyz.openbmc_project.Network.IP.AddressOrigin.DHCP"}, "Gateway": {"type": "s", "data": ""}, "Type": {"type": "s", "data": "xyz.openbmc_project.Network.IP.Protocol.IPv4"}}, "xyz.openbmc_project.Object.Delete": {}}, "/xyz/openbmc_project/network/eth0/dhcp6": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.DHCPConfiguration": {"DNSEnabled": {"type": "b", "data": true}, "NTPEnabled": {"type": "b", "data": true}, "HostNameEnabled": {"type": "b", "data": true}, "DomainEnabled": {"type": "b", "data": true}, "SendHostNameEnabled": {"type": "b", "data": true}}}, "/xyz/openbmc_project/network/eth0/dhcp4": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.DHCPConfiguration": {"DNSEnabled": {"type": "b", "data": true}, "NTPEnabled": {"type": "b", "data": true}, "HostNameEnabled": {"type": "b", "data": true}, "DomainEnabled": {"type": "b", "data": true}, "SendHostNameEnabled": {"type": "b", "data": true}}}, "/xyz/openbmc_project/network/config": {"org.freedesktop.DBus.Peer": {}, "org.freedesktop.DBus.Introspectable": {}, "org.freedesktop.DBus.Properties": {}, "xyz.openbmc_project.Network.SystemConfiguration": {"HostName": {"type": "s", "data": "romulus"}}}}]}}
+        ]
+      },
+      "/redfish/v1/UpdateService/FirmwareInventory": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory",
+          "@odata.type": "#SoftwareInventoryCollection.SoftwareInventoryCollection",
+          "Members": [{"@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/3f02c098"}],
+          "Members@odata.count": 1,
+          "Name": "Software Inventory Collection"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 71, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.80", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 72, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 28, "reply_cookie": 72, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 73, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/software", 0, ["xyz.openbmc_project.Software.Version"]]}},
+          {"type": "method_return", "cookie": 910, "reply_cookie": 73, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [["/xyz/openbmc_project/software/3f02c098"]]}}
+        ]
+      },
+      "/redfish/v1/UpdateService/FirmwareInventory/3f02c098": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/3f02c098",
+          "@odata.type": "#SoftwareInventory.v1_1_0.SoftwareInventory",
+          "Description": "BMC image",
+          "Id": "3f02c098",
+          "Name": "Software Inventory",
+          "RelatedItem": [{"@odata.id": "/redfish/v1/Managers/bmc"}],
+          "RelatedItem@odata.count": 1,
+          "Status": {"Health": "OK", "HealthRollup": "OK", "State": "Enabled"},
+          "Updateable": false,
+          "Version": "3.2.0-dev-412-g851a1c4d56"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 74, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.81", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 75, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 30, "reply_cookie": 75, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 76, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/software/", 0, ["xyz.openbmc_project.Software.Version"]]}},
+          {"type": "method_return", "cookie": 912, "reply_cookie": 76, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/software/3f02c098": {"xyz.openbmc_project.Software.BMC.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Common.FilePath", "xyz.openbmc_project.Inventory.Decorator.Compatible", "xyz.openbmc_project.Software.Activation", "xyz.openbmc_project.Software.ExtendedVersion", "xyz.openbmc_project.Software.RedundancyPriority", "xyz.openbmc_project.Software.Version"]}}]}},
+          {"type": "method_call", "cookie": 77, "sender": ":1.13", "destination": "xyz.openbmc_project.Software.BMC.Updater", "path": "/xyz/openbmc_project/software/3f02c098", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Software.Activation"]}},
+          {"type": "method_call", "cookie": 78, "sender": ":1.13", "destination": "xyz.openbmc_project.Software.BMC.Updater", "path": "/xyz/openbmc_project/software/3f02c098", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Software.MinimumVersion", "MinimumVersion"]}},
+          {"type": "method_call", "cookie": 79, "sender": ":1.13", "destination": "xyz.openbmc_project.Software.BMC.Updater", "path": "/xyz/openbmc_project/software/3f02c098", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Software.Version"]}},
+          {"type": "method_call", "cookie": 80, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetObject", "payload": {"type": "sas", "data": ["/xyz/openbmc_project/software/3f02c098", ["xyz.openbmc_project.Software.Update"]]}},
+          {"type": "method_return", "cookie": 26, "reply_cookie": 77, "sender": ":1.21", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"Activation": {"type": "s", "data": "xyz.openbmc_project.Software.Activation.Activations.Active"}, "RequestedActivation": {"type": "s", "data": "xyz.openbmc_project.Software.Activation.RequestedActivations.None"}}]}},
+          {"type": "error", "cookie": 27, "reply_cookie": 78, "sender": ":1.21", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownProperty", "payload": {"type": "s", "data": ["Unknown interface xyz.openbmc_project.Software.MinimumVersion or property MinimumVersion."]}},
+          {"type": "method_return", "cookie": 28, "reply_cookie": 79, "sender": ":1.21", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"Version": {"type": "s", "data": "3.2.0-dev-412-g851a1c4d56"}, "Purpose": {"type": "s", "data": "xyz.openbmc_project.Software.Version.VersionPurpose.BMC"}}]}},
+          {"type": "error", "cookie": 914, "reply_cookie": 80, "sender": ":1.16", "destination": ":1.13", "error_name": "xyz.openbmc_project.Common.Error.ResourceNotFound", "payload": {"type": "s", "data": ["The resource is not found."]}},
+          {"type": "method_call", "cookie": 81, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTree", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/software/3f02c098/ran_on", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis", "xyz.openbmc_project.Inventory.Decorator.ManagedHost"]]}},
+          {"type": "method_call", "cookie": 82, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTree", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/software/3f02c098/activated_on", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis", "xyz.openbmc_project.Inventory.Decorator.ManagedHost"]]}},
+          {"type": "method_return", "cookie": 916, "reply_cookie": 81, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 918, "reply_cookie": 82, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
+        ]
+      },
+      "/redfish/v1/Systems/system/LogServices/EventLog/Entries": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Systems/system/LogServices/EventLog/Entries",
+          "@odata.type": "#LogEntryCollection.LogEntryCollection",
+          "Description": "Collection of System Event Log Entries",
+          "Members": [],
+          "Members@odata.count": 0,
+          "Name": "System Event Log Entries"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 83, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.82", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 84, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 32, "reply_cookie": 84, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}}
+        ]
+      },
+      "/redfish/v1/Chassis/chassis/Sensors": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Chassis/chassis/Sensors",
+          "@odata.type": "#SensorCollection.SensorCollection",
+          "Description": "Collection of Sensors for this Chassis",
+          "Members": [],
+          "Members@odata.count": 0,
+          "Name": "Sensors"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 85, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.83", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 86, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 34, "reply_cookie": 86, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 87, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_return", "cookie": 920, "reply_cookie": 87, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [["/xyz/openbmc_project/inventory/system/chassis"]]}},
+          {"type": "method_call", "cookie": 88, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/inventory/system/chassis/all_sensors", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "error", "cookie": 921, "reply_cookie": 88, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/inventory/system/chassis/all_sensors'."]}}
+        ]
+      },
+      "/redfish/v1": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1",
+          "@odata.type": "#ServiceRoot.v1_15_0.ServiceRoot",
+          "AccountService": {"@odata.id": "/redfish/v1/AccountService"},
+          "Cables": {"@odata.id": "/redfish/v1/Cables"},
+          "CertificateService": {"@odata.id": "/redfish/v1/CertificateService"},
+          "Chassis": {"@odata.id": "/redfish/v1/Chassis"},
+          "EventService": {"@odata.id": "/redfish/v1/EventService"},
+          "Fabrics": {"@odata.id": "/redfish/v1/Fabrics"},
+          "Id": "RootService",
+          "JsonSchemas": {"@odata.id": "/redfish/v1/JsonSchemas"},
+          "Links": {"ManagerProvidingService": {"@odata.id": "/redfish/v1/Managers/bmc"}, "Sessions": {"@odata.id": "/redfish/v1/SessionService/Sessions"}},
+          "Managers": {"@odata.id": "/redfish/v1/Managers"},
+          "Name": "Root Service",
+          "ProtocolFeaturesSupported": {
+            "DeepOperations": {"DeepPATCH": false, "DeepPOST": false},
+            "ExcerptQuery": false,
+            "ExpandQuery": {"ExpandAll": false, "Levels": false, "Links": false, "NoLinks": false},
+            "FilterQuery": false,
+            "OnlyMemberQuery": true,
+            "SelectQuery": true
+          },
+          "RedfishVersion": "1.17.0",
+          "Registries": {"@odata.id": "/redfish/v1/Registries"},
+          "SessionService": {"@odata.id": "/redfish/v1/SessionService"},
+          "Systems": {"@odata.id": "/redfish/v1/Systems"},
+          "Tasks": {"@odata.id": "/redfish/v1/TaskService"},
+          "TelemetryService": {"@odata.id": "/redfish/v1/TelemetryService"},
+          "UUID": "65729afc-e27f-481d-8f29-cbb2b09b8779",
+          "UpdateService": {"@odata.id": "/redfish/v1/UpdateService"}
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 89, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.84", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 90, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 36, "reply_cookie": 90, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.State.Host /xyz/openbmc_project/state/host0 xyz.openbmc_project.State.Host CurrentHostState": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.State.Host.HostState.Off\"}\n", "err": ""},
+      "xyz.openbmc_project.State.Chassis /xyz/openbmc_project/state/chassis0 xyz.openbmc_project.State.Chassis CurrentPowerState": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.State.Chassis.PowerState.Off\"}\n", "err": ""},
+      "xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime": {"code": 0, "out": "{\"type\":\"t\",\"data\":1798015074000}\n", "err": ""},
+      "xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff\"}\n", "err": ""},
+      "xyz.openbmc_project.User.Manager /xyz/openbmc_project/user xyz.openbmc_project.User.AccountPolicy MinPasswordLength": {"code": 0, "out": "{\"type\":\"y\",\"data\":8}\n", "err": ""},
+      "xyz.openbmc_project.Network /xyz/openbmc_project/network/eth0 xyz.openbmc_project.Network.MACAddress MACAddress": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"62:49:99:8a:03:73\"}\n", "err": ""},
+      "xyz.openbmc_project.Software.BMC.Updater /xyz/openbmc_project/software/3f02c098 xyz.openbmc_project.Software.Version Version": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"3.2.0-dev-412-g851a1c4d56\"}\n", "err": ""}
+    }
+  },
+  "stop State.Host": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Systems/system": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Systems/system",
+          "@odata.type": "#ComputerSystem.v1_22_0.ComputerSystem",
+          "Actions": {"#ComputerSystem.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Systems/system/ResetActionInfo", "target": "/redfish/v1/Systems/system/Actions/ComputerSystem.Reset"}},
+          "Bios": {"@odata.id": "/redfish/v1/Systems/system/Bios"},
+          "Boot": {
+            "AutomaticRetryConfig": "RetryAttempts",
+            "AutomaticRetryConfig@Redfish.AllowableValues": ["Disabled", "RetryAttempts"],
+            "BootSourceOverrideEnabled": "Disabled",
+            "BootSourceOverrideMode": "UEFI",
+            "BootSourceOverrideMode@Redfish.AllowableValues": ["Legacy", "UEFI"],
+            "BootSourceOverrideTarget": "None",
+            "BootSourceOverrideTarget@Redfish.AllowableValues": ["None", "Pxe", "Hdd", "Cd", "Diags", "BiosSetup", "Usb"],
+            "StopBootOnFault": "Never",
+            "TrustedModuleRequiredToBoot": "Disabled"
+          },
+          "Description": "Computer System",
+          "FabricAdapters": {"@odata.id": "/redfish/v1/Systems/system/FabricAdapters"},
+          "Id": "system",
+          "LastResetTime": "1970-01-01T00:00:00+00:00",
+          "Links": {"Chassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}]},
+          "LocationIndicatorActive": false,
+          "LogServices": {"@odata.id": "/redfish/v1/Systems/system/LogServices"},
+          "Memory": {"@odata.id": "/redfish/v1/Systems/system/Memory"},
+          "MemorySummary": {"TotalSystemMemoryGiB": 0.0},
+          "Name": "system",
+          "PCIeDevices": [],
+          "PCIeDevices@odata.count": 0,
+          "PowerRestorePolicy": "AlwaysOff",
+          "ProcessorSummary": {"Count": 0},
+          "Processors": {"@odata.id": "/redfish/v1/Systems/system/Processors"},
+          "SerialConsole": {"IPMI": {"ServiceEnabled": true}, "MaxConcurrentSessions": 15, "SSH": {"HotKeySequenceDisplay": "Press ~. to exit console", "Port": 2200, "ServiceEnabled": true}},
+          "Status": {"Health": "OK", "State": "Enabled"},
+          "Storage": {"@odata.id": "/redfish/v1/Systems/system/Storage"},
+          "SystemType": "Physical"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 92, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.95", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 93, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 39, "reply_cookie": 93, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 94, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.systemd1.Manager", "member": "ListUnits", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 95, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify_blink", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "error", "cookie": 181, "reply_cookie": 95, "sender": ":1.44", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/led/groups/enclosure_identify_blink'."]}},
+          {"type": "method_call", "cookie": 96, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Decorator.Asset", "xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Dimm", "xyz.openbmc_project.Inventory.Item.System", "xyz.openbmc_project.Common.UUID"]]}},
+          {"type": "method_call", "cookie": 97, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 98, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.PCIeDevice"]]}},
+          {"type": "method_call", "cookie": 99, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Host", "CurrentHostState"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 99, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 100, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Source", "BootSource"]}},
+          {"type": "method_call", "cookie": 101, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Type", "BootType"]}},
+          {"type": "method_call", "cookie": 102, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Object.Enable", "Enabled"]}},
+          {"type": "method_call", "cookie": 103, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgress"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 103, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 104, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgressLastUpdate"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 104, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_return", "cookie": 923, "reply_cookie": 96, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 105, "sender": ":1.13", "destination": "xyz.openbmc_project.Watchdog", "path": "/xyz/openbmc_project/watchdog/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.State.Watchdog"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 105, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 106, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/power_restore_policy", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Power.RestorePolicy", "PowerRestorePolicy"]}},
+          {"type": "method_call", "cookie": 107, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/logging/settings", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError"]}},
+          {"type": "method_call", "cookie": 108, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/auto_reboot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.RebootPolicy", "AutoReboot"]}},
+          {"type": "method_call", "cookie": 109, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "LastStateChangeTime"]}},
+          {"type": "method_call", "cookie": 110, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.TPM.Policy"]]}},
+          {"type": "method_call", "cookie": 111, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.Mode"]]}},
+          {"type": "method_call", "cookie": 112, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.IdlePowerSaver"]]}},
+          {"type": "method_call", "cookie": 113, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_return", "cookie": 925, "reply_cookie": 97, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_return", "cookie": 1640, "reply_cookie": 94, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "a(ssssssouso)", "data": [[["xyz.openbmc_project.Dump.Manager.service", "Phosphor Dump Manager", "loaded", "active", "running", "", "/org/freedesktop/systemd1/unit/xyz_2eopenbmc_5fproject_2eDump_2eManager_2eservice", 0, "", "/"]]]}},
+          {"type": "method_return", "cookie": 927, "reply_cookie": 98, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 182, "reply_cookie": 113, "sender": ":1.44", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 27, "reply_cookie": 109, "sender": ":1.47", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 929, "reply_cookie": 110, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/control/host0/TPMEnable": {"xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Control.TPM.Policy"]}}]}},
+          {"type": "method_return", "cookie": 72, "reply_cookie": 100, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Source.Sources.Default"}]}},
+          {"type": "method_return", "cookie": 73, "reply_cookie": 101, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Type.Types.EFI"}]}},
+          {"type": "method_return", "cookie": 74, "reply_cookie": 102, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 75, "reply_cookie": 106, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff"}]}},
+          {"type": "method_return", "cookie": 76, "reply_cookie": 107, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 77, "reply_cookie": 108, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": true}]}},
+          {"type": "method_return", "cookie": 931, "reply_cookie": 111, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 933, "reply_cookie": 112, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 114, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dconsole_2dssh_2esocket", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Socket", "Listen"]}},
+          {"type": "method_return", "cookie": 1641, "reply_cookie": 114, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "a(ss)", "data": [["Stream", "[::]:2200"]]}]}},
+          {"type": "method_call", "cookie": 115, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/TPMEnable", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.TPM.Policy", "TPMEnable"]}},
+          {"type": "method_return", "cookie": 78, "reply_cookie": 115, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_call", "cookie": 116, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Mode", "BootMode"]}},
+          {"type": "method_return", "cookie": 79, "reply_cookie": 116, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Mode.Modes.Regular"}]}},
+          {"type": "method_call", "cookie": 117, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Control.Boot.RebootAttempts"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 117, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.State.Host /xyz/openbmc_project/state/host0 xyz.openbmc_project.State.Host CurrentHostState": {"code": 1, "out": "", "err": "Failed to get property CurrentHostState on interface xyz.openbmc_project.State.Host: The name is not activatable\n"}
+    }
+  },
+  "stop State.Chassis": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Systems/system": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Systems/system",
+          "@odata.type": "#ComputerSystem.v1_22_0.ComputerSystem",
+          "Actions": {"#ComputerSystem.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Systems/system/ResetActionInfo", "target": "/redfish/v1/Systems/system/Actions/ComputerSystem.Reset"}},
+          "Bios": {"@odata.id": "/redfish/v1/Systems/system/Bios"},
+          "Boot": {
+            "AutomaticRetryAttempts": 3,
+            "AutomaticRetryConfig": "RetryAttempts",
+            "AutomaticRetryConfig@Redfish.AllowableValues": ["Disabled", "RetryAttempts"],
+            "BootSourceOverrideEnabled": "Disabled",
+            "BootSourceOverrideMode": "UEFI",
+            "BootSourceOverrideMode@Redfish.AllowableValues": ["Legacy", "UEFI"],
+            "BootSourceOverrideTarget": "None",
+            "BootSourceOverrideTarget@Redfish.AllowableValues": ["None", "Pxe", "Hdd", "Cd", "Diags", "BiosSetup", "Usb"],
+            "RemainingAutomaticRetryAttempts": 3,
+            "StopBootOnFault": "Never",
+            "TrustedModuleRequiredToBoot": "Disabled"
+          },
+          "BootProgress": {"LastState": "None", "LastStateTime": "1970-01-01T00:00:00.000000+00:00"},
+          "Description": "Computer System",
+          "FabricAdapters": {"@odata.id": "/redfish/v1/Systems/system/FabricAdapters"},
+          "Id": "system",
+          "Links": {"Chassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}]},
+          "LocationIndicatorActive": false,
+          "LogServices": {"@odata.id": "/redfish/v1/Systems/system/LogServices"},
+          "Memory": {"@odata.id": "/redfish/v1/Systems/system/Memory"},
+          "MemorySummary": {"TotalSystemMemoryGiB": 0.0},
+          "Name": "system",
+          "PCIeDevices": [],
+          "PCIeDevices@odata.count": 0,
+          "PowerRestorePolicy": "AlwaysOff",
+          "PowerState": "Off",
+          "ProcessorSummary": {"Count": 0},
+          "Processors": {"@odata.id": "/redfish/v1/Systems/system/Processors"},
+          "SerialConsole": {"IPMI": {"ServiceEnabled": true}, "MaxConcurrentSessions": 15, "SSH": {"HotKeySequenceDisplay": "Press ~. to exit console", "Port": 2200, "ServiceEnabled": true}},
+          "Status": {"Health": "OK", "State": "Disabled"},
+          "Storage": {"@odata.id": "/redfish/v1/Systems/system/Storage"},
+          "SystemType": "Physical"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 119, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.101", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 120, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 41, "reply_cookie": 120, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 121, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.systemd1.Manager", "member": "ListUnits", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 122, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify_blink", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_call", "cookie": 123, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Decorator.Asset", "xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Dimm", "xyz.openbmc_project.Inventory.Item.System", "xyz.openbmc_project.Common.UUID"]]}},
+          {"type": "method_call", "cookie": 124, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 125, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.PCIeDevice"]]}},
+          {"type": "method_call", "cookie": 126, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Host", "CurrentHostState"]}},
+          {"type": "method_call", "cookie": 127, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Source", "BootSource"]}},
+          {"type": "method_call", "cookie": 128, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Type", "BootType"]}},
+          {"type": "method_call", "cookie": 129, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Object.Enable", "Enabled"]}},
+          {"type": "method_call", "cookie": 130, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgress"]}},
+          {"type": "method_call", "cookie": 131, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgressLastUpdate"]}},
+          {"type": "method_call", "cookie": 132, "sender": ":1.13", "destination": "xyz.openbmc_project.Watchdog", "path": "/xyz/openbmc_project/watchdog/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.State.Watchdog"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 132, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 133, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/power_restore_policy", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Power.RestorePolicy", "PowerRestorePolicy"]}},
+          {"type": "method_call", "cookie": 134, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/logging/settings", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError"]}},
+          {"type": "method_call", "cookie": 135, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/auto_reboot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.RebootPolicy", "AutoReboot"]}},
+          {"type": "method_call", "cookie": 136, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "LastStateChangeTime"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 136, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 137, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.TPM.Policy"]]}},
+          {"type": "method_call", "cookie": 138, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.Mode"]]}},
+          {"type": "method_call", "cookie": 139, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.IdlePowerSaver"]]}},
+          {"type": "error", "cookie": 183, "reply_cookie": 122, "sender": ":1.44", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/led/groups/enclosure_identify_blink'."]}},
+          {"type": "method_return", "cookie": 23, "reply_cookie": 126, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Host.HostState.Off"}]}},
+          {"type": "method_return", "cookie": 24, "reply_cookie": 130, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified"}]}},
+          {"type": "method_return", "cookie": 25, "reply_cookie": 131, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 949, "reply_cookie": 123, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 80, "reply_cookie": 127, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Source.Sources.Default"}]}},
+          {"type": "method_return", "cookie": 81, "reply_cookie": 128, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Type.Types.EFI"}]}},
+          {"type": "method_return", "cookie": 82, "reply_cookie": 129, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 83, "reply_cookie": 133, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff"}]}},
+          {"type": "method_return", "cookie": 84, "reply_cookie": 134, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 85, "reply_cookie": 135, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": true}]}},
+          {"type": "method_call", "cookie": 140, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_return", "cookie": 1888, "reply_cookie": 121, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "a(ssssssouso)", "data": [[["xyz.openbmc_project.Dump.Manager.service", "Phosphor Dump Manager", "loaded", "active", "running", "", "/org/freedesktop/systemd1/unit/xyz_2eopenbmc_5fproject_2eDump_2eManager_2eservice", 0, "", "/"]]]}},
+          {"type": "method_call", "cookie": 141, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Mode", "BootMode"]}},
+          {"type": "method_return", "cookie": 184, "reply_cookie": 140, "sender": ":1.44", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 951, "reply_cookie": 124, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_call", "cookie": 142, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Control.Boot.RebootAttempts"]}},
+          {"type": "method_return", "cookie": 953, "reply_cookie": 125, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 86, "reply_cookie": 141, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.Control.Boot.Mode.Modes.Regular"}]}},
+          {"type": "method_return", "cookie": 955, "reply_cookie": 137, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/control/host0/TPMEnable": {"xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Control.TPM.Policy"]}}]}},
+          {"type": "method_return", "cookie": 26, "reply_cookie": 142, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"AttemptsLeft": {"type": "u", "data": 3}, "RetryAttempts": {"type": "u", "data": 3}}]}},
+          {"type": "method_return", "cookie": 957, "reply_cookie": 138, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 959, "reply_cookie": 139, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 143, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dconsole_2dssh_2esocket", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Socket", "Listen"]}},
+          {"type": "method_call", "cookie": 144, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/TPMEnable", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.TPM.Policy", "TPMEnable"]}},
+          {"type": "method_return", "cookie": 1889, "reply_cookie": 143, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "a(ss)", "data": [["Stream", "[::]:2200"]]}]}},
+          {"type": "method_return", "cookie": 87, "reply_cookie": 144, "sender": ":1.20", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}}
+        ]
+      },
+      "/redfish/v1/Chassis/chassis": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Chassis/chassis",
+          "@odata.type": "#Chassis.v1_22_0.Chassis",
+          "Actions": {"#Chassis.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Chassis/chassis/ResetActionInfo", "target": "/redfish/v1/Chassis/chassis/Actions/Chassis.Reset"}},
+          "Assembly": {"@odata.id": "/redfish/v1/Chassis/chassis/Assembly"},
+          "ChassisType": "RackMount",
+          "EnvironmentMetrics": {"@odata.id": "/redfish/v1/Chassis/chassis/EnvironmentMetrics"},
+          "Id": "chassis",
+          "Links": {"ComputerSystems": [{"@odata.id": "/redfish/v1/Systems/system"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}], "Processors": [], "Processors@odata.count": 0},
+          "Name": "chassis",
+          "NetworkAdapters": {"@odata.id": "/redfish/v1/Chassis/chassis/NetworkAdapters"},
+          "PowerSubsystem": {"@odata.id": "/redfish/v1/Chassis/chassis/PowerSubsystem"},
+          "Sensors": {"@odata.id": "/redfish/v1/Chassis/chassis/Sensors"},
+          "Status": {"State": "Enabled"},
+          "ThermalSubsystem": {"@odata.id": "/redfish/v1/Chassis/chassis/ThermalSubsystem"}
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 145, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.102", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 146, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 43, "reply_cookie": 146, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 147, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_return", "cookie": 961, "reply_cookie": 147, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_call", "cookie": 148, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project", 0, ["xyz.openbmc_project.Chassis.Intrusion"]]}},
+          {"type": "method_return", "cookie": 963, "reply_cookie": 148, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 149, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/contained_by", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 150, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/containing", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 151, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTreePaths", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/containing", "/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Accelerator"]]}},
+          {"type": "method_call", "cookie": 152, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/inventory/system/chassis/drive", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "method_call", "cookie": 153, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetAssociatedSubTree", "payload": {"type": "ooias", "data": ["/xyz/openbmc_project/inventory/system/chassis/identifying", "/xyz/openbmc_project/led/groups", 0, ["xyz.openbmc_project.Led.Group"]]}},
+          {"type": "method_call", "cookie": 154, "sender": ":1.13", "destination": "xyz.openbmc_project.Inventory.Manager", "path": "/xyz/openbmc_project/inventory/system/chassis", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Inventory.Decorator.Asset"]}},
+          {"type": "method_call", "cookie": 155, "sender": ":1.13", "destination": "xyz.openbmc_project.Inventory.Manager", "path": "/xyz/openbmc_project/inventory/system/chassis", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.Inventory.Item.Chassis"]}},
+          {"type": "method_return", "cookie": 965, "reply_cookie": 149, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 967, "reply_cookie": 150, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 969, "reply_cookie": 151, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "error", "cookie": 970, "reply_cookie": 152, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/inventory/system/chassis/drive'."]}},
+          {"type": "error", "cookie": 11, "reply_cookie": 154, "sender": ":1.18", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownInterface", "payload": {"type": "s", "data": ["Unknown interface 'xyz.openbmc_project.Inventory.Decorator.Asset'."]}},
+          {"type": "method_return", "cookie": 972, "reply_cookie": 153, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 156, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "CurrentPowerState"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 156, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 157, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/inventory/system/chassis/storage", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "error", "cookie": 973, "reply_cookie": 157, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/inventory/system/chassis/storage'."]}},
+          {"type": "method_return", "cookie": 12, "reply_cookie": 155, "sender": ":1.18", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"Type": {"type": "s", "data": "xyz.openbmc_project.Inventory.Item.Chassis.ChassisType.RackMount"}}]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.State.Chassis /xyz/openbmc_project/state/chassis0 xyz.openbmc_project.State.Chassis CurrentPowerState": {"code": 1, "out": "", "err": "Failed to get property CurrentPowerState on interface xyz.openbmc_project.State.Chassis: The name is not activatable\n"}
+    }
+  },
+  "stop State.BMC": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Managers/bmc": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Managers/bmc",
+          "@odata.type": "#Manager.v1_15_0.Manager",
+          "Actions": {
+            "#Manager.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Managers/bmc/ResetActionInfo", "target": "/redfish/v1/Managers/bmc/Actions/Manager.Reset"},
+            "#Manager.ResetToDefaults": {"ResetType@Redfish.AllowableValues": ["ResetAll"], "target": "/redfish/v1/Managers/bmc/Actions/Manager.ResetToDefaults"}
+          },
+          "DateTime": "2026-12-23T08:39:53+00:00",
+          "DateTimeLocalOffset": "+00:00",
+          "Description": "Baseboard Management Controller",
+          "EthernetInterfaces": {"@odata.id": "/redfish/v1/Managers/bmc/EthernetInterfaces"},
+          "Id": "bmc",
+          "Links": {
+            "ManagerForChassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}],
+            "ManagerForChassis@odata.count": 1,
+            "ManagerForServers": [{"@odata.id": "/redfish/v1/Systems/system"}],
+            "ManagerForServers@odata.count": 1
+          },
+          "LogServices": {"@odata.id": "/redfish/v1/Managers/bmc/LogServices"},
+          "ManagerDiagnosticData": {"@odata.id": "/redfish/v1/Managers/bmc/ManagerDiagnosticData"},
+          "ManagerType": "BMC",
+          "Model": "OpenBmc",
+          "Name": "OpenBmc Manager",
+          "NetworkProtocol": {"@odata.id": "/redfish/v1/Managers/bmc/NetworkProtocol"},
+          "Oem": {"OpenBmc": {"@odata.id": "/redfish/v1/Managers/bmc#/Oem/OpenBmc", "@odata.type": "#OpenBMCManager.v1_1_0.Manager", "Certificates": {"@odata.id": "/redfish/v1/Managers/bmc/Truststore/Certificates"}}},
+          "PowerState": "On",
+          "ServiceEntryPointUUID": "65729afc-e27f-481d-8f29-cbb2b09b8779",
+          "ServiceIdentification": "",
+          "Status": {"Health": "OK", "State": "Enabled"},
+          "UUID": "cd6e7a0a-b6a3-40a9-8376-4623cef9e6b6"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 159, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.108", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 160, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 45, "reply_cookie": 160, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 161, "sender": ":1.13", "destination": "org.freedesktop.timedate1", "path": "/org/freedesktop/timedate1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.timedate1", "Timezone"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 161, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 162, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/software/bmc/functional", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "error", "cookie": 990, "reply_cookie": 162, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/software/bmc/functional'."]}},
+          {"type": "method_call", "cookie": 163, "sender": ":1.13", "destination": "xyz.openbmc_project.State.BMC", "path": "/xyz/openbmc_project/state/bmc0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.BMC", "LastRebootTime"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 163, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 164, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 165, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Manager", "Progress"]}},
+          {"type": "method_call", "cookie": 166, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Bmc"]]}},
+          {"type": "method_return", "cookie": 2139, "reply_cookie": 165, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "d", "data": 1.0}]}},
+          {"type": "method_return", "cookie": 992, "reply_cookie": 164, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_return", "cookie": 994, "reply_cookie": 166, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 167, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dbmc_2dservice_2dquiesce_400_2etarget", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Unit", "ActiveState"]}},
+          {"type": "method_return", "cookie": 2140, "reply_cookie": 167, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "inactive"}]}},
+          {"type": "method_call", "cookie": 168, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Configuration.Pid", "xyz.openbmc_project.Configuration.Pid.Zone", "org.freedesktop.DBus.ObjectManager", "xyz.openbmc_project.Configuration.Stepwise"]]}},
+          {"type": "method_call", "cookie": 169, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.ThermalMode"]]}},
+          {"type": "method_return", "cookie": 996, "reply_cookie": 168, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/": {"xyz.openbmc_project.Ipmi.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.ObjectMapper": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.bmcweb": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/open_power/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/openbmc/control": {"org.openbmc.control.Power": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/Chassis/Buttons": {"xyz.openbmc_project.Chassis.Buttons": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/certs/authority/truststore": {"xyz.openbmc_project.Certs.Manager.Authority.Truststore": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/client/ldap": {"xyz.openbmc_project.Certs.Manager.Client.Ldap": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/server/https": {"xyz.openbmc_project.Certs.Manager.Server.Https": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/control/service": {"xyz.openbmc_project.Control.Service.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/dump": {"xyz.openbmc_project.Dump.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/inventory": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Manager"]}, "/xyz/openbmc_project/ipmi/session": {"xyz.openbmc_project.Ipmi.Channel.eth0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/led": {"xyz.openbmc_project.LED.Controller": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Led.Sysfs.Internal"]}, "/xyz/openbmc_project/led/groups": {"xyz.openbmc_project.LED.GroupManager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/logging": {"xyz.openbmc_project.Logging": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Logging.Create"]}, "/xyz/openbmc_project/network": {"xyz.openbmc_project.Network": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.FactoryReset", "xyz.openbmc_project.Network.VLAN.Create"]}, "/xyz/openbmc_project/sensors": {"xyz.openbmc_project.Hwmon-90dc5dd3857daeb224c11f832395c5c454995ef20ee9cda4c1747f544f1f8541.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Hwmon-c802d5b0aa994ff2acc1a47875439b0307ccaf4671c4a383ba55073cebadade2.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/software": {"org.open_power.Software.Host.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_poject.Software.Host.Updater0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_project.Software.BMC.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset", "xyz.openbmc_project.Control.FieldMode"], "xyz.openbmc_project.Software.Download": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.TFTP"], "xyz.openbmc_project.Software.Version": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/state": {"xyz.openbmc_project.State.Chassis": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Chassis0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/time": {"xyz.openbmc_project.Time.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/user": {"xyz.openbmc_project.User.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.User.AccountPolicy", "xyz.openbmc_project.User.Manager", "xyz.openbmc_project.User.MultiFactorAuthConfiguration", "xyz.openbmc_project.User.TOTPState"]}}]}},
+          {"type": "method_return", "cookie": 998, "reply_cookie": 169, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime": {"code": 1, "out": "", "err": "Failed to get property LastRebootTime on interface xyz.openbmc_project.State.BMC: The name is not activatable\n"}
+    }
+  },
+  "stop Settings": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Systems/system": {
+        "status": 500,
+        "body": {
+          "@odata.id": "/redfish/v1/Systems/system",
+          "@odata.type": "#ComputerSystem.v1_22_0.ComputerSystem",
+          "Actions": {"#ComputerSystem.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Systems/system/ResetActionInfo", "target": "/redfish/v1/Systems/system/Actions/ComputerSystem.Reset"}},
+          "Bios": {"@odata.id": "/redfish/v1/Systems/system/Bios"},
+          "BootProgress": {"LastState": "None", "LastStateTime": "1970-01-01T00:00:00.000000+00:00"},
+          "Description": "Computer System",
+          "FabricAdapters": {"@odata.id": "/redfish/v1/Systems/system/FabricAdapters"},
+          "Id": "system",
+          "LastResetTime": "1970-01-01T00:00:00+00:00",
+          "Links": {"Chassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}], "ManagedBy": [{"@odata.id": "/redfish/v1/Managers/bmc"}]},
+          "LocationIndicatorActive": false,
+          "LogServices": {"@odata.id": "/redfish/v1/Systems/system/LogServices"},
+          "Memory": {"@odata.id": "/redfish/v1/Systems/system/Memory"},
+          "MemorySummary": {"TotalSystemMemoryGiB": 0.0},
+          "Name": "system",
+          "PCIeDevices": [],
+          "PCIeDevices@odata.count": 0,
+          "PowerState": "Off",
+          "ProcessorSummary": {"Count": 0},
+          "Processors": {"@odata.id": "/redfish/v1/Systems/system/Processors"},
+          "SerialConsole": {"IPMI": {"ServiceEnabled": true}, "MaxConcurrentSessions": 15, "SSH": {"HotKeySequenceDisplay": "Press ~. to exit console", "Port": 2200, "ServiceEnabled": true}},
+          "Status": {"Health": "OK", "State": "Disabled"},
+          "Storage": {"@odata.id": "/redfish/v1/Systems/system/Storage"},
+          "SystemType": "Physical",
+          "error": {
+            "@Message.ExtendedInfo": [{"@odata.type": "#Message.v1_1_1.Message", "Message": "The request failed due to an internal service error.  The service is still operational.", "MessageArgs": [], "MessageId": "Base.1.19.InternalError", "MessageSeverity": "Critical", "Resolution": "Resubmit the request.  If the problem persists, consider resetting the service."}],
+            "code": "Base.1.19.InternalError",
+            "message": "The request failed due to an internal service error.  The service is still operational."
+          }
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 171, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.114", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 172, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 47, "reply_cookie": 172, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 173, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.systemd1.Manager", "member": "ListUnits", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 174, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify_blink", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "error", "cookie": 185, "reply_cookie": 174, "sender": ":1.44", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/led/groups/enclosure_identify_blink'."]}},
+          {"type": "method_call", "cookie": 175, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Decorator.Asset", "xyz.openbmc_project.Inventory.Item.Cpu", "xyz.openbmc_project.Inventory.Item.Dimm", "xyz.openbmc_project.Inventory.Item.System", "xyz.openbmc_project.Common.UUID"]]}},
+          {"type": "method_call", "cookie": 176, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 177, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTreePaths", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.PCIeDevice"]]}},
+          {"type": "method_call", "cookie": 178, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Host", "CurrentHostState"]}},
+          {"type": "method_call", "cookie": 179, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Source", "BootSource"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 179, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 180, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.Type", "BootType"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 180, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 181, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/boot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Object.Enable", "Enabled"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 181, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 182, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgress"]}},
+          {"type": "method_call", "cookie": 183, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Host", "path": "/xyz/openbmc_project/state/host0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Boot.Progress", "BootProgressLastUpdate"]}},
+          {"type": "method_call", "cookie": 184, "sender": ":1.13", "destination": "xyz.openbmc_project.Watchdog", "path": "/xyz/openbmc_project/watchdog/host0", "interface": "org.freedesktop.DBus.Properties", "member": "GetAll", "payload": {"type": "s", "data": ["xyz.openbmc_project.State.Watchdog"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 184, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 185, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/power_restore_policy", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Power.RestorePolicy", "PowerRestorePolicy"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 185, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 186, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/logging/settings", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 186, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 187, "sender": ":1.13", "destination": "xyz.openbmc_project.Settings", "path": "/xyz/openbmc_project/control/host0/auto_reboot", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Control.Boot.RebootPolicy", "AutoReboot"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 187, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 188, "sender": ":1.13", "destination": "xyz.openbmc_project.State.Chassis", "path": "/xyz/openbmc_project/state/chassis0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.Chassis", "LastStateChangeTime"]}},
+          {"type": "method_call", "cookie": 189, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.TPM.Policy"]]}},
+          {"type": "method_call", "cookie": 190, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.Mode"]]}},
+          {"type": "method_call", "cookie": 191, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.Power.IdlePowerSaver"]]}},
+          {"type": "method_call", "cookie": 192, "sender": ":1.13", "destination": "xyz.openbmc_project.LED.GroupManager", "path": "/xyz/openbmc_project/led/groups/enclosure_identify", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Led.Group", "Asserted"]}},
+          {"type": "method_return", "cookie": 2394, "reply_cookie": 173, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "a(ssssssouso)", "data": [[["xyz.openbmc_project.Dump.Manager.service", "Phosphor Dump Manager", "loaded", "active", "running", "", "/org/freedesktop/systemd1/unit/xyz_2eopenbmc_5fproject_2eDump_2eManager_2eservice", 0, "", "/"]]]}},
+          {"type": "method_return", "cookie": 27, "reply_cookie": 178, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Host.HostState.Off"}]}},
+          {"type": "method_return", "cookie": 28, "reply_cookie": 182, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified"}]}},
+          {"type": "method_return", "cookie": 29, "reply_cookie": 183, "sender": ":1.98", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 1014, "reply_cookie": 175, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 186, "reply_cookie": 192, "sender": ":1.44", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "b", "data": false}]}},
+          {"type": "method_return", "cookie": 22, "reply_cookie": 188, "sender": ":1.105", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 0}]}},
+          {"type": "method_return", "cookie": 1016, "reply_cookie": 176, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_return", "cookie": 1018, "reply_cookie": 177, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "as", "data": [[]]}},
+          {"type": "method_return", "cookie": 1020, "reply_cookie": 189, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 1022, "reply_cookie": 190, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_return", "cookie": 1024, "reply_cookie": 191, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 193, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dconsole_2dssh_2esocket", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Socket", "Listen"]}},
+          {"type": "method_return", "cookie": 2395, "reply_cookie": 193, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "a(ss)", "data": [["Stream", "[::]:2200"]]}]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy": {"code": 1, "out": "", "err": "Failed to get property PowerRestorePolicy on interface xyz.openbmc_project.Control.Power.RestorePolicy: The name is not activatable\n"}
+    }
+  },
+  "stop User.Manager": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1": {
+        "status": 500,
+        "body": "",
+        "messages": [
+          {"type": "method_return", "cookie": 195, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.120", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 196, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 196, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      },
+      "/redfish/v1/Systems/system": {
+        "status": 500,
+        "body": "",
+        "messages": [
+          {"type": "method_return", "cookie": 197, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.121", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 198, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 198, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      },
+      "/redfish/v1/AccountService": {
+        "status": 500,
+        "body": "",
+        "messages": [
+          {"type": "method_return", "cookie": 199, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.122", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 200, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 200, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      },
+      "/redfish/v1/Managers/bmc/EthernetInterfaces/eth0": {
+        "status": 500,
+        "body": "",
+        "messages": [
+          {"type": "method_return", "cookie": 201, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.123", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 202, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 202, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.User.Manager /xyz/openbmc_project/user xyz.openbmc_project.User.AccountPolicy MinPasswordLength": {"code": 1, "out": "", "err": "Failed to get property MinPasswordLength on interface xyz.openbmc_project.User.AccountPolicy: The name is not activatable\n"}
+    }
+  },
+  "stop Network": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/Managers/bmc/EthernetInterfaces/eth0": {
+        "status": 404,
+        "body": {
+          "error": {
+            "@Message.ExtendedInfo": [{"@odata.type": "#Message.v1_1_1.Message", "Message": "The requested resource of type EthernetInterface named 'eth0' was not found.", "MessageArgs": ["EthernetInterface", "eth0"], "MessageId": "Base.1.19.ResourceNotFound", "MessageSeverity": "Critical", "Resolution": "Provide a valid resource identifier and resubmit the request."}],
+            "code": "Base.1.19.ResourceNotFound",
+            "message": "The requested resource of type EthernetInterface named 'eth0' was not found."
+          }
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 204, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.129", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 205, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 13, "reply_cookie": 205, "sender": ":1.126", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 206, "sender": ":1.13", "destination": "xyz.openbmc_project.Network", "path": "/xyz/openbmc_project/network", "interface": "org.freedesktop.DBus.ObjectManager", "member": "GetManagedObjects", "payload": {"type": "", "data": []}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 206, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.Network /xyz/openbmc_project/network/eth0 xyz.openbmc_project.Network.MACAddress MACAddress": {"code": 1, "out": "", "err": "Failed to get property MACAddress on interface xyz.openbmc_project.Network.MACAddress: The name is not activatable\n"}
+    }
+  },
+  "stop Software.BMC.Updater": {
+    "owner": ":1.13",
+    "pages": {
+      "/redfish/v1/UpdateService/FirmwareInventory/3f02c098": {
+        "status": 404,
+        "body": {
+          "error": {
+            "@Message.ExtendedInfo": [{"@odata.type": "#Message.v1_1_1.Message", "Message": "The requested resource of type SoftwareInventory named '3f02c098' was not found.", "MessageArgs": ["SoftwareInventory", "3f02c098"], "MessageId": "Base.1.19.ResourceNotFound", "MessageSeverity": "Critical", "Resolution": "Provide a valid resource identifier and resubmit the request."}],
+            "code": "Base.1.19.ResourceNotFound",
+            "message": "The requested resource of type SoftwareInventory named '3f02c098' was not found."
+          }
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 208, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.136", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 209, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 15, "reply_cookie": 209, "sender": ":1.126", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 210, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/software/", 0, ["xyz.openbmc_project.Software.Version"]]}},
+          {"type": "method_return", "cookie": 1076, "reply_cookie": 210, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
+        ]
+      },
+      "/redfish/v1/Managers/bmc": {
+        "status": 200,
+        "body": {
+          "@odata.id": "/redfish/v1/Managers/bmc",
+          "@odata.type": "#Manager.v1_15_0.Manager",
+          "Actions": {
+            "#Manager.Reset": {"@Redfish.ActionInfo": "/redfish/v1/Managers/bmc/ResetActionInfo", "target": "/redfish/v1/Managers/bmc/Actions/Manager.Reset"},
+            "#Manager.ResetToDefaults": {"ResetType@Redfish.AllowableValues": ["ResetAll"], "target": "/redfish/v1/Managers/bmc/Actions/Manager.ResetToDefaults"}
+          },
+          "DateTime": "2026-12-23T08:40:41+00:00",
+          "DateTimeLocalOffset": "+00:00",
+          "Description": "Baseboard Management Controller",
+          "EthernetInterfaces": {"@odata.id": "/redfish/v1/Managers/bmc/EthernetInterfaces"},
+          "Id": "bmc",
+          "LastResetTime": "2026-12-23T08:37:54+00:00",
+          "Links": {
+            "ManagerForChassis": [{"@odata.id": "/redfish/v1/Chassis/chassis"}],
+            "ManagerForChassis@odata.count": 1,
+            "ManagerForServers": [{"@odata.id": "/redfish/v1/Systems/system"}],
+            "ManagerForServers@odata.count": 1
+          },
+          "LogServices": {"@odata.id": "/redfish/v1/Managers/bmc/LogServices"},
+          "ManagerDiagnosticData": {"@odata.id": "/redfish/v1/Managers/bmc/ManagerDiagnosticData"},
+          "ManagerType": "BMC",
+          "Model": "OpenBmc",
+          "Name": "OpenBmc Manager",
+          "NetworkProtocol": {"@odata.id": "/redfish/v1/Managers/bmc/NetworkProtocol"},
+          "Oem": {"OpenBmc": {"@odata.id": "/redfish/v1/Managers/bmc#/Oem/OpenBmc", "@odata.type": "#OpenBMCManager.v1_1_0.Manager", "Certificates": {"@odata.id": "/redfish/v1/Managers/bmc/Truststore/Certificates"}}},
+          "PowerState": "On",
+          "ServiceEntryPointUUID": "65729afc-e27f-481d-8f29-cbb2b09b8779",
+          "ServiceIdentification": "",
+          "Status": {"Health": "OK", "State": "Enabled"},
+          "UUID": "cd6e7a0a-b6a3-40a9-8376-4623cef9e6b6"
+        },
+        "messages": [
+          {"type": "method_return", "cookie": 211, "reply_cookie": 2, "sender": ":1.13", "destination": ":1.137", "payload": {"type": "", "data": []}},
+          {"type": "method_call", "cookie": 212, "sender": ":1.13", "destination": "xyz.openbmc_project.User.Manager", "path": "/xyz/openbmc_project/user", "interface": "xyz.openbmc_project.User.Manager", "member": "GetUserInfo", "payload": {"type": "s", "data": ["root"]}},
+          {"type": "method_return", "cookie": 17, "reply_cookie": 212, "sender": ":1.126", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}},
+          {"type": "method_call", "cookie": 213, "sender": ":1.13", "destination": "org.freedesktop.timedate1", "path": "/org/freedesktop/timedate1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.timedate1", "Timezone"]}},
+          {"type": "error", "cookie": 4294967295, "reply_cookie": 213, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}},
+          {"type": "method_call", "cookie": 214, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/software/bmc/functional", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.Association", "endpoints"]}},
+          {"type": "method_call", "cookie": 215, "sender": ":1.13", "destination": "xyz.openbmc_project.State.BMC", "path": "/xyz/openbmc_project/state/bmc0", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["xyz.openbmc_project.State.BMC", "LastRebootTime"]}},
+          {"type": "method_call", "cookie": 216, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Board", "xyz.openbmc_project.Inventory.Item.Chassis"]]}},
+          {"type": "method_call", "cookie": 217, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Manager", "Progress"]}},
+          {"type": "method_call", "cookie": 218, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/xyz/openbmc_project/inventory", 0, ["xyz.openbmc_project.Inventory.Item.Bmc"]]}},
+          {"type": "error", "cookie": 1077, "reply_cookie": 214, "sender": ":1.16", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.UnknownObject", "payload": {"type": "s", "data": ["Unknown object '/xyz/openbmc_project/software/bmc/functional'."]}},
+          {"type": "method_return", "cookie": 1079, "reply_cookie": 216, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/xyz/openbmc_project/inventory/system/chassis": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Item.Chassis"]}}]}},
+          {"type": "method_return", "cookie": 3151, "reply_cookie": 217, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "d", "data": 1.0}]}},
+          {"type": "method_return", "cookie": 20, "reply_cookie": 215, "sender": ":1.111", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "t", "data": 1798015074000}]}},
+          {"type": "method_return", "cookie": 1081, "reply_cookie": 218, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}},
+          {"type": "method_call", "cookie": 219, "sender": ":1.13", "destination": "org.freedesktop.systemd1", "path": "/org/freedesktop/systemd1/unit/obmc_2dbmc_2dservice_2dquiesce_400_2etarget", "interface": "org.freedesktop.DBus.Properties", "member": "Get", "payload": {"type": "ss", "data": ["org.freedesktop.systemd1.Unit", "ActiveState"]}},
+          {"type": "method_return", "cookie": 3152, "reply_cookie": 219, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "s", "data": "inactive"}]}},
+          {"type": "method_call", "cookie": 220, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Configuration.Pid", "xyz.openbmc_project.Configuration.Pid.Zone", "org.freedesktop.DBus.ObjectManager", "xyz.openbmc_project.Configuration.Stepwise"]]}},
+          {"type": "method_call", "cookie": 221, "sender": ":1.13", "destination": "xyz.openbmc_project.ObjectMapper", "path": "/xyz/openbmc_project/object_mapper", "interface": "xyz.openbmc_project.ObjectMapper", "member": "GetSubTree", "payload": {"type": "sias", "data": ["/", 0, ["xyz.openbmc_project.Control.ThermalMode"]]}},
+          {"type": "method_return", "cookie": 1083, "reply_cookie": 220, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{"/": {"xyz.openbmc_project.Ipmi.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.ObjectMapper": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Settings": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.bmcweb": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/open_power/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/org/openbmc/control": {"org.openbmc.control.Power": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/Chassis/Buttons": {"xyz.openbmc_project.Chassis.Buttons": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/certs/authority/truststore": {"xyz.openbmc_project.Certs.Manager.Authority.Truststore": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/client/ldap": {"xyz.openbmc_project.Certs.Manager.Client.Ldap": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/certs/server/https": {"xyz.openbmc_project.Certs.Manager.Server.Https": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Certs.CSR.Create", "xyz.openbmc_project.Certs.Install", "xyz.openbmc_project.Certs.InstallAll", "xyz.openbmc_project.Certs.ReplaceAll", "xyz.openbmc_project.Collection.DeleteAll"]}, "/xyz/openbmc_project/control": {"xyz.openbmc_project.Control.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/control/service": {"xyz.openbmc_project.Control.Service.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/dump": {"xyz.openbmc_project.Dump.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/inventory": {"xyz.openbmc_project.Inventory.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Inventory.Manager"]}, "/xyz/openbmc_project/ipmi/session": {"xyz.openbmc_project.Ipmi.Channel.eth0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/led": {"xyz.openbmc_project.LED.Controller": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Led.Sysfs.Internal"]}, "/xyz/openbmc_project/led/groups": {"xyz.openbmc_project.LED.GroupManager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/logging": {"xyz.openbmc_project.Logging": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Logging.Create"]}, "/xyz/openbmc_project/network": {"xyz.openbmc_project.Network": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.FactoryReset", "xyz.openbmc_project.Network.VLAN.Create"]}, "/xyz/openbmc_project/sensors": {"xyz.openbmc_project.Hwmon-90dc5dd3857daeb224c11f832395c5c454995ef20ee9cda4c1747f544f1f8541.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.Hwmon-c802d5b0aa994ff2acc1a47875439b0307ccaf4671c4a383ba55073cebadade2.Hwmon1": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/software": {"org.open_power.Software.Host.Updater": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_poject.Software.Host.Updater0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Association.Definitions", "xyz.openbmc_project.Collection.DeleteAll", "xyz.openbmc_project.Common.FactoryReset"], "xyz.openbmc_project.Software.Download": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.Common.TFTP"], "xyz.openbmc_project.Software.Version": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/state": {"xyz.openbmc_project.State.BMC": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Chassis": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Chassis0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"], "xyz.openbmc_project.State.Host0": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/time": {"xyz.openbmc_project.Time.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"]}, "/xyz/openbmc_project/user": {"xyz.openbmc_project.User.Manager": ["org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.ObjectManager", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties", "xyz.openbmc_project.User.AccountPolicy", "xyz.openbmc_project.User.Manager", "xyz.openbmc_project.User.MultiFactorAuthConfiguration", "xyz.openbmc_project.User.TOTPState"]}}]}},
+          {"type": "method_return", "cookie": 1085, "reply_cookie": 221, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
+        ]
+      }
+    },
+    "properties": {
+      "xyz.openbmc_project.Software.BMC.Updater /xyz/openbmc_project/software/3f02c098 xyz.openbmc_project.Software.Version Version": {"code": 1, "out": "", "err": "Failed to get property Version on interface xyz.openbmc_project.Software.Version: The name is not activatable\n"}
+    }
+  }
+}

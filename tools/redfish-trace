@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""追一筆 Redfish 資料是哪個 daemon 給的。
+
+不給路徑：比對追蹤表的每個欄位，Redfish 說的和 D-Bus 上的值換算後要相等，
+          而且 bmcweb 真的去問過那裡。加 -v 會印出可以貼到 BMC 上執行的指令
+給一個路徑：拿那一頁，列出 bmcweb 為了它在 D-Bus 上問了誰、得到什麼
+--table：印出追蹤表（Markdown），不連線。docs/redfish-dbus.md 就是用它產生的
+
+只適合用在 Romulus 這一類的 OpenBMC：追蹤表寫的是 OpenBMC 內部的名稱，換一家的 BMC 就不同。
+
+結束碼：0 = 每個欄位都相符，或那一頁有拿到
+        1 = 有欄位不同，或 bmcweb 沒有去問追蹤表寫的地方
+        2 = 有東西問不到，或用法有問題
+
+密碼放在環境變數 BMC_PASSWORD，沒設就用 OpenBMC 的預設值 0penBmc。需要 sshpass。
+"""
+# BMC 上沒有 Python，所以程式跑在這台電腦上，透過 SSH 執行 BMC 內建的 busctl
+import argparse
+import base64
+import http.client
+import json
+import os
+import queue
+import re
+import signal
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from dataclasses import dataclass, replace
+from typing import Callable
+
+BMCWEB = "7a92009195313a4d73a78f04f9aba1711bf91093"  # 追蹤表的行號是這一版的
+X = "xyz.openbmc_project."  # OpenBMC 的 service 和 interface 都是這個開頭
+WEB = X + "bmcweb"  # bmcweb 自己在 D-Bus 上的名字
+FIRMWARE = "/redfish/v1/UpdateService/FirmwareInventory"
+
+
+class NoAnswer(Exception):
+    """問不到。和「兩邊不同」是兩回事，所以結束碼也不同。"""
+
+
+# --- 換算：D-Bus 的值 → Redfish 的值。照 bmcweb 的程式寫，出處是追蹤表的那一行 ---
+
+def last_word(value):
+    """D-Bus 上的列舉值是一長串，例如 xyz.openbmc_project.State.Host.HostState.Off，有意義的是最後一段。"""
+    return str(value).rsplit(".", 1)[-1]
+
+
+def host_power(value):
+    # 前三種主機都算開著。最後的 else 在 bmcweb 裡也是 Off，但只收規格裡有的字，
+    # 不然 D-Bus 上出現沒看過的值，會被當成關機
+    return {"Running": "On", "Quiesced": "On", "DiagnosticMode": "On", "TransitioningToRunning": "PoweringOn",
+            "TransitioningToOff": "PoweringOff", "Off": "Off", "Standby": "Off"}.get(last_word(value))
+
+
+def chassis_power(value):
+    return {"On": "On", "Off": "Off", "TransitioningToOn": "PoweringOn", "TransitioningToOff": "PoweringOff"}.get(last_word(value))
+
+
+def restore_policy(value):
+    return {"AlwaysOn": "AlwaysOn", "AlwaysOff": "AlwaysOff", "Restore": "LastState", "None": "AlwaysOff"}.get(last_word(value))
+
+
+def milliseconds_to_date(value):
+    """D-Bus 是 1970 年起的毫秒，Redfish 是文字。bmcweb 用整數除法，不滿一秒的捨去。"""
+    return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(value // 1000))
+
+
+def same(value):
+    return value
+
+
+@dataclass(frozen=True)
+class Field:
+    """追蹤表的一列。"""
+    name: str  # 給人看的名稱：Redfish 的資源.欄位
+    page: str  # Redfish 的路徑。{id} 是韌體的編號，要問了才知道
+    service: str  # 哪個 daemon。這是它在 D-Bus 上的名字
+    path: str  # daemon 裡的哪一個 object
+    interface: str  # object 上的哪一組介面
+    property: str  # 介面裡的哪一個值
+    convert: Callable  # D-Bus 的值怎麼變成 Redfish 的值
+    rule: str  # 同一件事，寫給人看
+    source: str  # bmcweb 的哪個檔案、哪一行提到這個 property
+    line: int
+
+    @property
+    def row(self):
+        """busctl get-property 要的四個參數，順序也照它。"""
+        return f"{self.service} {self.path} {self.interface} {self.property}"
+
+    @property
+    def link(self):
+        return f"https://github.com/openbmc/bmcweb/blob/{BMCWEB}/{self.source}#L{self.line}"
+
+
+# 每一列都來自不同的 daemon：看得出一頁 Redfish 是很多小程式拼起來的
+FIELDS = [
+    Field("Systems.PowerState", "/redfish/v1/Systems/system",
+          X + "State.Host", "/xyz/openbmc_project/state/host0", X + "State.Host", "CurrentHostState",
+          host_power, "狀態換成 On、Off、PoweringOn、PoweringOff", "redfish-core/lib/systems.hpp", 462),
+    Field("Chassis.PowerState", "/redfish/v1/Chassis/chassis",
+          X + "State.Chassis", "/xyz/openbmc_project/state/chassis0", X + "State.Chassis", "CurrentPowerState",
+          chassis_power, "同上", "redfish-core/lib/chassis.hpp", 219),
+    Field("Managers.LastResetTime", "/redfish/v1/Managers/bmc",
+          X + "State.BMC", "/xyz/openbmc_project/state/bmc0", X + "State.BMC", "LastRebootTime",
+          milliseconds_to_date, "毫秒換成日期，不滿一秒的捨去", "redfish-core/lib/managers.hpp", 357),
+    Field("Systems.PowerRestorePolicy", "/redfish/v1/Systems/system",
+          X + "Settings", "/xyz/openbmc_project/control/host0/power_restore_policy",
+          X + "Control.Power.RestorePolicy", "PowerRestorePolicy",
+          restore_policy, "Restore 換成 LastState，None 換成 AlwaysOff", "redfish-core/lib/systems.hpp", 1328),
+    Field("AccountService.MinPasswordLength", "/redfish/v1/AccountService",
+          X + "User.Manager", "/xyz/openbmc_project/user", X + "User.AccountPolicy", "MinPasswordLength",
+          same, "不用換", "redfish-core/lib/account_service.hpp", 1451),
+    Field("EthernetInterfaces.MACAddress", "/redfish/v1/Managers/bmc/EthernetInterfaces/eth0",
+          X + "Network", "/xyz/openbmc_project/network/eth0", X + "Network.MACAddress", "MACAddress",
+          same, "不用換", "redfish-core/lib/ethernet.hpp", 245),
+    Field("FirmwareInventory.Version", FIRMWARE + "/{id}",
+          X + "Software.BMC.Updater", "/xyz/openbmc_project/software/{id}", X + "Software.Version", "Version",
+          same, "不用換", "redfish-core/lib/update_service.hpp", 1386),
+]
+
+
+class Redfish:
+    """用 HTTPS 拿 JSON。和 tools/bmc-status 一樣不檢查憑證，只適合自己電腦裡的 QEMU。"""
+
+    def __init__(self, options, password):
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        self.connection = http.client.HTTPSConnection(options.host, options.https_port, context=context)
+        login = base64.b64encode(f"{options.user}:{password}".encode()).decode()
+        self.headers = {"Authorization": f"Basic {login}", "Accept": "application/json"}
+
+    def get(self, path):
+        """回傳（狀態碼、內容）。回 500 的時候，bmcweb 還是會把問到的部分放在內容裡，所以不當成失敗。"""
+        global doing
+        doing = f"GET {path}"
+        try:
+            self.connection.request("GET", path, headers=self.headers)
+            response = self.connection.getresponse()
+            body = response.read()
+        except TimeoutError:
+            raise  # 鬧鐘響了，交給最外層
+        except (OSError, http.client.HTTPException, UnicodeError) as error:
+            raise NoAnswer(f"Redfish 連不上，停在 GET {path}：{error}") from None
+        if response.status == 401:
+            raise NoAnswer(f"帳號或密碼不對，GET {path} 回 401")
+        try:
+            page = json.loads(body)
+        except ValueError:
+            page = None
+        return response.status, page if isinstance(page, dict) else {}
+
+
+class Shell:
+    """在 BMC 上執行指令。"""
+
+    def __init__(self, options, password):
+        # 選項的理由見 scripts/boot-bmc.sh。-e：密碼從環境變數拿，用 -p 的話別人用 ps 就看得到
+        self.command = ["sshpass", "-e", "ssh", "-F", "/dev/null", "-p", str(options.ssh_port),
+                        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+                        "-o", "PubkeyAuthentication=no", f"{options.user}@{options.host}"]
+        self.env = {**os.environ, "SSHPASS": password}
+
+    def start(self, script):
+        try:
+            return subprocess.Popen([*self.command, script], env=self.env, text=True, errors="replace",
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except FileNotFoundError:
+            raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass") from None
+
+
+def failure(process, what):
+    """SSH 那一端提早結束了，把它說的原因帶出來。"""
+    reason = " ".join(process.stderr.read().split()) or f"結束碼 {process.wait()}"
+    return NoAnswer(f"{what}：{reason}")
+
+
+class Monitor:
+    """錄下 bmcweb 在 D-Bus 上問的話。
+
+    busctl monitor 會印出 bus 上經過的訊息。難的是知道哪些屬於哪一頁，所以每拿一頁，就從 BMC 上
+    對 bmcweb 送一個記號：呼叫 Ping，object 的名稱是 /trace/1、/trace/2……。訊息照順序印，
+    兩個記號之間的就是那一頁的。Ping 是每個 D-Bus 程式都有的，什麼都不會改變。
+    """
+
+    SCRIPT = (f"busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s {WEB} || exit; "
+              f"busctl --json=short monitor {WEB} & monitor=$!; "
+              # 每讀到一行就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，
+              # 不會留一個在 BMC 上
+              f"while read -r mark; do busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping > /dev/null 2>&1; done; "
+              "kill $monitor")
+
+    def __init__(self, shell):
+        global doing
+        doing = "在 BMC 上啟動 busctl monitor"
+        self.process = shell.start(self.SCRIPT)
+        self.lines = queue.Queue()
+        threading.Thread(target=self.read, daemon=True).start()
+        # D-Bus 上每個連線都有一個編號，例如 :1.14。訊息的 sender 寫的是編號，不是名字
+        self.owner = self.next()["data"][0]
+        self.marks = 0
+        # monitor 剛啟動時還沒開始聽，送的記號會漏掉，所以一直送到聽見為止
+        while self.until_mark(patience=1) is None:
+            pass
+
+    def read(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def next(self, patience=None):
+        """下一則訊息。等太久就丟 queue.Empty。"""
+        line = self.lines.get(timeout=patience)
+        if line is None:
+            raise failure(self.process, "在 BMC 上錄 D-Bus 失敗")
+        return json.loads(line)
+
+    def until_mark(self, patience=None):
+        """送一個記號，回傳它之前的訊息。記號一直沒出現就回傳 None。"""
+        try:
+            self.process.stdin.write(f"{self.marks}\n")
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            raise failure(self.process, "在 BMC 上錄 D-Bus 失敗") from None
+        messages = []
+        while True:
+            try:
+                message = self.next(patience)
+            except queue.Empty:
+                return None
+            if message["type"] == "method_call" and message.get("path") == f"/trace/{self.marks}":
+                self.marks += 1
+                return messages
+            messages.append(message)
+
+    def questions(self):
+        """上一個記號到現在，bmcweb 問了什麼。回傳 [(問題, 回答), ...]，沒有回答就是 None。"""
+        messages = self.until_mark()
+        replies = {m["reply_cookie"]: m for m in messages if m.get("destination") == self.owner and "reply_cookie" in m}
+        return [(m, replies.get(m["cookie"])) for m in messages if m["type"] == "method_call" and m.get("sender") == self.owner]
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait()
+
+
+def read_properties(shell, rows):
+    """用 busctl 自己讀一次。回傳 {row: 值或 NoAnswer}。全部放在同一次 SSH，比較快。"""
+    global doing
+    doing = "在 BMC 上執行 busctl get-property"
+    process = shell.start(" ".join(f'busctl --json=short get-property {row} 2>&1; echo "=$?";' for row in rows))
+    output, _ = process.communicate()
+    answers = re.findall(r"(.*?)^=(\d+)\n", output, re.S | re.M)
+    if len(answers) != len(rows):
+        raise NoAnswer("在 BMC 上執行 busctl 失敗，SSH 可能斷了")
+    found = {}
+    for row, (text, code) in zip(rows, answers):
+        found[row] = json.loads(text)["data"] if code == "0" else NoAnswer(" ".join(text.split()))
+    return found
+
+
+def asks(question, field):
+    """這個問題有沒有問到 field。bmcweb 有三種問法：要一個、要一整組、把 daemon 的東西全部要來。"""
+    if question.get("destination") != field.service:
+        return False
+    path, member, data = question["path"], question["member"], question["payload"]["data"]
+    if member == "GetManagedObjects":
+        return field.path.startswith(path.rstrip("/") + "/")
+    return path == field.path and (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))
+
+
+def firmware_id(redfish):
+    """韌體的編號每個 image 不同，所以從清單的第一個連結取得。沒有可以用的就回傳 None。"""
+    _, page = redfish.get(FIRMWARE)
+    try:
+        link = page["Members"][0]["@odata.id"]
+        # 這串字會放進在 BMC 上執行的指令，所以只收英文、數字和底線
+        return re.fullmatch(re.escape(FIRMWARE) + r"/(\w+)", link, re.A)[1]
+    except (LookupError, TypeError):
+        return None
+
+
+def print_verdict(verdict, field, said, notes):
+    # 中文字佔兩格，補到和「問不到」一樣寬
+    print(f"{verdict}{'  ' * (3 - len(verdict))}  {field.name:<33} {'-' if said is None else said}"
+          + (f"  （{'；'.join(notes)}）" if notes else ""))
+
+
+def compare(redfish, shell, verbose):
+    """比對追蹤表的每一列，回傳結束碼。"""
+    number = firmware_id(redfish)
+    fields = [replace(f, page=f.page.format(id=number), path=f.path.format(id=number)) for f in FIELDS]
+    known = [f for f in fields if number or f.service != X + "Software.BMC.Updater"]  # 沒有編號就不用問了
+    monitor = Monitor(shell)
+    pages = {}
+    for path in dict.fromkeys(f.page for f in known):  # 同一頁只拿一次
+        status, page = redfish.get(path)
+        pages[path] = status, page, monitor.questions()
+    monitor.close()
+    values = read_properties(shell, [f.row for f in known])
+
+    code = 0
+    for field in fields:
+        if field not in known:
+            code = 2
+            print_verdict("問不到", field, None, [f"{FIRMWARE} 裡沒有可以用的韌體編號"])
+            continue
+        status, page, questions = pages[field.page]
+        said = page.get(field.name.split(".")[1])
+        value = values[field.row]
+        notes = [] if status == 200 else [f"頁面回 {status}"]
+        if said is None or isinstance(value, NoAnswer):
+            verdict, result = "問不到", 2
+            if said is None:
+                notes.append("Redfish 沒有這個欄位")
+            if isinstance(value, NoAnswer):
+                notes.append(f"D-Bus：{value}")
+        else:
+            expected = field.convert(value)
+            asked = any(asks(question, field) for question, _ in questions)
+            verdict, result = "相符", 0
+            if expected != said:
+                verdict, result = "不同", 1
+                notes.append(f"D-Bus 是 {value}，換算後是 {expected}")
+            if not asked:  # 值一樣可能只是剛好，例如兩個都是 Off
+                verdict, result = "不同", 1
+                notes.append("bmcweb 沒有問這個 property，追蹤表可能過時了")
+        code = max(code, result)
+        print_verdict(verdict, field, said, notes)
+        if verbose:
+            print(f"    busctl get-property {field.row}")
+            if not isinstance(value, NoAnswer):
+                print(f"    → {value}")
+            print(f"    {field.link}")
+    return code
+
+
+def plain(data):
+    """busctl 會把型別也寫出來：{"type":"s","data":"Off"}。印給人看時只留值。"""
+    if isinstance(data, dict):
+        return plain(data["data"]) if set(data) == {"type", "data"} else {key: plain(value) for key, value in data.items()}
+    return [plain(value) for value in data] if isinstance(data, list) else data
+
+
+def brief(data):
+    """縮成一行，太長就截斷。D-Bus 的回答是一份清單，多半只有一個值，就把清單拆開。"""
+    data = plain(data)
+    while isinstance(data, list) and len(data) == 1:
+        data = data[0]
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def show_page(redfish, shell, path):
+    """列出 bmcweb 為了一頁問了誰，回傳結束碼。"""
+    monitor = Monitor(shell)
+    status, _ = redfish.get(path)
+    questions = monitor.questions()
+    monitor.close()
+    print(f"GET {path} 回 {status}，bmcweb 在 D-Bus 上問了 {len(questions)} 次：")
+    for question, reply in questions:
+        words = [question["member"], question.get("destination", "-"), question["path"]]
+        # Get 後面接著印參數，就剛好是 busctl get-property 要的四個，可以直接複製
+        arguments = " ".join(brief(value) for value in question["payload"]["data"])
+        if reply is None:
+            answer = "沒有回答"
+        elif reply["type"] == "error":
+            answer = f"失敗：{last_word(reply['error_name'])}"
+        else:
+            answer = f"= {brief(reply['payload']['data'])}"
+        print("  " + " ".join(filter(None, [*words, arguments, answer])))
+    return 0 if status == 200 else 2
+
+
+def print_table():
+    print("| Redfish 欄位 | 哪一頁 | service | object path | interface | property | 換算 | bmcweb 的哪一行 |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    for f in FIELDS:
+        cells = [f"`{cell}`" for cell in (f.name.split(".")[1], f.page, f.service, f.path, f.interface, f.property)]
+        print(f"| {' | '.join(cells)} | {f.rule} | [{f.source.rsplit('/', 1)[1]}:{f.line}]({f.link}) |")
+
+
+def ring(signum, frame):
+    raise TimeoutError
+
+
+def seconds(text):
+    value = float(text)
+    if not 0 < value <= 3600:
+        raise argparse.ArgumentTypeError("要大於 0，最多 3600")
+    return value
+
+
+def port(text):
+    value = int(text)
+    if not 0 < value < 65536:
+        raise argparse.ArgumentTypeError("要在 1 到 65535 之間")
+    return value
+
+
+def page_path(text):
+    if not text.startswith("/redfish"):
+        raise argparse.ArgumentTypeError("要給 BMC 上的路徑，例如 /redfish/v1/Systems/system")
+    return text
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("page", nargs="?", type=page_path, metavar="路徑", help="只看這一頁")
+    parser.add_argument("--table", action="store_true", help="印出追蹤表，不連線")
+    parser.add_argument("-H", "--host", default="127.0.0.1", help="BMC 的位址，預設 %(default)s")
+    parser.add_argument("--https-port", type=port, default=2443, help="Redfish 的 port，預設 %(default)s，真的機器是 443")
+    parser.add_argument("--ssh-port", type=port, default=2222, help="SSH 的 port，預設 %(default)s，真的機器是 22")
+    parser.add_argument("-U", "--user", default="root", help="帳號，預設 %(default)s")
+    parser.add_argument("-t", "--timeout", type=seconds, default=60, help="全部加起來最多幾秒，預設 %(default)s")
+    parser.add_argument("-v", "--verbose", action="store_true", help="多印每個欄位的 busctl 指令和 bmcweb 的那一行")
+    return parser.parse_args()
+
+
+doing = None  # 正在等什麼，逾時的時候才說得出停在哪裡
+
+
+def main():
+    options = parse_arguments()
+    if options.table:
+        print_table()
+        return 0
+    password = os.environ.get("BMC_PASSWORD", "0penBmc")
+    signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, options.timeout)  # 一個鬧鐘管整趟
+    try:
+        redfish, shell = Redfish(options, password), Shell(options, password)
+        if options.page:
+            return show_page(redfish, shell, options.page)
+        return compare(redfish, shell, options.verbose)
+    except NoAnswer as error:
+        print(f"問不到：{error}", file=sys.stderr)
+    except TimeoutError:
+        print(f"問不到：{options.timeout:g} 秒內沒有做完，停在 {doing}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        # Python 沒接住的例外，結束碼是 1，在這裡會被看成「不同」。工具自己壞掉算問不到
+        traceback.print_exc()
+        sys.exit(2)
