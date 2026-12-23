@@ -1,0 +1,47 @@
+name: demo7 boot
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-boot.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b]
+        qemu: [ubuntu, jenkins]
+        exclude: [{part: a, qemu: jenkins}]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: romulus-own
+          path: own
+          run-id: 51379123211
+          github-token: ${{ github.token }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 squashfs-tools > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=$PWD/qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          echo "Q=$Q" >> $GITHUB_ENV
+          ls -l own; cp own/romulus-learn.static.mtd f.mtd
+      - if: matrix.part == 'a'
+        run: scripts/boot-bmc.sh -q "$Q" -k f.mtd -- bash demo/a.sh 2>&1
+      - if: matrix.part == 'b'
+        run: |
+          export REAL_QEMU=$Q WRITE_LOG=$PWD/w.log; : > w.log
+          scripts/boot-bmc.sh -q demo/qemu-log.sh -k f.mtd -- bash demo/b.sh 2>&1
+          scripts/boot-bmc.sh -q "$Q" -k f.mtd -- bash demo/c.sh 2>&1
