@@ -144,7 +144,7 @@ sleep 1
 busctl --user get-property $N $O $N Count
 cat /tmp/bc/count</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>t 1 <b class="n">1</b>
-1 bcf6b316-76ea-46aa-9b5e-c1da4311c495 <b class="n">2</b></pre></div>
+1 fde72140-834b-45b2-8a74-a90154d009db <b class="n">2</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><code>t</code> 是 64 位元的正整數，值是 1。<strong class="good">你的程式在 D-Bus 上了。</strong>四個參數和 Step 4 一樣：service、object、interface、property。</span></li>
 <li><b class="n">2</b><span>次數檔只有一行：次數，和這次開機的 boot ID。你的編號會不同。</span></li>
@@ -227,8 +227,7 @@ UINT64 0
 Type=signal <b class="n">5</b>
 Member=Cleared
 UINT64 1
-Type=method_return <b class="n">6</b>
-Type=method_call</pre></div>
+Type=method_return <b class="n">6</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>歸零了。<code>call</code> 沒有印東西，代表成功而且沒有回傳值。</span></li>
 <li><b class="n">2</b><span>YAML 寫了 <code>readonly</code>，所以從外面改不動。擋下來的是產生的程式碼，不是我們寫的。</span></li>
@@ -239,7 +238,7 @@ Type=method_call</pre></div>
 </ol>
 
 <h3>繼承產生的 class，填上 reset()</h3>
-<figure class="code"><div class="cap"><code>boot-counter/src/main.cpp:28–66</code> — 整個 D-Bus 的部分就是這個 class</div><pre data-src="boot-counter/src/main.cpp" data-a="28" data-b="66"><span class="l hl" data-n="28">using Generated = sdbusplus::server::object_t&lt;</span><span class="l hl" data-n="29">    sdbusplus::server::io::github::poyilee1030::BootCounter&gt;;</span><span class="l" data-n="30"></span><span class="l hl" data-n="31">class Service : public Generated</span><span class="l" data-n="32">{</span><span class="l hl" data-n="33">  public:</span><span class="l hl" data-n="34">    Service(sdbusplus::bus_t&amp; bus, bootcounter::Counter&amp; bootCounter) :</span><span class="l hl" data-n="35">        <span class="c">// defer_emit：先不要通知大家物件出現了，等 Count 填好再說</span></span><span class="l hl" data-n="36">        Generated(bus, instance_path, action::defer_emit), counter(bootCounter)</span><span class="l hl" data-n="37">    {</span><span class="l hl" data-n="38">        <span class="c">// true 是不要發 PropertiesChanged，因為還沒有人看過舊的值</span></span><span class="l hl" data-n="39">        count(counter.count(), true);</span><span class="l hl" data-n="40">        emit_object_added();</span><span class="l hl" data-n="41">    }</span><span class="l" data-n="42"></span><span class="l hl" data-n="43">    <span class="c">// 有人呼叫 Reset 時，產生的程式碼會轉到這裡</span></span><span class="l hl" data-n="44">    void reset() override</span><span class="l hl" data-n="45">    {</span><span class="l hl" data-n="46">        std::uint64_t previous = 0;</span><span class="l hl" data-n="47">        try</span><span class="l hl" data-n="48">        {</span><span class="l hl" data-n="49">            previous = counter.reset();</span><span class="l hl" data-n="50">        }</span><span class="l hl" data-n="51">        catch (const std::exception&amp; error)</span><span class="l hl" data-n="52">        {</span><span class="l hl" data-n="53">            <span class="c">// 只有 YAML 列出的錯誤會變成 D-Bus 的錯誤回給對方。</span></span><span class="l hl" data-n="54">            <span class="c">// 別的例外會一路傳到 process_loop()，整個服務就結束了</span></span><span class="l hl" data-n="55">            using sdbusplus::error::io::github::poyilee1030::boot_counter::</span><span class="l hl" data-n="56">                SaveFailed;</span><span class="l hl" data-n="57">            std::cerr &lt;&lt; "Reset 沒有存成：" &lt;&lt; error.what() &lt;&lt; '\n';</span><span class="l hl" data-n="58">            throw SaveFailed();</span><span class="l hl" data-n="59">        }</span><span class="l hl" data-n="60">        count(0); <span class="c">// 值有變的話，會自動發出 PropertiesChanged</span></span><span class="l hl" data-n="61">        cleared(previous); <span class="c">// 我們自己定義的 signal</span></span><span class="l hl" data-n="62">    }</span><span class="l" data-n="63"></span><span class="l hl" data-n="64">  private:</span><span class="l hl" data-n="65">    bootcounter::Counter&amp; counter;</span><span class="l" data-n="66">};</span></pre></figure>
+<figure class="code"><div class="cap"><code>boot-counter/src/main.cpp:28–66</code> — 整個 D-Bus 的部分就是這個 class</div><pre data-src="boot-counter/src/main.cpp" data-a="28" data-b="66"><span class="l" data-n="28">using Generated = sdbusplus::server::object_t&lt;</span><span class="l" data-n="29">    sdbusplus::server::io::github::poyilee1030::BootCounter&gt;;</span><span class="l" data-n="30"></span><span class="l" data-n="31">class Service : public Generated</span><span class="l" data-n="32">{</span><span class="l" data-n="33">  public:</span><span class="l" data-n="34">    Service(sdbusplus::bus_t&amp; bus, bootcounter::Counter&amp; bootCounter) :</span><span class="l" data-n="35">        <span class="c">// defer_emit：先不要通知大家物件出現了，等 Count 填好再說</span></span><span class="l" data-n="36">        Generated(bus, instance_path, action::defer_emit), counter(bootCounter)</span><span class="l" data-n="37">    {</span><span class="l" data-n="38">        <span class="c">// true 是不要發 PropertiesChanged，因為還沒有人看過舊的值</span></span><span class="l" data-n="39">        count(counter.count(), true);</span><span class="l" data-n="40">        emit_object_added();</span><span class="l" data-n="41">    }</span><span class="l" data-n="42"></span><span class="l" data-n="43">    <span class="c">// 有人呼叫 Reset 時，產生的程式碼會轉到這裡</span></span><span class="l hl" data-n="44">    void reset() override</span><span class="l" data-n="45">    {</span><span class="l" data-n="46">        std::uint64_t previous = 0;</span><span class="l" data-n="47">        try</span><span class="l" data-n="48">        {</span><span class="l" data-n="49">            previous = counter.reset();</span><span class="l" data-n="50">        }</span><span class="l" data-n="51">        catch (const std::exception&amp; error)</span><span class="l" data-n="52">        {</span><span class="l" data-n="53">            <span class="c">// 只有 YAML 列出的錯誤會變成 D-Bus 的錯誤回給對方。</span></span><span class="l" data-n="54">            <span class="c">// 別的例外會一路傳到 process_loop()，整個服務就結束了</span></span><span class="l" data-n="55">            using sdbusplus::error::io::github::poyilee1030::boot_counter::</span><span class="l" data-n="56">                SaveFailed;</span><span class="l" data-n="57">            std::cerr &lt;&lt; "Reset 沒有存成：" &lt;&lt; error.what() &lt;&lt; '\n';</span><span class="l hl" data-n="58">            throw SaveFailed();</span><span class="l" data-n="59">        }</span><span class="l hl" data-n="60">        count(0); <span class="c">// 值有變的話，會自動發出 PropertiesChanged</span></span><span class="l hl" data-n="61">        cleared(previous); <span class="c">// 我們自己定義的 signal</span></span><span class="l" data-n="62">    }</span><span class="l" data-n="63"></span><span class="l" data-n="64">  private:</span><span class="l" data-n="65">    bootcounter::Counter&amp; counter;</span><span class="l" data-n="66">};</span></pre></figure>
 <table>
 <thead><tr><th>Qt 裡會怎麼做</th><th>這裡</th></tr></thead>
 <tbody>
@@ -396,7 +395,7 @@ meson compile -C build-counter &gt; /dev/null</pre></div>
 Reset 沒有存成：建立 /tmp/bc/count.tmp: Is a directory
 boot-counter: 建立 /tmp/bc/count.tmp: Is a directory <b class="n">1</b>
 Call failed: Message recipient disconnected from message bus without replying <b class="n">2</b>
-Failed to get property Count on interface ...: The name io.github.poyilee1030.BootCounter was not provided by any .service files <b class="n">3</b></pre></div>
+Failed to get property Count on interface ...: The name ... was not provided by any .service files <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>例外一路傳到 <code>main()</code>，服務結束了。</span></li>
 <li><b class="n">2</b><span>呼叫的人只知道對方斷線，不知道為什麼。</span></li>
@@ -412,7 +411,7 @@ sleep 1
 grep '/tmp/bc' /tmp/bc/trace.txt | sed 's/AT_FDCWD<[^&gt;]*&gt;/AT_FDCWD/'</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>openat(AT_FDCWD, "/tmp/bc/new", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory) <b class="n">1</b>
 openat(AT_FDCWD, "/tmp/bc/new.tmp", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 3&lt;/tmp/bc/new.tmp&gt;
-write(3&lt;/tmp/bc/new.tmp&gt;, "1 bcf6b316-76ea-46aa-9b5e-c1da43"..., 39) = 39 <b class="n">2</b>
+write(3&lt;/tmp/bc/new.tmp&gt;, "1 fde72140-834b-45b2-8a74-a90154"..., 39) = 39 <b class="n">2</b>
 fsync(3&lt;/tmp/bc/new.tmp&gt;)               = 0 <b class="n">3</b>
 rename("/tmp/bc/new.tmp", "/tmp/bc/new") = 0 <b class="n">4</b>
 openat(AT_FDCWD, "/tmp/bc", O_RDONLY|O_CLOEXEC|O_DIRECTORY) = 3&lt;/tmp/bc&gt;
@@ -455,11 +454,29 @@ fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 <tr><td><code>std::ofstream</code></td><td>沒有辦法 <code>fsync</code>，也問不到失敗的原因</td></tr>
 <tr><td><code>QSaveFile</code></td><td>Qt 裡做這件事的就是它，也是先寫暫存檔再改名。但 BMC 的 flash 很小，不會為了存一個數字放進 Qt</td></tr>
 </tbody></table>
+<h3>試試看：在每一步各砍它一次</h3>
+<p>隨機的時間點很難剛好砍在關鍵的那幾微秒。<code>strace</code> 還會另一招：程式走到指定的那個系統呼叫時，送它一個 <code>SIGKILL</code>。每次都從「7，boot-a」開始，這次的 boot ID 是 <code>boot-b</code>：</p>
+<div class="cmd"><pre>echo boot-b &gt; /tmp/bc/boot_id
+for step in write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
+  echo '7 boot-a' &gt; /tmp/bc/cut
+  strace -o /dev/null -P /tmp/bc/cut -P /tmp/bc/cut.tmp -P /tmp/bc \
+    -e trace=write,fsync,rename -e inject=${step%%:*}:signal=KILL:${step#*:} \
+    build-counter/boot-counter /tmp/bc/cut /tmp/bc/boot_id
+  echo "砍在 $step，次數檔是：$(cat /tmp/bc/cut)"
+done</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略「Killed」的那幾行）</span><pre>砍在 write:when=1，次數檔是：7 boot-a <b class="n">1</b>
+砍在 fsync:when=1，次數檔是：7 boot-a
+砍在 rename:when=1，次數檔是：7 boot-a
+砍在 fsync:when=2，次數檔是：8 boot-b <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>改名之前的每一步，次數檔都還是舊的那一行。</span></li>
+<li><b class="n">2</b><span>改名之後，就是新的。<strong class="good">沒有任何一次是空的或只有半行。</strong></span></li>
+</ol>
 <div class="box"><h4>這件事驗證到什麼程度</h4>
 <table class="nw">
 <thead><tr><th>怎麼測</th><th>證明了什麼</th></tr></thead>
 <tbody>
-<tr><td>一直歸零，隨機時間 <code>kill -9</code>，40 次</td><td>程式在任何時候突然消失，檔案都是完整的一行</td></tr>
+<tr><td>在存檔的每一步各砍一次</td><td>程式不管死在哪一步，檔案都是完整的一行</td></tr>
 <tr><td>限制檔案大小，讓寫入到一半失敗</td><td>舊的內容還在，暫存檔有刪掉</td></tr>
 <tr><td><code>strace</code> 看順序</td><td><code>fsync</code> 真的在改名之前</td></tr>
 <tr><td class="warn">真的斷電</td><td class="warn">沒有測過</td></tr>
@@ -470,7 +487,7 @@ fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">怎麼安全地更新一個設定檔，斷電也不會壞？</p>
-<p>不要改原本的檔案。寫一個暫存檔在同一個目錄，<code>fsync</code> 它，再 <code>rename</code> 蓋過去，最後 <code>fsync</code> 那個目錄。<code>rename</code> 保證看到的不是舊的就是新的，<code>fsync</code> 保證內容比名字先到磁碟。我在開機計數器這樣做，用 <code>kill -9</code> 打斷 40 次，檔案都是完整的，再用 <code>strace</code> 確認順序。代價是每次存檔要等磁碟，也多寫一次 flash，所以只在值真的變了才存。</p></div>
+<p>不要改原本的檔案。寫一個暫存檔在同一個目錄，<code>fsync</code> 它，再 <code>rename</code> 蓋過去，最後 <code>fsync</code> 那個目錄。<code>rename</code> 保證看到的不是舊的就是新的，<code>fsync</code> 保證內容比名字先到磁碟。我在開機計數器這樣做，用 <code>strace</code> 在每一步各砍一次程式，檔案都是完整的，也確認了順序。代價是每次存檔要等磁碟，也多寫一次 flash，所以只在值真的變了才存。</p></div>
 
 <h2 id="s8">5.8 驗收：從外面檢查</h2>
 <h3>先跑一次：完整的驗收</h3>
@@ -491,14 +508,14 @@ fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 | 次數檔內容損壞 | 從 1 開始，壞掉的檔案留在 count.corrupt | ✅ |
 | 次數檔讀不到 | 不啟動，結束碼 1 | ✅ |
 | 存檔的順序 | write fsync rename fsync目錄 | ✅ | <b class="n">5</b>
-| 寫檔途中 kill -9，40 次 | 次數檔不完整 0 次 | ✅ |
+| 在存檔的五個步驟各砍一次 | 次數檔裡是 7 7 7 7 8，再啟動都是 8 | ✅ |
 | ASan 和 UBSan：D-Bus 上看得到的介面 | Count、Reset、Cleared | ✅ | <b class="n">6</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>規則、格式和存檔的單元測試。</span></li>
 <li><b class="n">2</b><span class="good"><strong>ASan 和 UBSan 沒有任何回報。</strong></span></li>
 <li><b class="n">3</b><span>ROADMAP 的驗收標準：讀得到 <code>Count</code>，呼叫 <code>Reset</code> 之後是 0。</span></li>
 <li><b class="n">4</b><span>同一條標準的後半：<code>monitor</code> 看得到 <code>Cleared</code>。</span></li>
-<li><b class="n">5</b><span><a href="#s7">5.7</a> 的順序，由 <code>strace</code> 確認。</span></li>
+<li><b class="n">5</b><span><a href="#s7">5.7</a> 的順序和「每一步各砍一次」，由 <code>strace</code> 確認。</span></li>
 <li><b class="n">6</b><span>從這列開始，D-Bus 上的檢查用開著 sanitizer 的版本再做一次。</span></li>
 </ol>
 
@@ -525,7 +542,7 @@ fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 <details><summary>服務當掉，systemd 把它叫起來，<code>Count</code> 會變嗎？它怎麼知道的？</summary><p>不會。檔案裡記著上次加一時的 boot ID，和現在的相同，就代表沒有重開機。</p></details>
 <details><summary>為什麼 <code>Count</code> 有變時，不用自己發 <code>PropertiesChanged</code>？</summary><p>產生的 <code>count(值)</code> 會比較新舊，有變就發。只有自己定義的 <code>Cleared</code> 要自己呼叫。</p></details>
 <details><summary>暫存檔為什麼要和次數檔放在同一個目錄，不放 <code>/tmp</code>？</summary><p><code>rename()</code> 不能跨檔案系統，而 <code>/tmp</code> 常常是另一個。跨過去就只能複製，複製到一半斷電，又是半個檔案。</p></details>
-<details><summary><code>kill -9</code> 40 次都沒事，為什麼還不能說「斷電也沒事」？</summary><p><code>kill</code> 只殺掉程式，kernel 還活著，會把手上的資料寫完。斷電時 kernel 手上的資料也沒了，那才是 <code>fsync</code> 要擋的情況。</p></details>
+<details><summary>在每一步砍掉程式都沒事，為什麼還不能說「斷電也沒事」？</summary><p><code>kill</code> 只殺掉程式，kernel 還活著，會把手上的資料寫完。斷電時 kernel 手上的資料也沒了，那才是 <code>fsync</code> 要擋的情況。</p></details>
 
 <nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><span class="off">Step 6 →</span></nav>
 </div>

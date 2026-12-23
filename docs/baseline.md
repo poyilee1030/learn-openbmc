@@ -343,7 +343,24 @@ scripts/accept-step05.sh
 
 ### 大小和時間
 
-@@SIZE@@
+x86-64，`--buildtype=minsize`，再用 `strip` 拿掉除錯資訊：
+
+| 檔案 | byte |
+| --- | --- |
+| `boot-counter` | 72,016 |
+| `libsdbusplus.so`，BMC 上所有服務共用一份 | 1,373,440 |
+
+GitHub 的 4 核心機器：
+
+| 動作 | 秒 |
+| --- | --- |
+| 第一次編譯，含 sdbusplus，不含下載 | 18.0 |
+| 只改 `main.cpp` 再編 | 1.5 |
+| 只改 `counter.cpp` 再編 | 0.9 |
+| `accept-step05.sh` 從頭跑 | 約 50 |
+| 同一個編譯目錄再跑一次 | 約 10 |
+
+**容差：** 都只量了一次。換編譯器或 sdbusplus 的版本就重量，秒數跟著機器走，只看數量級。
 
 ### 給 Step 7 的對照
 
