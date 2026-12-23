@@ -217,10 +217,15 @@ class SensorPath(unittest.TestCase):
 
     def test_between_two_steps_rounds_down(self):
         # 0.5 度一格：42.3 度讀到 42。零下也是往下，-10.3 度讀到 -10.5，不是 -10
-        for value, seen in ((42.3, 42), (42.999, 42.5), (-10.3, -10.5), (0.4, 0), (-0.4, -0.5), (127.9, 127.5)):
+        for value, seen in ((42.3, 42), (42.999, 42.5), (-10.3, -10.5), (0.4, 0), (-0.4, -0.5), (127.9, 127.5),
+                            (-0.001, 0)):  # 最後一個比 1/256 度還小，在 QEMU 裡就已經是 0 了
             with self.subTest(value=value):
                 self.assertEqual(self.ask(value), 0, self.out + self.err)
                 self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
+
+    def test_shows_what_qemu_really_stored(self):
+        self.assertEqual(self.ask(42.3), 0, self.err)
+        self.assertEqual(self.rows()[0]["QEMU"][0], 42.296)
 
     def test_reports_when_each_layer_changed(self):
         self.change(delay={"sysfs": 0.0, "dbus": 0.5, "redfish": 1.0})

@@ -65,7 +65,7 @@ for _ in {1..10}; do
     sleep 3
 done
 failed=$(bmc 'systemctl --failed --no-legend --no-pager') || answered=1
-[ $answered -eq 0 ] && [ -z "$failed$jobs" ]
+[ "$answered" -eq 0 ] && [ -z "$failed$jobs" ]
 ok=$?
 [ $ok -eq 0 ] || echo "$failed$jobs" >&2
 row "沒有卡住的服務" "失敗 $(grep -c . <<< "$failed") 個，還在等的 $(grep -c . <<< "$jobs") 個" $ok
