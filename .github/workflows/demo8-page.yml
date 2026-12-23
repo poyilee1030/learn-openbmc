@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [page, break, webui]}}
+    strategy: {fail-fast: false, matrix: {what: [break]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
@@ -24,6 +24,6 @@ jobs:
           M=~/openbmc-lab/build/evb-learn.static.mtd; cat ~/openbmc-lab/build/evb-learn.txt; grep -m1 'model name' /proc/cpuinfo
           case ${{ matrix.what }} in
             page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
-            break) sudo apt-get install -y -qq sshpass qemu-system-arm > /dev/null; cp ~/demo/demo/explore3.sh .; bash explore3.sh "$(command -v qemu-system-arm)" $M ;;
+            break) sudo apt-get install -y -qq sshpass qemu-system-arm > /dev/null; cp ~/demo/demo/explore4.sh .; bash explore4.sh "$(command -v qemu-system-arm)" $M ;;
             webui) sudo apt-get install -y -qq sshpass qemu-system-arm python3-pip > /dev/null; pip install -q --break-system-packages playwright; scripts/boot-bmc.sh -M ast2600-evb $M -- bash ~/demo/v/webui.sh ;;
           esac
