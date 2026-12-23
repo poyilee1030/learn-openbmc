@@ -161,7 +161,9 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
 
     # --- 讀不到 ---
     mkdir "$work/dir"
-    "$BIN" "$work/dir" 2> "$DIR/stderr"
+    # 應該馬上結束。它要是跑起來了，timeout 會停掉它，結束碼是 124。
+    # --foreground 讓它留在同一個 process group，按 Ctrl+C 時才會一起關掉
+    timeout --foreground 10 "$BIN" "$work/dir" 2> "$DIR/stderr"
     code=$?
     [ $code -eq 1 ] && grep -qF "$work/dir" "$DIR/stderr" && ! ready
     row "${label}次數檔讀不到" "不啟動，結束碼 $code" $?
@@ -172,14 +174,15 @@ killed_while_saving() { # 在存檔的每一步各砍一次，次數檔都要是
     mkdir "$work"
     # strace 可以指定在哪一個系統呼叫送 SIGKILL，比隨機的時間點可靠：
     # 直接改寫檔案的話，檔案是空的時間只有幾微秒，隨機砍很難碰到。
-    # openat 的第一次是讀舊的次數檔，第二次才是建立暫存檔
-    for step in openat:when=2 write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
+    # openat 的前兩次是讀舊的次數檔和打開目錄，第三次才是建立暫存檔
+    for step in openat:when=3 write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
         printf '7 boot-a\n' > "$work/count"
         echo boot-b > "$DIR/boot_id"
-        strace -o /dev/null -P "$work/count" -P "$work/count.tmp" -P "$work" \
+        timeout --foreground 10 strace -o /dev/null -P "$work/count" -P "$work/count.tmp" -P "$work" \
             -e trace=openat,write,fsync,rename -e "inject=${step%%:*}:signal=KILL:${step#*:}" \
             "$BIN" "$work/count" "$DIR/boot_id" 2> /dev/null
-        [ $? -eq 137 ] || code=1 # 137 是被 SIGKILL 結束。不是的話，那一步根本沒有發生
+        # 137 是被 SIGKILL 結束。那一步沒有發生的話，它會一直跑到 timeout，是 124
+        [ $? -eq 137 ] || code=1
         seen+="$(cut -d' ' -f1 "$work/count" | paste -sd,) "
         case $(cat "$work/count"; echo end) in
             $'7 boot-a\nend' | $'8 boot-b\nend') ;;
@@ -190,6 +193,35 @@ killed_while_saving() { # 在存檔的每一步各砍一次，次數檔都要是
         stop
     done
     row "在存檔的五個步驟各砍一次" "次數檔裡是 ${seen% }，再啟動都是 8" $code
+}
+
+failed_fsync() { # 讓 Reset 途中的 fsync 失敗。回報的結果要和次數檔裡的相同
+    local work=$DIR/fsync i a b code=0 result=""
+    mkdir "$work"
+    echo boot-a > "$DIR/boot_id"
+    # 啟動時存一次檔，用掉兩次 fsync。Reset 的第三次是暫存檔，第四次是目錄
+    for i in 3 4; do
+        rm -f "$work/count"
+        strace -o /dev/null -e trace=fsync -e inject=fsync:error=EIO:when=$i \
+            "$BIN" "$work/count" "$DIR/boot_id" 2> "$DIR/stderr" &
+        SERVER=$!
+        for ((a = 0; a < 100; a++)); do ready && break; sleep 0.1; done
+        reset > /dev/null
+        b=$?
+        a=$(count)
+        [ "$(cut -d' ' -f1 "$work/count")" = "${a#t }" ] || code=1
+        case $i in
+            3) [ "$b,$a" = "1,t 1" ] || code=1 ;;
+            4) [ "$b,$a" = "0,t 0" ] || code=1
+               grep -q '斷電後可能變回舊的' "$DIR/stderr" || code=1 ;;
+        esac
+        result+="${a#t } "
+        # 要砍的是 strace 底下的那一個。它結束了，strace 就跟著結束
+        pkill -9 -P $SERVER
+        stop
+    done
+    [ $code -eq 0 ] || cat "$DIR/stderr" >&2
+    row "Reset 途中 fsync 失敗，暫存檔和目錄各一次" "Count 是 ${result% }，都和次數檔相同" $code
 }
 
 save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、改名、fsync 目錄
@@ -223,6 +255,7 @@ if [ "${1:-}" = --on-the-bus ]; then
     on_the_bus ""
     save_order
     killed_while_saving
+    failed_fsync
     BIN=$4/boot-counter
     on_the_bus "ASan 和 UBSan："
     exit 0
@@ -236,7 +269,15 @@ for tool in git g++ meson pkg-config busctl dbus-run-session strace mktemp; do
     command -v $tool > /dev/null || { echo "找不到 $tool。$HINT" >&2; exit 2; }
 done
 DIR=$(mktemp -d) || exit 2
-trap 'rm -rf "$DIR"' EXIT
+INNER= # 在臨時的 bus 上跑的那一半。它有自己的 process group，離開時整組關掉
+cleanup() {
+    if [ -n "$INNER" ]; then
+        kill -- "-$INNER" 2> /dev/null
+        wait "$INNER" 2> /dev/null
+    fi
+    rm -rf "$DIR"
+}
+trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -282,8 +323,12 @@ fi
 unit_tests "單元測試" plain
 unit_tests "單元測試，開 ASan 和 UBSan" sanitized
 
-dbus-run-session -- "$0" --on-the-bus "$DIR" "$BUILD/plain" "$BUILD/sanitized" &
-wait $!
+# 放到背景再 wait，收到 Ctrl+C 才能馬上處理。setsid 讓它自己一組，
+# 不然背景的程式不理 Ctrl+C，會留在那裡繼續跑
+setsid dbus-run-session -- "$0" --on-the-bus "$DIR" "$BUILD/plain" "$BUILD/sanitized" &
+INNER=$!
+wait $INNER
 code=$?
+INNER=
 [ $code -eq 0 ] || row "臨時的 D-Bus" "中途停下，結束碼 $code" 1
 finish
