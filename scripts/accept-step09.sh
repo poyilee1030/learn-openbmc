@@ -174,20 +174,22 @@ heard=$(grep -o '[A-Za-z]*Alarm[HL][a-z]* [開解][始除]' <<< "$SAID" | xargs)
 ok=$?
 row "看不懂的 Severity" "函式庫不收；D-Bus：$heard" $ok
 
-# 同一個警告設兩次：函式庫不收，hwmontempsensor 會當掉。systemd 試幾次就放棄，感測器整顆不見
+# 同一個警告設兩次：函式庫不收，hwmontempsensor 一直當掉，感測器整顆不見。
+# 不等 systemd 放棄：30 秒內啟動第三次才會被拒絕，QEMU 慢的時候湊不到，會一直重試下去
 configure 's/"Severity": 1/"Severity": 0/' 不等
-for _ in {1..30}; do
-    state=$(bmc 'systemctl show -p ActiveState -p Result --value xyz.openbmc_project.hwmontempsensor' | xargs)
-    [[ $state != *failed* ]] || break
-    sleep 1
+for _ in {1..40}; do
+    crashes=$(bmc "journalctl -b -o cat -u xyz.openbmc_project.hwmontempsensor | grep -c 'terminate called'")
+    [ "${crashes:-0}" -lt 2 ] || break
+    sleep 2
 done
 code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://127.0.0.1:2443$REDFISH")
 "$BUILD/threshold-replay" "Severity=0,Direction=greater than,Value=80" \
     "Severity=0,Direction=greater than,Value=90" < /dev/null 2> /dev/null
 refused=$?
-[[ $state == *failed* ]] && [ "$code" = 404 ] && [ $refused -eq 1 ]
+# 服務不在時是 404，剛啟動又還沒當掉時是 500
+[ "${crashes:-0}" -ge 2 ] && [[ $code == 404 || $code == 500 ]] && [ $refused -eq 1 ]
 ok=$?
-row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor：$state，Redfish 回 $code" $ok
+row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor 當掉 ${crashes:-0} 次，Redfish 回 $code" $ok
 
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"

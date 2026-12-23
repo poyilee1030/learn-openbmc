@@ -102,11 +102,13 @@ command=${!#}
 command=${command//\/usr\/share\/entity-manager\/configurations\/learn-openbmc/$FAKE_DIR/bmc}
 command=${command//\/tmp\/original.json/$FAKE_DIR/bmc/original}
 command=${command//\/var\/configuration/$FAKE_DIR/bmc}
-# 同一個警告設兩次時，真的 hwmontempsensor 會當掉。FAKE_ALIVE 是它沒有當掉
-systemctl() {
-    if [ "$1" != show ]; then echo "$*" >> "$FAKE_DIR/systemctl"
-    elif [ -z "$FAKE_ALIVE" ] && [ "$(grep -c '"Severity": 0' "$FAKE_DIR/bmc/qemu-ast2600-evb.json")" = 2 ]; then echo core-dump; echo failed
-    else echo success; echo active; fi
+systemctl() { echo "$*" >> "$FAKE_DIR/systemctl"; }
+# 同一個警告設兩次時，真的 hwmontempsensor 會一直當掉。每看一次 log 多一次，最多 FAKE_CRASHES 次
+journalctl() {
+    [ "$(grep -c '"Severity": 0' "$FAKE_DIR/bmc/qemu-ast2600-evb.json")" = 2 ] || return
+    local n=$(($(wc -l < "$FAKE_DIR/crashes" 2> /dev/null || echo 0)))
+    [ $n -ge "${FAKE_CRASHES:-9}" ] || echo "terminate called after throwing" >> "$FAKE_DIR/crashes"
+    cat "$FAKE_DIR/crashes" 2> /dev/null
 }
 busctl() { case $* in *WarningHigh*) echo "d ${FAKE_WARNING:-80}" ;; *) echo "d 90" ;; esac; }
 eval "$command"
@@ -157,7 +159,7 @@ class AcceptStep09(unittest.TestCase):
         shutil.copy(ROOT / "scripts/accept-step09.sh", self.dir / "scripts")
 
     def accept(self, *args, **env):
-        for name in ("asked", "looks", "systemctl", "meson"):
+        for name in ("asked", "looks", "systemctl", "meson", "crashes"):
             (self.dir / name).unlink(missing_ok=True)
         shutil.copy(ROOT / BOARD, self.dir / "bmc")
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir),
@@ -217,8 +219,13 @@ class AcceptStep09(unittest.TestCase):
 
     def test_service_that_survives_a_bad_configuration(self):
         # 那樣的話，docs 裡寫的就過時了，要改的是文件，但驗收要先紅
-        self.rejected(TWICE, FAKE_ALIVE="1")
+        self.rejected(TWICE, FAKE_CRASHES="0")
+        self.rejected(TWICE, FAKE_CRASHES="1")  # 重新啟動之後就好了
         self.rejected(TWICE, FAKE_PAGE="200")
+
+    def test_service_that_is_still_restarting(self):
+        # 慢的 QEMU 上 systemd 不會放棄，剛好在兩次之間問的話是 500
+        self.assertEqual(self.accept(FAKE_PAGE="500"), 0, self.out)
 
     def test_redfish_that_does_not_follow(self):
         self.rejected(CURVE, RANDOM, FILLED, FAKE_HEALTH="OK")
