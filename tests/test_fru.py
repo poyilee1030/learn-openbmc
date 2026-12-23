@@ -262,6 +262,36 @@ class Read(Fru):
         at = start + PRODUCT.index(b"\xc2v1")
         self.bad(fixed(put(GOOD, at, 0xC1), start, start + len(PRODUCT)), "PRODUCT_VERSION")
 
+    def test_leftovers_after_the_end_mark(self):
+        end = 8 + len(BOARD)
+        self.assertEqual(GOOD[end - 2], 0, "這裡本來是補的 0")
+        self.bad(fixed(put(GOOD, end - 2, ord("x")), 8, end), "BOARD", "還有東西")
+
+    def test_header_without_anything_to_read(self):
+        # 開頭每一個都對，但一區都沒有。說「沒有問題」的話，會以為是 BMC 的錯
+        header = bytes([1, 0, 0, 0, 0, 0, 0])
+        self.bad((header + checksum(header)).ljust(256, b"\0"), "沒有")
+
+    def test_byte_that_must_be_zero(self):
+        self.bad(fixed(put(GOOD, 6, 3), 0, 8), "開頭", "0x03")
+
+    def test_fields_the_vendor_added(self):
+        # 規定的欄位後面可以再加自己的。名稱照 fru-device 的 fru_utils.cpp，從 1 開始數
+        mark = BOARD.rindex(0xC1)
+        board = (BOARD[:mark] + b"\xc2hi" + b"\xc1").ljust(5 * 8 - 1, b"\0")
+        board = put(board, 1, 5)
+        header = bytes([1, 0, 0, 1, 1 + 5, 0, 0])
+        self.assertEqual(self.read(header + checksum(header) + board + checksum(board) + PRODUCT), 0, self.err)
+        self.assertEqual(self.fields, {**FIELDS, "BOARD_INFO_AM1": "hi"})
+
+    def test_padding_inside_a_field(self):
+        # 有些工具用空白或 0 補滿固定的長度。fru-device 會拿掉，這裡也要，兩邊的名稱才會相同
+        for padded in (b"SN1 ", b"SN1\0"):
+            with self.subTest(padded=padded):
+                data = GOOD.replace(b"SN01", padded)
+                self.assertEqual(self.read(fixed(data, 8, 8 + len(BOARD))), 0, self.err)
+                self.assertEqual(self.fields["BOARD_SERIAL_NUMBER"], "SN1")
+
     # --- 看不懂的版本和編碼 ---
 
     def test_versions(self):
@@ -283,6 +313,7 @@ class Read(Fru):
 
 class Usage(Fru):
     def test_usage(self):
+        self.file.write_bytes(GOOD)
         for args in ([], ["-x"], [self.file, "extra"], ["-o"]):
             with self.subTest(args=args):
                 self.assertEqual(self.tool(*args), 2)

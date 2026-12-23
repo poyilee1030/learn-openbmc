@@ -60,6 +60,7 @@ look() { # 一次問完三支服務現在有哪些物件，放進 SEEN。連不�
         busctl tree --list xyz.openbmc_project.HwmonTempSensor')
 }
 has() { grep -qx "$1" <<< "$SEEN"; }
+fru_there() { grep -q 'FruDevice/[A-Z]' <<< "$SEEN"; } # 沒有 FRU 的 I2C 裝置也會列在這裡，名稱是數字，例如 4_29
 SENSOR_PATH=/xyz/openbmc_project/sensors/temperature/QEMU_Temp
 BOARD_PATH=/xyz/openbmc_project/inventory/system/board/QEMU_Board
 wait_until() { # wait_until <條件...>：最多等 40 秒，TOOK 是等了幾秒
@@ -73,8 +74,14 @@ wait_until() { # wait_until <條件...>：最多等 40 秒，TOOK 是等了幾�
     TOOK=$((TOOK / 10)).$((TOOK % 10))
     return $ok
 }
-recognised() { has $BOARD_PATH && has $SENSOR_PATH; }
-unrecognised() { ! has $BOARD_PATH && ! has $SENSOR_PATH; }
+# 下面這幾個由 wait_until 呼叫，shellcheck 看不出來
+# shellcheck disable=SC2317
+recognised() { has "$BOARD_PATH" && has "$SENSOR_PATH"; }
+unrecognised() { ! has "$BOARD_PATH" && ! has "$SENSOR_PATH"; }
+# shellcheck disable=SC2317
+is_other() { has /xyz/openbmc_project/FruDevice/Other_Board && unrecognised; }
+# shellcheck disable=SC2317
+reads_nothing() { ! fru_there; }
 stays_unrecognised() { # 多等一下再看：認得的時候，感測器幾秒內就會出現
     sleep 10
     look && unrecognised && [ "$(redfish $BOARD) $(redfish $SENSOR)" = "404 404" ]
@@ -101,7 +108,7 @@ broken area $((8 + $(od -An -tu1 -j 9 -N 1 "$WORK/right.bin") * 8 - 1)) # BOARD 
 FRU_PATH=/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
 
 # 1. 空的 EEPROM
-stays_unrecognised && ! grep -q 'FruDevice/[A-Z]' <<< "$SEEN"
+stays_unrecognised && ! fru_there
 ok=$?
 row "EEPROM 是空的，沒有感測器" "D-Bus 上 $(grep -c "^$BOARD_PATH\|^$SENSOR_PATH" <<< "$SEEN") 個，Redfish 回 $(redfish $SENSOR)" $ok
 
@@ -112,6 +119,7 @@ appeared=$TOOK
 fields=$("$FRU" "$WORK/right.bin")
 names=$(awk '{ print $1 }' <<< "$fields" | xargs)
 said=$(bmc "busctl get-property xyz.openbmc_project.FruDevice $FRU_PATH xyz.openbmc_project.FruDevice $names")
+# shellcheck disable=SC2001
 expected=$(sed 's/^[^ ]*  *\(.*\)/s "\1"/' <<< "$fields")
 [ -n "$said" ] && [ "$said" = "$expected" ]
 same=$?
@@ -127,7 +135,7 @@ ok=$?
 row "EEPROM 裡就是那 256 個 byte" "讀回來 $(stat -c %s "$WORK/seen.bin") byte" $ok
 
 # 3. 別的名稱。等到 D-Bus 上是新的名稱，才知道 BMC 看過了
-write "$WORK/other.bin" && wait_until eval 'has /xyz/openbmc_project/FruDevice/Other_Board && unrecognised'
+write "$WORK/other.bin" && wait_until is_other
 ok=$?
 gone=$TOOK
 [ $ok -eq 0 ] && stays_unrecognised
@@ -144,7 +152,6 @@ refused() { # refused <名稱>：WriteFru 和工具都不收，EEPROM 也沒有�
     before=$(content | sha256sum)
     ! write "$WORK/$1.bin" 2> /dev/null && ! "$FRU" "$WORK/$1.bin" > /dev/null 2>&1 && [ "$(content | sha256sum)" = "$before" ]
 }
-reads_nothing() { ! grep -q 'FruDevice/[A-Z]' <<< "$SEEN"; }
 for kind in header length; do
     [ $kind = header ] && name="開頭的 checksum 錯" || name="長度錯"
     # 先放回對的，後面「不見了」才有意義
