@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [a], qemu: [ubuntu, jenkins], fru: [dev]}}
+    strategy: {fail-fast: false, matrix: {what: [default, none], qemu: [ubuntu, jenkins]}}
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
@@ -17,8 +17,8 @@ jobs:
         with: {name: evb-learn, run-id: "51454090469", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null; Q=$(command -v qemu-system-arm)
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 shellcheck > /dev/null; Q=$(command -v qemu-system-arm)
+          shellcheck scripts/accept-step10.sh scripts/boot-bmc.sh
           if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=./qemu-system-arm; fi
-          if [ ${{ matrix.fru }} = dev ]; then export EXTRA="-device at24c-eeprom,bus=aspeed.i2c.bus.7,address=0x50,rom-size=256"; fi
-          grep -m1 'model name' /proc/cpuinfo; time scripts/boot-bmc.sh -M ast2600-evb -q $Q image/evb-learn.static.mtd -- bash demo/${{ matrix.what }}.sh
-# 2
+          E=; [ ${{ matrix.what }} = default ] || E="-e none"
+          grep -m1 'model name' /proc/cpuinfo; time scripts/boot-bmc.sh -M ast2600-evb $E -q $Q image/evb-learn.static.mtd -- bash demo/pre.sh ${{ matrix.what }}
