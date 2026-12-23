@@ -1,0 +1,15 @@
+name: demo
+on: push
+permissions: {}
+jobs:
+  verbatim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          cp demo-run.sh /tmp/run.sh
+          git clone -q https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc
+          cd ~/learn-openbmc && git checkout -q 396b63de843a517761657c4e15d129025030a2cc
+          yes | bash /tmp/run.sh 2>&1
