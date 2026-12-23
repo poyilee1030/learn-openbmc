@@ -29,7 +29,8 @@ shift
 #   trusting   WriteFru 什麼都收           careful  WriteFru 也看開頭的 checksum
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
 #   forgets    重開機後 EEPROM 是空的       away     重開機後永遠沒有回來
-#   down       每次問物件都斷線             no-redfish  Redfish 上沒有
+#   down       每次問物件都斷線             no-redfish  Redfish 上一直沒有
+#   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  反過來，D-Bus 照實，Redfish 上一直有
 SSHPASS = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys
 from pathlib import Path
@@ -56,10 +57,11 @@ def known():
     if bug == "sticky" and (right or sticky.exists()):
         sticky.touch()
         return True
-    return bug == "always" or right and bug != "blind"
+    return bug in ("always", "dbus-only") or right and bug != "blind"
 
 if "curl" in sys.argv[0]:
-    print(200 if known() and bug != "no-redfish" else 404, end="")
+    there = known() and bug not in ("no-redfish", "dbus-only")
+    print(200 if there or bug == "redfish-only" else 404, end="")
 elif "busctl tree" in command:
     if bug == "down":
         sys.exit(255)
@@ -186,6 +188,11 @@ class AcceptStep10(unittest.TestCase):
 
     def test_redfish_matters_too(self):
         self.assertIn("名稱對，感測器出現", self.rejected("no-redfish"))
+
+    def test_both_sides_must_say_it_is_gone(self):
+        for bug in ("dbus-only", "redfish-only"):
+            with self.subTest(bug=bug):
+                self.rejected(bug, "EEPROM 是空的，沒有感測器", "換成別的名稱，感測器不見", "名稱後面多一個 2，也不認")
 
     def test_bmc_that_does_not_answer(self):
         # 什麼都沒說，不能當成「沒有感測器」
