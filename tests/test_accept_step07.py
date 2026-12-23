@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""scripts/accept-step07.sh 的測試：驗收會不會放過不該放過的東西。BMC 是假的，約半分鐘跑完。
+
+在 repo 根目錄執行：python3 tests/test_accept_step07.py
+"""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NAME = "io.github.poyilee1030.BootCounter"
+ADDED = ("/etc/systemd/system/multi-user.target.wants/boot-counter.service,/usr/bin/boot-counter,"
+         f"/usr/lib/systemd/system/boot-counter.service,/usr/share/dbus-1/system.d/{NAME}.conf")
+
+# 假的 boot-bmc.sh。image 的內容是「種類 次數」，learn 的每次開機都把次數加一，和真的服務一樣。
+# $FAKE_DIR/<種類>.times 一行一次開機：登入提示 Ready
+BOOT = r"""#!/bin/bash
+keep=
+while [ $# -gt 0 ]; do
+    case $1 in -k) keep=1; shift ;; -q) echo "$2" >> "$FAKE_DIR/qemus"; shift 2 ;; *) break ;; esac
+done
+image=$1
+shift 2
+[ -z "$FAKE_ENV" ] || exit 2
+export BMC=$FAKE_DIR/bmc FAKE_FLASH=$image
+if [ -z "$keep" ]; then cp "$image" "$FAKE_DIR/copy"; FAKE_FLASH=$FAKE_DIR/copy; fi
+read -r kind _ < "$FAKE_FLASH"
+echo "$kind $(basename "$image")${keep:+ kept}" >> "$FAKE_DIR/boots"
+[ "$kind" != "$FAKE_NOT_READY" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
+n=$(grep -c "^$kind $(basename "$image")" "$FAKE_DIR/boots")
+read -r login ready < <(sed -n "${n}p" "$FAKE_DIR/$kind.times" 2> /dev/null)
+echo "login: ${login:-70.0} 秒"
+echo "Ready: ${ready:-85.0} 秒"
+rm -rf "$BMC"; mkdir "$BMC"
+"$FAKE_DIR/power-on"
+"$@" || exit 1
+"""
+
+# 一次開機：新的開機編號，服務啟動，次數加一
+POWER_ON = r"""#!/bin/bash
+echo $RANDOM$RANDOM > "$BMC/boot_id"
+[ -z "$FAKE_SAME_ID" ] || echo same > "$BMC/boot_id"
+echo 200 > "$BMC/pid"
+echo 0 > "$BMC/restarts"
+read -r kind count < "$FAKE_FLASH"
+[ "$kind" = learn ] || exit 0
+echo "learn $((count + ${FAKE_STEP:-1}))" > "$FAKE_FLASH"
+"""
+
+# 假的 sshpass：BMC 會怎麼回答
+SSHPASS = r"""#!/bin/bash
+[ ! -e "$BMC/off" ] || exit 255
+read -r kind count < "$FAKE_FLASH"
+case "$*" in
+    *boot_id*) cat "$BMC/boot_id" ;;
+    *obmcutil*state*) echo "CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready" ;;
+    *get-property*Count*) [ "$kind" = learn ] && [ ! -e "$BMC/dead" ] || exit 1; echo "t $count" ;;
+    *call*Reset*)
+        [ -z "$FAKE_RESET_FAILS" ] || exit 1
+        [ -n "$FAKE_RESET_LIES" ] || echo "learn 0" > "$FAKE_FLASH" ;;
+    *reboot*) "$FAKE_DIR/power-on"; exit 255 ;; # 連線會斷掉
+    *"kill -9 $(cat "$BMC/pid")"*)
+        if [ -n "$FAKE_STAYS_DEAD" ]; then touch "$BMC/dead"; echo 0 > "$BMC/pid"; exit 0; fi
+        [ -z "$FAKE_KILL_COUNTS" ] || echo "learn $((count + 1))" > "$FAKE_FLASH"
+        echo 300 > "$BMC/pid"; echo 1 > "$BMC/restarts" ;;
+    *show*MainPID*) cat "$BMC/pid" ;;
+    *show*NRestarts*) cat "$BMC/restarts" ;;
+    *show*ActiveState*) if [ -e "$BMC/dead" ]; then echo failed; else echo active; fi ;;
+    *show*ActiveEnter*) echo 61000000 ;;
+    *show*ExecMainStart*) echo 60500000 ;;
+    *) echo "沒想到會有這個指令：$*" >&2; exit 1 ;;
+esac
+"""
+
+# 斷電。真的是砍掉 QEMU，這裡是之後都連不上
+PKILL = r"""#!/bin/bash
+echo "$*" >> "$FAKE_DIR/cuts"
+touch "$BMC/off"
+"""
+
+# 假的 flash-replay：Reset 途中寫了 3 筆，第 2 筆寫完才算換好。FAKE_CUT 是斷在各個位置之後的次數
+REPLAY = r"""#!/bin/bash
+if [ $# -eq 1 ]; then
+    read -r _ count < "$FAKE_FLASH"
+    if [ "$count" = 0 ]; then echo 13; else echo 10; fi
+    exit 0
+fi
+echo "$3" >> "$FAKE_DIR/points"
+counts=(${FAKE_CUT:-3 3 0 0})
+echo "learn ${counts[$(($3 - 10))]}" > "$4"
+"""
+
+DIFF = r"""#!/bin/bash
+files=${FAKE_ADDED-$FAKE_EXPECTED}
+[ "$files" != broken ] || { echo "不是 image" >&2; exit 2; }
+echo "已知  不同：/usr/lib/os-release  內容（時間）"
+[ -z "$files" ] || tr , '\n' <<< "$files" | sed 's/^/只在後者  /'
+[ -z "$FAKE_CHANGED" ] || echo "不同  $FAKE_CHANGED  內容，大小都是 9 byte"
+echo "檔案系統：總共 2662 個，2657 個相同"
+exit 1
+"""
+
+ACCEPT = r"""#!/bin/bash
+echo "$(basename "$0") $2" >> "$FAKE_DIR/accepts"
+echo "| 前一步的表 | x | ✅ |"
+[ "$(basename "$0")" != "$FAKE_BROKEN_STEP" ]
+"""
+
+
+class AcceptStep07(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        repo = self.dir / "repo"
+        for name, text in (("repo/scripts/boot-bmc.sh", BOOT), ("repo/tools/image-diff", DIFF),
+                           ("repo/tools/flash-replay", REPLAY), ("repo/bin/sshpass", SSHPASS),
+                           ("repo/bin/pkill", PKILL), ("repo/bin/sleep", "#!/bin/bash\n"),
+                           ("repo/scripts/accept-step03.sh", ACCEPT), ("repo/scripts/accept-step04.sh", ACCEPT),
+                           ("power-on", POWER_ON)):
+            path = self.dir / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            path.chmod(0o755)
+        shutil.copy(ROOT / "scripts/accept-step07.sh", repo / "scripts")
+        self.script = repo / "scripts/accept-step07.sh"
+        self.plain, self.learn = self.dir / "plain.mtd", self.dir / "learn.mtd"
+        self.make_image(self.plain, "plain", 21_000_000)
+        self.make_image(self.learn, "learn", 21_030_000)
+        self.env = dict(os.environ, FAKE_DIR=str(self.dir), FAKE_EXPECTED=ADDED,
+                        PATH=f"{repo}/bin:{os.environ['PATH']}")
+
+    @staticmethod
+    def make_image(path, kind, used):
+        # 第一行給假的 BMC 看。squashfs 從 4864 KiB 開始，第 40 個 byte 起的 8 個是它用了多大
+        data = bytearray(4864 * 1024 + 96)
+        text = f"{kind} 0\n".encode()
+        data[:len(text)] = text
+        data[4864 * 1024:4864 * 1024 + 4] = b"hsqs"
+        data[4864 * 1024 + 40:4864 * 1024 + 48] = used.to_bytes(8, "little")
+        path.write_bytes(data)
+
+    def run_script(self, *options, images=None, **env):
+        done = subprocess.run([self.script, *options, "qemu", *(images or (self.plain, self.learn))],
+                              env=dict(self.env, **env), capture_output=True, text=True, timeout=100)
+        self.out, self.err = done.stdout, done.stderr
+        return done.returncode
+
+    def failed(self):
+        return [line.split("|")[1].strip() for line in self.out.splitlines() if "❌" in line]
+
+    def lines(self, name):
+        path = self.dir / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def assert_only(self, *rows):
+        self.assertEqual(self.failed(), list(rows), self.out + self.err)
+
+    def test_all_good(self):
+        self.assertEqual(self.run_script(), 0, self.out + self.err)
+        self.assert_only()
+        self.assertIn("1、2、3", self.out)
+
+    def test_original_images_are_not_touched(self):
+        before = self.plain.read_bytes(), self.learn.read_bytes()
+        self.run_script("-n", "1")
+        self.assertEqual((self.plain.read_bytes(), self.learn.read_bytes()), before)
+
+    def test_boots_take_turns(self):
+        self.assertEqual(self.run_script("-n", "2"), 0, self.out + self.err)
+        self.assertEqual(self.lines("boots")[:4], ["plain plain.mtd", "learn learn.mtd"] * 2)
+
+    def test_reboot_does_not_count(self):
+        # 用同一個開機編號，服務不會加一。這裡是「重開機之後編號沒換」，所以要說連開機都沒發生
+        self.assertEqual(self.run_script("-n", "1", FAKE_SAME_ID="1"), 1)
+        self.assertIn("重開機兩次", self.failed())
+
+    def test_counts_twice_per_boot(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_STEP="2"), 1)
+        self.assertIn("重開機兩次", self.failed())
+
+    def test_not_restarted(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_STAYS_DEAD="1"), 1)
+        self.assertIn("kill -9 之後", self.failed())
+
+    def test_restart_counts(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_KILL_COUNTS="1"), 1)
+        self.assertIn("kill -9 之後", self.failed())
+
+    def test_reset_fails(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_RESET_FAILS="1"), 1)
+        self.assertIn("Reset 之後馬上斷電", self.failed())
+
+    def test_reset_was_not_on_the_flash_yet(self):
+        # 說成功了，斷電之後卻是舊的次數
+        self.assertEqual(self.run_script("-n", "1", FAKE_RESET_LIES="1"), 1)
+        self.assertIn("Reset 之後馬上斷電", self.failed())
+
+    def test_every_write_is_a_place_to_cut(self):
+        self.assertEqual(self.run_script("-n", "1"), 0, self.out + self.err)
+        self.assertEqual(self.lines("points"), ["10", "11", "12", "13"])
+
+    def test_half_a_file_after_a_cut(self):
+        # 內容損壞時服務從 1 開始數，和 Reset 成功之後一樣是 1。順序不對，才看得出來
+        self.assertEqual(self.run_script("-n", "1", FAKE_CUT="3 0 3 0"), 1)
+        self.assert_only("在 Reset 的每一筆寫入之間斷電")
+
+    def test_wrong_count_after_a_cut(self):
+        for counts in ("3 3 7 0", "3 3 3 3", "0 0 0 0"):
+            (self.dir / "boots").unlink(missing_ok=True)
+            self.assertEqual(self.run_script("-n", "1", FAKE_CUT=counts), 1, counts)
+            self.assert_only("在 Reset 的每一筆寫入之間斷電")
+
+    def test_extra_file(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_ADDED=ADDED + ",/usr/bin/boot-counter-test"), 1)
+        self.assert_only("多了哪些檔案")
+        self.assertIn("boot-counter-test", self.out)
+
+    def test_missing_file(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_ADDED=ADDED.replace("/usr/bin/boot-counter,", "")), 1)
+        self.assert_only("多了哪些檔案")
+
+    def test_changed_file(self):
+        # 加自己的 layer 不該改到別人的檔案
+        self.assertEqual(self.run_script("-n", "1", FAKE_CHANGED="/usr/bin/bmcweb"), 1)
+        self.assert_only("多了哪些檔案")
+
+    def test_too_big(self):
+        self.make_image(self.learn, "learn", 22_000_000)
+        self.assertEqual(self.run_script("-n", "1"), 1)
+        self.assert_only("image 大了多少")
+
+    def test_smaller(self):
+        self.make_image(self.learn, "learn", 20_000_000)
+        self.assertEqual(self.run_script("-n", "1"), 1)
+        self.assert_only("image 大了多少")
+
+    def times(self, image, *lines):
+        (self.dir / f"{image}.times").write_text("\n".join(lines) + "\n")
+
+    def test_boot_time(self):
+        self.times("plain", "70.0 85.0", "71.0 90.0", "70.5 86.0")
+        for learn, code in (("73.5 105.0", 0), ("67.5 70.0", 0), ("73.6 86.0", 1), ("70.0 105.1", 1), ("67.4 86.0", 1)):
+            (self.dir / "boots").unlink(missing_ok=True)
+            self.times("learn", "70.0 86.0", learn, "70.0 86.0")
+            self.assertEqual(self.run_script(), code, learn + self.out)
+            self.assert_only(*["開機時間"] * code)
+
+    def test_new_image_never_gets_ready(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_NOT_READY="learn"), 1)
+        for row in ("開機時間", "第一次開機", "重開機兩次", "kill -9 之後", "Reset 之後馬上斷電"):
+            self.assertIn(row, self.failed())
+
+    def test_old_image_never_gets_ready(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_NOT_READY="plain"), 1)
+        self.assertIn("開機時間", self.failed())
+
+    def test_first_boot_is_one(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_STEP="2"), 1)
+        self.assertIn("第一次開機", self.failed())
+
+    def test_earlier_step_fails(self):
+        for step, name in (("accept-step03.sh", "Step 3 的驗收"), ("accept-step04.sh", "Step 4 的驗收")):
+            (self.dir / "boots").unlink(missing_ok=True)
+            self.assertEqual(self.run_script("-n", "1", FAKE_BROKEN_STEP=step), 1)
+            self.assert_only(name)
+        self.assertEqual(self.lines("accepts")[0], f"accept-step03.sh {self.learn}")
+
+    def test_diff_cannot_run(self):
+        self.assertEqual(self.run_script(FAKE_ADDED="broken"), 2)
+        self.assertFalse(self.lines("boots"))
+
+    def test_environment_problem_stops_at_once(self):
+        self.assertEqual(self.run_script(FAKE_ENV="1"), 2)
+        self.assertFalse(self.lines("accepts"))
+
+    def test_same_image_twice(self):
+        self.assertEqual(self.run_script(images=(self.learn, self.learn)), 2)
+
+    def test_usage(self):
+        for args in ([], ["qemu", self.plain], ["-n", "0", "qemu", self.plain, self.learn],
+                     ["-y", "qemu", self.plain, self.learn], ["qemu", self.dir / "none", self.learn]):
+            done = subprocess.run([self.script, *args], env=self.env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 2, args)
+            self.assertNotEqual(done.stderr, "")
+
+
+if __name__ == "__main__":
+    unittest.main()
