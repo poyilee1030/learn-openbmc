@@ -1,0 +1,29 @@
+name: demo7 accept
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-accept.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  accept:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: step-7, persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool curl qemu-system-arm squashfs-tools > /dev/null
+          mkdir -p ~/openbmc-lab
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-learn, path: /home/runner/openbmc-lab/build, run-id: '51385979891', github-token: '${{ github.token }}'}
+      - run: |
+          echo '@@BLOCK 15'
+          scripts/accept-step07.sh -c 5 qemu-system-arm \
+            ~/openbmc-lab/build/romulus.static.mtd \
+            ~/openbmc-lab/build/romulus-learn.static.mtd 2> /dev/null
+          echo "@@EXIT $?"
