@@ -1,0 +1,20 @@
+name: Step 4 demo
+on:
+  push:
+    branches: [step-4-demo]
+permissions: {}
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b, c]
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm > /dev/null
+          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+      - run: scripts/boot-bmc.sh obmc-phosphor-image-romulus.static.mtd -- bash demo/${{ matrix.part }}.sh
