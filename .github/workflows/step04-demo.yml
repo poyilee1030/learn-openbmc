@@ -4,6 +4,27 @@ on:
     branches: [step-4-demo]
 permissions: {}
 jobs:
+  shot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick fonts-noto-cjk > /dev/null
+          cd docs
+          shot() { google-chrome --headless=new --no-sandbox --hide-scrollbars --virtual-time-budget=8000 --window-size=1240,$3 --screenshot=/tmp/$2.png "file://$PWD/$1" 2>/dev/null; }
+          # 頁面很長，分兩半拍：後半把前幾節藏起來
+          python3 - <<'X'
+          import re
+          s = open('step04.html').read()
+          i, j = s.index('<h2 id="s1">'), s.index('<h2 id="s5">')
+          open('a.html', 'w').write(s[:j] + '</div></body></html>')
+          open('b.html', 'w').write(s[:i] + s[j:])
+          X
+          shot a.html a 15500; shot b.html b 15500; shot index.html index 1400
+          cd /tmp; for x in a b; do convert $x.png -trim +repage -crop 1240x1750 +repage -quality 55 $x-%02d.jpg; done; convert index.png -quality 60 index.jpg
+          for f in *.jpg; do echo "@@FILE $f"; base64 -w 200 $f; echo "@@END"; sleep 1; done
   page:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -12,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1]
     steps:
       - uses: actions/checkout@v5
         with:

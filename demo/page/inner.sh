@@ -21,7 +21,7 @@ echo '@@BLOCK 5'
 tools/redfish-trace; echo "結束碼 $?"
 echo "@@EXIT $?"
 echo '@@BLOCK 6'
-tools/redfish-trace -v | grep -A 3 PowerRestorePolicy
+tools/redfish-trace -v | grep -A 3 Systems.PowerRestorePolicy
 echo "@@EXIT $?"
 echo '@@BLOCK 7'
 tools/redfish-trace /redfish/v1/Systems/system | tail -n +2 |
@@ -48,7 +48,7 @@ echo "@@EXIT $?"
 echo '@@BLOCK 12'
 bmc systemctl stop xyz.openbmc_project.State.Host@0.service
 tools/redfish-trace
-curl -sk -u root:0penBmc -w '狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system |
+curl -sk -u root:0penBmc -w '\n狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system |
   grep -E 'PowerState|"State"|狀態碼'
 bmc systemctl start xyz.openbmc_project.State.Host@0.service
 echo "@@EXIT $?"
