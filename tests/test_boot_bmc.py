@@ -108,6 +108,7 @@ class BootBmc(unittest.TestCase):
     def test_never_ready_reports_last_state(self):
         self.assertEqual(self.run_script("-t", 3, self.image, states="NotReady"), 1)
         self.assertIn("BMCState.NotReady", self.err)
+        self.assertTrue(self.err.endswith("\n"), "console 停在提示符號時，也要換行再把終端機還給你")
         self.assertEqual(self.leftovers(), [])
 
     def test_quiesced_fails_without_waiting(self):

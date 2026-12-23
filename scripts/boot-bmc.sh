@@ -104,6 +104,7 @@ fail() {
         cat "$WORK/qemu.err"
         echo "--- console 最後 15 行，全部在 $WORK/console.log"
         tail -n 15 "$WORK/console.log" | tr -d '\r'
+        echo # console 常停在沒有換行的提示符號，例如 U-Boot 的 ast#
     } >&2
     exit 1
 }
