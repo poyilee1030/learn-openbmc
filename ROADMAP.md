@@ -268,7 +268,7 @@ git clone https://github.com/openbmc/openbmc.git && cd openbmc
 bitbake obmc-phosphor-image
 ```
 
-image 在 `build/romulus/tmp/deploy/images/romulus/`。官方估計第一次要 30 到 120 分鐘，看硬體而定。
+image 在 `build/romulus/tmp/deploy/images/romulus/`。官方估計第一次要 30 到 120 分鐘，看硬體而定。在 4 vCPU 的雲端機器上，320 分鐘還沒編完（見[實測紀錄](#實測紀錄)）。
 
 不再編譯時還原安全設定：
 
@@ -617,8 +617,19 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | Romulus 沒有 Web UI | ✅ 首頁回 401，不是網頁 |
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
-| Step 17 官方單元測試腳本 | ⏳ 沒裝 Python 的 `sh` 套件時失敗；裝了以後重跑中，還沒有結果 |
-| Step 6、8 在免費 runner 上編 `evb-ast2600` | ⏳ 第一次在 1 分鐘內失敗：`zlib-1.4.tar.gz` 下載後 checksum 不符，BitBake 停止。第二次執行中，還沒有結果 |
+| Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
+| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 沒編完，沒有產出 image，見下方說明 |
+
+**編 `evb-ast2600` 的兩次結果**
+
+| 次數 | 結果 | 停在哪裡 |
+| --- | --- | --- |
+| 第 1 次 | 1 分鐘後失敗 | `zlib-1.4.tar.gz` 下載後 checksum 不符。幾分鐘後從五個來源重抓都相符，原因不明 |
+| 第 2 次 | 320 分鐘後中斷 | workflow 自己設的時間上限到了，不是編譯錯誤。當時跑到第 5938 個 task，共 6526 個（約 91%） |
+
+- 第 2 次結束時磁碟用了 97 GB（開始前約 60 GB），還剩 48 GB，所以磁碟夠用，不夠的是時間。
+- 這是 4 vCPU、開了 `rm_work`、幾乎沒有快取的情況。遠超過官方文件寫的 30 到 120 分鐘。
+- 已編好的部分存成約 1.6 GB 的 shared state 快取，下次可以沿用。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
