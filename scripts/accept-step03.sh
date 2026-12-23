@@ -3,10 +3,11 @@
 # 一路問到狀態停下來，最後和 BMC 自己的說法比。結果是 Markdown 表格，印在 stdout。
 # 約三到五分鐘。
 #
-#   scripts/accept-step03.sh [-s 秒] QEMU IMAGE
+#   scripts/accept-step03.sh [-s 秒] [-m 秒] QEMU IMAGE
 #
 #   -s 秒   狀態多久沒有再變，就算停下來了，預設 40。
 #           開機失敗會自己重試，兩次之間最久有 15 秒左右沒有動靜，所以不能太短
+#   -m 秒   最多等多久，預設 300。到了還在變，就算沒過
 #
 # 需要：sudo apt install qemu-system-arm sshpass ipmitool
 #
@@ -17,25 +18,28 @@ usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
 STATUS=$HERE/../tools/bmc-status
 QUIET=40
+MAX=300
 INSIDE=
-while getopts s:x opt; do
+while getopts s:m:x opt; do
     case $opt in
         s) QUIET=$OPTARG ;;
+        m) MAX=$OPTARG ;;
         x) INSIDE=1 ;; # 內部用：BMC 已經開好了，由 boot-bmc.sh 帶著這個選項再叫一次自己
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-[[ $QUIET =~ ^[1-9][0-9]*$ ]] || usage
+[[ $QUIET =~ ^[1-9][0-9]*$ && $MAX =~ ^[1-9][0-9]*$ ]] || usage
 
 if [ -z "$INSIDE" ]; then
     [ $# -eq 2 ] || usage
     command -v ipmitool > /dev/null || { echo "找不到 ipmitool，Ubuntu 用 sudo apt install ipmitool" >&2; exit 2; }
     # 開機、等 Ready、關機都交給 Step 1 的腳本。exec 讓 Ctrl+C 和結束碼直接歸它管
-    exec "$HERE/boot-bmc.sh" -q "$1" "$2" -- "$HERE/accept-step03.sh" -x -s "$QUIET"
+    exec "$HERE/boot-bmc.sh" -q "$1" "$2" -- "$HERE/accept-step03.sh" -x -s "$QUIET" -m "$MAX"
 fi
 
 # --- 從這裡開始，BMC 已經到 Ready ---
+export BMC_PASSWORD=0penBmc # 你的 shell 裡可能設了別台 BMC 的密碼
 FAILED=0
 TABLE=
 row() { # row <檢查> <結果> <符不符合，0 是符合>
@@ -58,29 +62,42 @@ ask() { # 問一次。ANSWER 是「主機 機殼 IPMI」三個說法，CODE 是�
     [ $CODE -le 1 ] || echo "$output" >&2
 }
 
-truth() { # BMC 自己的說法：HOST 和 CHASSIS，還有照它們推出來 bmc-status 該回的結束碼 WANT
-    local state
+truth() { # BMC 自己的說法：HOST 和 CHASSIS，還有照它們換算，bmc-status 該說的 WANT
+    local state system chassis ipmi=off code=1
     state=$(bmc obmcutil state)
     HOST=$(sed -n 's/^CurrentHostState *:.*\.//p' <<< "$state")
     CHASSIS=$(sed -n 's/^CurrentPowerState *:.*\.//p' <<< "$state")
-    case $HOST/$CHASSIS in
-        Off/Off | Running/On) WANT=0 ;;
-        ?*/?*) WANT=1 ;;
-        *) WANT="沒問到" ;; # SSH 失敗，和什麼都不會相等
+    # 換算規則照 bmcweb 的 systems.hpp、chassis.hpp 和 phosphor-host-ipmid 的 chassishandler.cpp，
+    # 不是照 bmc-status，不然它換算錯了也看不出來
+    case $HOST in
+        Running | Quiesced | DiagnosticMode) system=On ;;
+        TransitioningToRunning) system=PoweringOn ;;
+        TransitioningToOff) system=PoweringOff ;;
+        *) system=Off ;;
     esac
+    chassis=${CHASSIS/TransitioningTo/Powering}
+    case $CHASSIS in On | TransitioningToOff) ipmi=on ;; esac
+    case $system/$chassis/$ipmi in On/On/on | Off/Off/off) code=0 ;; esac
+    WANT="$code/$system $chassis $ipmi"
+    [ -n "$HOST" ] && [ -n "$CHASSIS" ] || WANT="沒問到" # SSH 失敗，和什麼都不會相等
 }
 
 # 1. 什麼都還沒動：兩邊都要說關機，BMC 自己也要這樣說
 ask
 truth
-[ "$CODE/$ANSWER" = "0/Off Off off" ] && [ "$HOST/$CHASSIS" = Off/Off ]
+[ "$CODE/$ANSWER" = "0/Off Off off" ] && [ "$WANT" = "0/Off Off off" ]
 row "剛到 Ready" "bmc-status：$ANSWER，結束碼 $CODE；obmcutil：主機 $HOST，機殼 $CHASSIS" $?
 
 # 2. 密碼不對：要說問不到（2），不能說成不一致（1）
-denied=$(BMC_PASSWORD=wrong "$STATUS" 2>&1)
+denied=$(BMC_PASSWORD=wrong "$STATUS" -t 30 2>&1)
 code=$?
-[ $code -eq 2 ] && grep -q '^Redfish 問不到.*401' <<< "$denied" && grep -q '^IPMI 問不到.*Unable to establish' <<< "$denied"
-row "密碼不對" "結束碼 $code，兩邊都說問不到" $?
+if [ $code -eq 2 ] && grep -q '^Redfish 問不到.*401' <<< "$denied" &&
+    grep -q '^IPMI 問不到.*Unable to establish' <<< "$denied"; then
+    row "密碼不對" "結束碼 $code，兩邊都說問不到" 0
+else
+    echo "$denied" >&2
+    row "密碼不對" "結束碼 $code，或原因不是密碼" 1
+fi
 
 # 3. 開機，一路問到停下來。Romulus 在 QEMU 裡開不起來，重點是看兩邊怎麼說
 echo "obmcutil poweron 之後，狀態改變的時間："
@@ -96,7 +113,7 @@ last=
 asked=0
 differed=0
 unanswered=0
-while [ $((SECONDS - changed)) -lt "$QUIET" ] && [ $((SECONDS - start)) -lt 300 ]; do
+while [ $((SECONDS - changed)) -lt "$QUIET" ] && [ $((SECONDS - start)) -lt "$MAX" ]; do
     ask
     asked=$((asked + 1))
     [ $CODE -ne 1 ] || differed=$((differed + 1))
@@ -113,11 +130,15 @@ echo
 [ $differed -gt 0 ] && [ $unanswered -eq 0 ]
 row "開機過程" "問了 $asked 次，$differed 次不一致，$unanswered 次問不到" $?
 
-# 4. 停下來之後，工具的判斷要和 BMC 自己的說法相符。停在 Off 或 Quiesced 都有可能，所以不寫死
-ask
-truth
-[ "$CODE" = "$WANT" ]
-row "停下來之後" "bmc-status：$ANSWER，結束碼 $CODE；obmcutil：主機 $HOST，機殼 $CHASSIS" $?
+# 4. 停下來之後，工具說的三個詞和結束碼，都要和 BMC 自己的說法相符。停在哪裡不一定，所以不寫死
+if [ $((SECONDS - changed)) -ge "$QUIET" ]; then
+    ask
+    truth
+    [ "$CODE/$ANSWER" = "$WANT" ]
+    row "停下來之後" "bmc-status：$ANSWER，結束碼 $CODE；obmcutil：主機 $HOST，機殼 $CHASSIS" $?
+else
+    row "停下來之後" "等了 $MAX 秒還在變，沒辦法比" 1
+fi
 
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"

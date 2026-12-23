@@ -24,7 +24,7 @@ meson setup build threshold && meson test -C build   # Step 2 的函式庫，編
 scripts/accept-step02.sh                             # Step 2 驗收，約半分鐘
 python3 tests/test_accept_step02.py                  # 它自己的測試，約兩分鐘
 python3 tests/test_bmc_status.py                     # Step 3 的工具，用錄下來的 JSON，不用開 BMC
-python3 tests/test_accept_step03.py                  # Step 3 驗收腳本自己的測試，約半分鐘
+python3 tests/test_accept_step03.py                  # Step 3 驗收腳本自己的測試，約一分鐘
 tools/bmc-status -v                                  # 問開著的 BMC，要先裝 ipmitool
 scripts/accept-step03.sh qemu-system-arm IMAGE       # Step 3 驗收，約三到五分鐘
 ```

@@ -1,6 +1,6 @@
 name: Step 3
 
-# 工具和驗收腳本的測試用錄下來的回應，不到一分鐘；驗收用真的 image 開機，約五分鐘。
+# 工具和驗收腳本的測試用錄下來的回應，一分多鐘；驗收用真的 image 開機，約五分鐘。
 # 只在手動觸發，或相關檔案改動時才跑。
 on:
   workflow_dispatch:
@@ -9,6 +9,8 @@ on:
       - .github/workflows/step03.yml
       - tools/bmc-status
       - scripts/accept-step03.sh
+      - scripts/boot-bmc.sh
+      - tests/fakes/ipmitool
       - tests/test_bmc_status.py
       - tests/test_accept_step03.py
       - tests/recorded/**
