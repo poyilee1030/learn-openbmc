@@ -4,7 +4,7 @@ abi <abi/4.0>,
 include <tunables/global>
 
 # flags=(unconfined)：除了下面這一條，不多管它們做什麼，和沒有這份設定時一樣。
-# 路徑要寫實際的位置：最上層的 bitbake 是連結，AppArmor 看的是它指到的地方
-profile openbmc-bitbake @OPENBMC@/{scripts,upstream-layers/bitbake/bin}/* flags=(unconfined) {
+# 路徑要寫實際的位置：最上層的 bitbake 和 scripts 是連結，AppArmor 看的是它指到的地方
+profile openbmc-bitbake @OPENBMC@/upstream-layers/{openembedded-core/scripts,bitbake/bin}/* flags=(unconfined) {
   userns,
 }

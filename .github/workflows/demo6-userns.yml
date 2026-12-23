@@ -36,3 +36,4 @@ jobs:
           sudo apparmor_parser -R /etc/apparmor.d/openbmc-bitbake && sudo rm /etc/apparmor.d/openbmc-bitbake; echo "removed $?"; sudo aa-status | grep openbmc
           cd $D && . setup romulus > /dev/null; bitbake --kill-server; rm -rf tmp/sanity* cache/sanity*; ls conf cache tmp | head -40
           timeout 120 bitbake -p > ~/3.log 2>&1 < /dev/null; echo "rc $?"; grep -i namesp ~/3.log
+# 2
