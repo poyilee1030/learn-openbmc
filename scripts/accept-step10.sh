@@ -146,20 +146,28 @@ write "$WORK/longer.bin" && wait_until has /xyz/openbmc_project/FruDevice/QEMU_L
 ok=$?
 row "名稱後面多一個 2，也不認" "Redfish 回 $(redfish $SENSOR)" $ok
 
-# 4. 壞掉的。BMC 自己的檢查比工具寬，三種都照實際的反應寫死
-refused() { # refused <名稱>：WriteFru 和工具都不收，EEPROM 也沒有被動到
+# 4. 壞掉的。工具三種都說有問題，BMC 不是，所以照實際的反應寫死。上游改了的話會紅，文件也要跟著改
+found=
+for kind in header length area; do
+    "$FRU" "$WORK/$kind.bin" > /dev/null 2>&1
+    [ $? -ne 1 ] || found+="$kind "
+done
+[ "$found" = "header length area " ]
+ok=$?
+row "工具看得出三種都壞了" "開頭的 checksum、長度、一區的 checksum" $ok
+refused() { # refused <名稱>：WriteFru 不收，EEPROM 也沒有被動到
     local before
     before=$(content | sha256sum)
-    ! write "$WORK/$1.bin" 2> /dev/null && ! "$FRU" "$WORK/$1.bin" > /dev/null 2>&1 && [ "$(content | sha256sum)" = "$before" ]
+    ! write "$WORK/$1.bin" 2> /dev/null && [ "$(content | sha256sum)" = "$before" ]
 }
-for kind in header length; do
-    [ $kind = header ] && name="開頭的 checksum 錯" || name="長度錯"
-    # 先放回對的，後面「不見了」才有意義
-    write "$WORK/right.bin" && wait_until recognised && refused $kind && burn "$WORK/$kind.bin" &&
-        wait_until reads_nothing && stays_unrecognised
-    ok=$?
-    row "$name" "WriteFru 不收；直接寫進去的話，D-Bus 上沒有 FRU，Redfish 回 $(redfish $SENSOR)" $ok
-done
+# 每一種之前都先放回對的，後面「不見了」才有意義
+write "$WORK/right.bin" && wait_until recognised && write "$WORK/header.bin" && wait_until reads_nothing && stays_unrecognised
+ok=$?
+row "開頭的 checksum 錯" "WriteFru 照樣寫進去，之後 D-Bus 上就沒有 FRU，Redfish 回 $(redfish $SENSOR)" $ok
+write "$WORK/right.bin" && wait_until recognised && refused length && burn "$WORK/length.bin" &&
+    wait_until reads_nothing && stays_unrecognised
+ok=$?
+row "長度錯" "WriteFru 不收；直接寫進去的話，D-Bus 上沒有 FRU，Redfish 回 $(redfish $SENSOR)" $ok
 refused area && burn "$WORK/area.bin" && wait_until recognised
 ok=$?
 row "一區的 checksum 錯" "WriteFru 不收；直接寫進去的話，BMC 還是認了，Redfish 回 $(redfish $SENSOR)" $ok

@@ -21,15 +21,15 @@ shift
 """
 
 # 假的 BMC。EEPROM 是一個檔案，寫進去之後照真的 fru-device 和 entity-manager 的反應做，那些反應是在 QEMU 裡量到的：
-# WriteFru 只收沒有問題的；自己讀的時候，一區的 checksum 錯也收，開頭或長度錯就當成沒有 FRU。
+# WriteFru 不看開頭的 checksum，其他有問題的都不收；自己讀的時候，一區的 checksum 錯也收，開頭或長度錯就當成沒有 FRU。
 # FAKE_BUG 是這台 BMC 哪裡不對：
 #   blind      寫了什麼都認不得            always   什麼都沒寫也有感測器（Step 8 的 "Probe": "TRUE"）
 #   sticky     認過一次就一直在            prefix   名稱只看前面（Probe 少了 $）
 #   mangled    D-Bus 上少了一個欄位        lost     說寫好了，EEPROM 裡卻差一個 byte
-#   trusting   WriteFru 什麼都收           forgets  重開機後 EEPROM 是空的
+#   trusting   WriteFru 什麼都收           careful  WriteFru 也看開頭的 checksum
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
-#   away       永遠沒有回來                 down     每次問物件都斷線
-#   no-redfish Redfish 上沒有
+#   forgets    重開機後 EEPROM 是空的       away     重開機後永遠沒有回來
+#   down       每次問物件都斷線             no-redfish  Redfish 上沒有
 SSHPASS = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys
 from pathlib import Path
@@ -72,7 +72,8 @@ elif "WriteFru" in command:
     bus, address, size, *data = map(int, command.split("qyay")[1].split())
     data = bytes(data)
     assert (bus, address, size) == (7, 0x50, len(data))
-    if tool(data)[0] and bug != "trusting":
+    code, fields, problems = tool(data)
+    if code and bug != "trusting" and (bug == "careful" or "開頭" not in problems):
         sys.exit("Call failed: Invalid argument")
     eeprom.write_bytes(data[:-1] + b"\1" if bug == "lost" else data)
 elif "get-property" in command:
@@ -142,7 +143,7 @@ class AcceptStep10(unittest.TestCase):
     def test_everything_fine(self):
         self.assertEqual(self.accept(), 0, self.out + self.err)
         self.assertNotIn("❌", self.out)
-        self.assertEqual(self.out.count("✅"), 10, self.out)
+        self.assertEqual(self.out.count("✅"), 11, self.out)
         self.assertEqual((self.dir / "boot.args").read_text().split()[:8],
                          ["-M", "ast2600-evb", "-e", "none", "-q", "qemu", "image", "--"])
 
@@ -165,12 +166,19 @@ class AcceptStep10(unittest.TestCase):
         self.rejected("lost", "EEPROM 裡就是那 256 個 byte")
 
     def test_write_without_checking(self):
-        self.rejected("trusting", "開頭的 checksum 錯", "長度錯", "一區的 checksum 錯")
+        self.rejected("trusting", "長度錯", "一區的 checksum 錯")
 
     def test_different_reaction_to_a_broken_one(self):
         # 教學頁寫了 BMC 碰到壞的會怎樣。上游改了的話，要紅，才知道文件過時
         self.assertEqual(self.rejected("strict"), ["一區的 checksum 錯"])
         self.assertEqual(self.rejected("lenient"), ["開頭的 checksum 錯"])
+        self.assertEqual(self.rejected("careful"), ["開頭的 checksum 錯"])
+
+    def test_tool_that_misses_a_broken_one(self):
+        # 工具說壞的沒有問題，和 BMC 怎麼反應無關，也不能通過
+        tool = self.dir / "tools/fru"
+        tool.write_text(tool.read_text().replace("return 1 if problems else 0", "return 0"))
+        self.assertIn("工具看得出三種都壞了", self.rejected(""))
 
     def test_reboot(self):
         self.assertEqual(self.rejected("forgets"), ["重開機之後，沒有人寫也認得"])
