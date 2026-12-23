@@ -1,0 +1,8 @@
+# 和 openbmc/openbmc 的 6a1fa23 用同一版（sdbusplus-rev.inc 的 SRCREV）
+[wrap-git]
+url = https://github.com/openbmc/sdbusplus
+revision = 69b33d9339920923b1162cb05b2475961fafbd7c
+depth = 1
+
+[provide]
+sdbusplus = sdbusplus_dep

@@ -1,0 +1,4 @@
+# meson setup 會把 sdbusplus 和 stdexec 下載到這裡，只有 .wrap 進 repo
+/*
+!/.gitignore
+!/*.wrap
