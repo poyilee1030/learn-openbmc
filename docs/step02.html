@@ -65,7 +65,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><a href="step03.html">Step 3 →</a></nav>
 
 <header>
 <span class="badge">Step 2</span>
@@ -586,7 +586,7 @@ size /tmp/classic.o /tmp/modern.o</pre></div>
 <details><summary><code>[this]</code> 抓的是什麼？為什麼「抄一份」還是不安全？</summary><p>抄的是指標，不是物件。物件被移除之後，那個指標指到的就是已經還回去的記憶體。</p></details>
 <details><summary><code>optional</code> 已經有了，為什麼還要跑 sanitizer？</summary><p>因為 <code>*x</code> 不檢查，lambda 和 <code>string_view</code> 也不知道自己指到的東西還在不在。型別擋得住一部分，擋不住的要靠執行時檢查。空的 <code>optional</code> 用 <code>*</code> 這一種，連 sanitizer 都沒有發現，只能靠寫法避免。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><a href="step03.html">Step 3 →</a></nav>
 </div>
 <script>
 // 圖 2.2 的模擬。規則和 threshold.hpp 的 nextState() 相同，只有上限

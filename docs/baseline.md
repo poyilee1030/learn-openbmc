@@ -150,3 +150,83 @@ scripts/accept-step02.sh
 | 經典版用 C++23 編也沒有警告 | GCC 會警告 `double` 和 `enum` 比大小在新標準已經不建議。所以經典版固定用 C++98 編 |
 | 只要沒找到 `new`，檢查就算通過 | 前處理器沒跑成功時，什麼都找不到，也顯示通過。現在先確認它有跑、有輸出（自審發現） |
 | 用 `grep` 找 `new` 就知道有沒有用到 | 註解和 `= delete` 也會被找到。先用前處理器拿掉註解，再排除 `= delete` |
+
+## Step 3：用 Redfish 和 IPMI 問同一件事
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 vCPU |
+| image | Romulus `3.2.0-dev-412-g851a1c4d56`，SHA-256 `f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4` |
+| QEMU | Ubuntu 套件 8.2.2，和官方 Jenkins 11.0.2 |
+| ipmitool | 1.8.19 |
+
+換算規則對照 bmcweb `7a92009` 和 phosphor-host-ipmid `bd0a97c`，是讀原始碼得到的，再和實測比對。image 裡的版本不一定剛好是這兩個。
+
+### 驗收
+
+| 檢查 | 結果 |
+| --- | --- |
+| 剛到 Ready，兩邊都是關機 | ✅ 兩種 QEMU 都是 `Off`、`Off`、`off`，`obmcutil state` 也是 |
+| 密碼不對 | ✅ 結束碼 2，Redfish 回 401，IPMI 建立不了連線 |
+| `obmcutil poweron` 途中 | ✅ 看得到不一致，結束碼 1 |
+| 停下來之後，工具的判斷和 `obmcutil state` 相符 | ✅ 停在哪一種組合都相符 |
+
+重跑方式：在 Actions 頁手動觸發 [Step 3](../.github/workflows/step03.yml)，或在自己的電腦上執行：
+
+```bash
+sudo apt install qemu-system-arm sshpass ipmitool
+scripts/accept-step03.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+```
+
+### Romulus 在 QEMU 裡開機會怎樣
+
+三個說法讀的是兩個不同的狀態：Redfish 的主機看 `CurrentHostState`，Redfish 的機殼和 IPMI 都看 `CurrentPowerState`。
+
+| 動作 | 次數 | 結果 |
+| --- | --- | --- |
+| `obmcutil poweron`，QEMU 8.2.2 | 43 | 16 次停在主機 `Off`、機殼 `Off`；18 次停在主機 `Quiesced`、機殼 `Off`；9 次機殼卡在 `TransitioningToOff`（8 次主機 `Quiesced`，1 次 `Off`） |
+| 同上，但讓別的程式搶同一顆 CPU | 4 | 都是主機 `Quiesced`、機殼 `Off` |
+| `obmcutil poweron`，QEMU 11.0.2 | 3 | 2 次 `Off`、`Off`，1 次主機 `Quiesced`、機殼 `Off` |
+| Redfish 的 `On` | 1 | `Quiesced` |
+| `ipmitool power on` | 1 | 兩個都是 `Off` |
+| `obmcutil chassison` | 5 | 都是 `Off`，約 10 秒後停下來 |
+
+- **開不起來的原因：** `avsbus-disable@0.service` 要寫 I2C 4 號和 5 號線路上的電壓調節器。QEMU 沒有這些晶片（`i2cdetect -y 4` 是空的），`obmc-chassis-poweron@0.target` 就失敗，systemd 接著關機。主機的狀態管理服務最多再試三次。
+- **為什麼主機有時 `Quiesced`、有時 `Off`：** OpenBMC 把 systemd 的上限設成 30 秒內最多啟動 2 次。看另外六次開機，從第一次失敗到第三次啟動，停在 `Quiesced` 的三次隔了 33 到 39 秒，停在 `Off` 的三次隔了 25 到 28 秒。隔得短的被擋下來，log 裡有 `start-limit-hit`。
+- **為什麼機殼有時卡住：** 九次都發生在一直從外面問它的時候，至少 40 秒沒有再變。讀 `chassis_state_manager.cpp` 的推論：關機流程跑完時，服務會再確認那個流程還在，才記成 `Off`，流程剛好被下一個動作停掉就不會記。沒有錄到當時的 log。
+- **停在 `Quiesced`、`Off` 時：** Redfish 的主機一直是 `On`，IPMI 一直是 `off`，`bmc-status` 一直回 1。`obmcutil poweroff`、Redfish 的 `ForceOff`、`obmcutil chassisoff` 都不會讓它離開。在 BMC 上先 `systemctl reset-failed`，再執行一次 `obmcutil chassison`，15 秒後主機回到 `Off`，三次都是。
+- **容差：** 停在哪裡不能當基線，同一台機器連開兩次也會不同。能比的是驗收的五個 ✅：一開始都是關機、開機途中至少一次不一致、停下來之後工具和 `obmcutil` 的說法相符。
+
+### 問一次要多久
+
+BMC 到 Ready 之後，在同一台機器上各問五次：
+
+| 問法 | 秒 |
+| --- | --- |
+| Redfish 一頁，用帳號密碼 | 0.36 到 0.41 |
+| `ipmitool power status` | 0.20 到 0.21 |
+
+另一台機器上，同一頁用帳號密碼是 0.26 到 0.30 秒，換成 token 是 0.13 到 0.14 秒，各三次。
+
+### 還沒量
+
+- 主機真的開著（`On`、`On`、`on`）的時候。QEMU 裡做不到，只用改過的假資料測過。
+- 自己電腦上的結果。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| Redfish 和 IPMI 的電源狀態是同一個東西 | 主機和機殼是兩個狀態，各讀各的。開機失敗後會一直不一致，兩邊都沒有錯 |
+| 開機指令成功，代表開起來了 | `obmcutil poweron` 結束碼是 0，Redfish 回 204，`ipmitool` 印 `Up/On`，十幾秒後就自己關了 |
+| 開不起來時，每次都會停在同一個狀態 | 至少有四種組合，同一台機器連開兩次也會不同。驗收不能寫死其中一種 |
+| `ipmitool` 失敗時會說原因 | 密碼不對和沒有人在聽，印的是同一句。差別是前者 0.1 秒內就失敗，後者要等 20 秒；加 `-v` 才會多說一行 |
+| 給連線設 10 秒的 timeout，就是最多等 10 秒 | 四頁各算一次。而且每收到一點資料就重新計時：每 0.7 秒送一個 byte 的伺服器，讓 1 秒的時限等了 8.5 秒。改用整趟一個的鬧鐘（自審發現） |
+| Python 程式出錯，結束碼不會和自己定的撞在一起 | 沒接住的例外是 1，剛好等於「不一致」。最外層要接住，改成 2（自審發現） |
+| 給 BMC 10 秒一定夠 | 開機途中它很忙，有一次四頁沒回答完，驗收因此沒過。驗收改成給 30 秒 |
+| 開機五六次，就看得到所有的結局 | 前 12 次只看到兩種，機殼卡住是之後才出現的。驗收因為比的是 BMC 自己的說法，所以沒有誤判 |
+| 測試全過，工具就不會當掉 | 連結裡有中文時，`http.client` 丟的是 `UnicodeEncodeError`，不在原本接住的例外裡。寫教學頁時重讀才發現，補了測試 |
+| 把指令一行行餵給 `bash` 的 stdin 就能重跑 | `ssh` 會把後面的指令當成自己的輸入讀掉。要放進檔案，或給 `ssh` 接上 `< /dev/null` |

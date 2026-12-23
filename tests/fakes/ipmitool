@@ -1,0 +1,15 @@
+#!/bin/bash
+# 假的 ipmitool，用來測 tools/bmc-status。印的字照 ipmitool 1.8.19 對真的 BMC 說的話。
+#   FAKE_IPMI  on、off：電源狀態
+#              denied：帳號密碼不對。連不上時印的也是同一句
+#              hang：一直不回答
+#              garbage：成功結束，但印出看不懂的東西
+printf '%s\n' "$@" > "$FAKE_DIR/ipmi.args"
+# 真的 ipmitool 用 -E 時，先看 IPMITOOL_PASSWORD，再看 IPMI_PASSWORD
+echo "${IPMITOOL_PASSWORD-$IPMI_PASSWORD}" > "$FAKE_DIR/ipmi.password"
+case $FAKE_IPMI in
+    on | off) echo "Chassis Power is $FAKE_IPMI" ;;
+    denied) echo "Error: Unable to establish IPMI v2 / RMCP+ session" >&2; exit 1 ;;
+    hang) exec sleep 30 ;;
+    garbage) echo "Chassis Power is maybe" ;;
+esac
