@@ -1,6 +1,7 @@
 SUMMARY = "Counts how many times the BMC has booted"
 HOMEPAGE = "https://github.com/poyilee1030/learn-openbmc"
-# 這個 repo 還沒有選授權。CLOSED 的意思是「不檢查授權檔案」，選好之後要換掉
+# 這個 repo 還沒有選授權，也就沒有授權檔案可以填。CLOSED 是「不檢查」，bitbake 會警告它快要淘汰了。
+# 選好之後換成真的名稱，再加上 LIC_FILES_CHKSUM
 LICENSE = "CLOSED"
 
 # sdbusplus 是連結用的函式庫，在 BMC 上跑；sdbus++ 產生程式碼，在編譯的這台電腦上跑，所以是 -native
