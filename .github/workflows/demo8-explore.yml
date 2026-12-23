@@ -1,0 +1,28 @@
+name: explore8
+on:
+  push:
+    branches: [step-8-demo]
+    paths: [.github/workflows/demo8-explore.yml, demo/explore.sh]
+permissions: {}
+jobs:
+  explore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: evb-ast2600-image
+          run-id: "51261520491"
+          github-token: ${{ github.token }}
+          path: images
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass jq socat qemu-system-arm libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          bash demo/explore.sh $Q images/*.static.mtd
