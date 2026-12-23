@@ -454,7 +454,7 @@ fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 <table>
 <thead><tr><th>考量</th><th>為什麼用 <code>open()</code>，不用 <code>std::ofstream</code> 或 <code>QSaveFile</code></th></tr></thead>
 <tbody>
-<tr><td><code>std::ofstream</code></td><td>沒有辦法 <code>fsync</code>，也問不到失敗的原因</td></tr>
+<tr><td><code>std::ofstream</code></td><td>沒有辦法 <code>fsync</code>，失敗時標準也不保證問得到原因</td></tr>
 <tr><td><code>QSaveFile</code></td><td>Qt 裡做這件事的就是它，也是先寫暫存檔再改名。但 BMC 的 flash 很小，不會為了存一個數字放進 Qt</td></tr>
 </tbody></table>
 <h3>試試看：在每一步各砍它一次</h3>
@@ -485,7 +485,7 @@ done</pre></div>
 <tr><td><code>strace</code> 看順序</td><td><code>fsync</code> 真的在改名之前</td></tr>
 <tr><td class="warn">真的斷電</td><td class="warn">沒有測過</td></tr>
 </tbody></table>
-<p>這些都拿不掉 <code>fsync</code> 的必要，也證明不了它有用：程式死掉時 kernel 還活著，會把資料寫完。少了 <code>fsync</code> 會怎樣，是照 <a href="https://man7.org/linux/man-pages/man2/fsync.2.html"><code>fsync(2)</code> 手冊</a>的說明推論的。</p></div>
+<p>這些測試都證明不了 <code>fsync</code> 有用：程式死掉時 kernel 還活著，會把資料寫完。少了 <code>fsync</code> 會怎樣，是照 <a href="https://man7.org/linux/man-pages/man2/fsync.2.html"><code>fsync(2)</code> 手冊</a>的說明推論的。</p></div>
 <p>看完了，離開這個 shell。服務會跟著它的 bus 一起結束：</p>
 <div class="cmd"><pre>exit</pre></div>
 
