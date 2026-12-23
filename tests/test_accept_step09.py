@@ -105,6 +105,7 @@ command=${command//\/var\/configuration/$FAKE_DIR/bmc}
 systemctl() { echo "$*" >> "$FAKE_DIR/systemctl"; }
 # 同一個警告設兩次時，真的 hwmontempsensor 會一直當掉。每看一次 log 多一次，最多 FAKE_CRASHES 次
 journalctl() {
+    for ((i = 0; i < ${FAKE_CRASHED:-0}; i++)); do echo "terminate called before"; done
     [ "$(grep -c '"Severity": 0' "$FAKE_DIR/bmc/qemu-ast2600-evb.json")" = 2 ] || return
     local n=$(($(wc -l < "$FAKE_DIR/crashes" 2> /dev/null || echo 0)))
     [ $n -ge "${FAKE_CRASHES:-9}" ] || echo "terminate called after throwing" >> "$FAKE_DIR/crashes"
@@ -177,6 +178,7 @@ class AcceptStep09(unittest.TestCase):
     def test_everything_fine(self):
         self.assertEqual(self.accept(), 0, self.out + self.err)
         self.assertEqual(re.findall(r"^\| (.*?) \| .* \| ✅ \|$", self.out, re.M), list(ROWS))
+        self.assertEqual(self.accept(LC_ALL="C"), 0, self.out + self.err)  # 不能靠 UTF-8 的 locale 認中文字
         self.assertEqual((self.dir / "boot.args").read_text().split()[:6],
                          ["-M", "ast2600-evb", "-q", "qemu", "image", "--"])
 
@@ -221,6 +223,7 @@ class AcceptStep09(unittest.TestCase):
         # 那樣的話，docs 裡寫的就過時了，要改的是文件，但驗收要先紅
         self.rejected(TWICE, FAKE_CRASHES="0")
         self.rejected(TWICE, FAKE_CRASHES="1")  # 重新啟動之後就好了
+        self.rejected(TWICE, FAKE_CRASHES="1", FAKE_CRASHED="2")  # 換設定之前就當掉的不算
         self.rejected(TWICE, FAKE_PAGE="200")
 
     def test_service_that_is_still_restarting(self):

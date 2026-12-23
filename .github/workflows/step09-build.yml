@@ -1,6 +1,6 @@
 name: Step 9 build
 
-# 編 evb-ast2600，再用兩種 QEMU 開機，驗收 Step 8 和 Step 9。這個分支第一次編約四十分鐘，之後約十分鐘。
+# 編 evb-ast2600，再用兩種 QEMU 開機，驗收 Step 8 和 Step 9。這個分支第一次編要四十分鐘以上，之後約十分鐘。
 # 快取只有同一個分支和 main 看得到。main 上沒有 Romulus 的快取時要好幾個小時，先跑一次 Step 6 build。
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。

@@ -134,7 +134,7 @@ TIMES+=$'\n'$SAID
 summary() { # 從 stdin 讀秒數，印「最快／中位數／最慢」
     sort -n | awk '{ v[NR] = $1 } END { if (NR) printf "%.2f／%.2f／%.2f", v[1], (v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2, v[NR] }'
 }
-alarm=$(grep -o 'Alarm[HL][a-z]* [開解][始除] [0-9.]* 秒' <<< "$TIMES" | cut -d' ' -f3 | summary)
+alarm=$(grep -oE 'Alarm[HL][a-z]* (開始|解除) [0-9.]* 秒' <<< "$TIMES" | cut -d' ' -f3 | summary)
 health=$(grep -oE '(OK|Warning|Critical) [0-9.]+ 秒' <<< "$TIMES" | cut -d' ' -f2 | summary)
 median=${health#*／}
 median=${median%／*}
@@ -169,17 +169,19 @@ row "把 2.55 給函式庫，就沒有不同" "$(last)" $CODE
 # 有一個 Severity 看不懂：函式庫整份不收，dbus-sensors 只跳過那一個，90 度的照樣警告
 configure 's/"Severity": 0/"Severity": 7/'
 trace 85 95 70
-heard=$(grep -o '[A-Za-z]*Alarm[HL][a-z]* [開解][始除]' <<< "$SAID" | xargs)
+heard=$(grep -oE '[A-Za-z]*Alarm[HL][a-z]* (開始|解除)' <<< "$SAID" | xargs)
 [ $CODE -eq 1 ] && grep -q '函式庫不收' <<< "$SAID" && [ "$heard" = "CriticalAlarmHigh 開始 CriticalAlarmHigh 解除" ]
 ok=$?
 row "看不懂的 Severity" "函式庫不收；D-Bus：$heard" $ok
 
 # 同一個警告設兩次：函式庫不收，hwmontempsensor 一直當掉，感測器整顆不見。
 # 不等 systemd 放棄：30 秒內啟動第三次才會被拒絕，QEMU 慢的時候湊不到，會一直重試下去
+crashes_so_far() { bmc "journalctl -b -o cat -u xyz.openbmc_project.hwmontempsensor | grep -c 'terminate called'"; }
+before=$(crashes_so_far)
 configure 's/"Severity": 1/"Severity": 0/' 不等
 for _ in {1..40}; do
-    crashes=$(bmc "journalctl -b -o cat -u xyz.openbmc_project.hwmontempsensor | grep -c 'terminate called'")
-    [ "${crashes:-0}" -lt 2 ] || break
+    crashes=$(($(crashes_so_far) - before)) # 只算換了設定之後的
+    [ $crashes -lt 2 ] || break
     sleep 2
 done
 code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://127.0.0.1:2443$REDFISH")
@@ -187,9 +189,9 @@ code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://12
     "Severity=0,Direction=greater than,Value=90" < /dev/null 2> /dev/null
 refused=$?
 # 服務不在時是 404，剛啟動又還沒當掉時是 500
-[ "${crashes:-0}" -ge 2 ] && [[ $code == 404 || $code == 500 ]] && [ $refused -eq 1 ]
+[ $crashes -ge 2 ] && [[ $code == 404 || $code == 500 ]] && [ $refused -eq 1 ]
 ok=$?
-row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor 當掉 ${crashes:-0} 次，Redfish 回 $code" $ok
+row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor 當掉 $crashes 次，Redfish 回 $code" $ok
 
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"

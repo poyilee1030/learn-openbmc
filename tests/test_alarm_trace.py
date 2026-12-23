@@ -62,6 +62,8 @@ class Daemon(threading.Thread):
         self.thresholds, self.alarms, self.value = [], {}, None
         self.lock, self.listeners, self.stuck, self.history = threading.RLock(), [], False, []
         self.off = 0  # 每個門檻偷偷差幾度
+        self.quiet = False  # 警告變了，卻不通知
+        self.mute = False  # 不准我們送記號
         self.muted = None  # 哪一個 Severity 從來不警告
 
     def use(self, *thresholds):
@@ -103,7 +105,8 @@ class Daemon(threading.Thread):
                 self.alarms[name] = on
                 interface = f"xyz.openbmc_project.Sensor.Threshold.{level}"
                 self.signal("PropertiesChanged", [interface, {name: {"type": "b", "data": on}}, []])
-                self.signal("ThresholdAsserted", ["QEMU_Temp", interface, name, on, value])
+                if not self.quiet:
+                    self.signal("ThresholdAsserted", ["QEMU_Temp", interface, name, on, value])
 
     def signal(self, member, data):
         message = json.dumps({"type": "signal", "member": member, "payload": {"type": "?", "data": data}}) + "\n"
@@ -131,6 +134,14 @@ class Daemon(threading.Thread):
             elif "GetAll" in command:
                 with self.lock:
                     connection.sendall((self.properties() + "\n").encode())
+            elif "busctl emit" in command:
+                if self.mute:
+                    connection.sendall(b"Failed to send signal: Access denied\n")
+                    continue
+                mark = f"{time.monotonic():.6f} 0.00"
+                with self.lock:
+                    self.signal("Mark", [mark])
+                connection.sendall((mark + "\n").encode())
 
     def objects(self):
         """entity-manager 說的設定。照真的錄下來的寫：Exposes 裡的整數是 t，門檻清單裡的數字一律是 d，
@@ -162,6 +173,7 @@ class Web(Bmc):
         if self.headers.get("Authorization") != LOGIN or self.path != SENSOR:
             return self.answer(404)
         test = self.server.test
+        test.asked.append(test.scene["new"])
         until = time.monotonic() - test.redfish_delay
         seen = [entry for entry in list(test.daemon.history) if entry[0] <= until] or [(0, {}, 0)]
         _, alarms, value = seen[-1]
@@ -189,6 +201,7 @@ class AlarmTrace(unittest.TestCase):
         (self.dir / "bin/sshpass").chmod(0o755)
         self.scene = {"new": 0}
         self.done, self.missing, self.commands = False, None, []
+        self.asked = []  # 每次問 Redfish 時，溫度是多少
         self.health, self.state, self.redfish_delay = {}, "Enabled", 0
         self.addCleanup(setattr, self, "done", True)
         self.qemu = Qemu(self)
@@ -275,6 +288,8 @@ class AlarmTrace(unittest.TestCase):
         # 感測器 0.5 度一格，79.9 度讀到 79.5。直接拿 79.9 去比的話，門檻是 79.7 時兩邊就會不同
         self.daemon.use(threshold(0, 79.7))
         self.assertEqual(self.trace(79.9), 0, self.out + self.err)
+        self.assertEqual(self.trace(79.9996), 0, self.err)  # 送給 QEMU 的是千分之一度，會變成 80
+        self.assertRegex(self.rows()["79.9996"], r"^79.9996 +80 ")
 
     def test_events_have_times(self):
         self.daemon.poll = 0.4
@@ -288,11 +303,15 @@ class AlarmTrace(unittest.TestCase):
         self.assertEqual(self.trace(85, 84), 0, self.err)
         self.assertGreaterEqual(float(re.search(r"Warning +([\d.]+) 秒", self.rows()["85"])[1]), 0.5)
         self.assertNotRegex(self.rows()["84"], r"秒")
+        self.assertEqual(self.asked[0], raw(25000), "第一次問 Redfish 要連線，不能算在第一個溫度裡")
 
     def test_alarm_left_from_before(self):
         # 上次停在很熱的地方。函式庫從沒有警告開始，所以 BMC 也要先降到沒有警告
         self.scene["new"] = raw(95000)
         time.sleep(0.2)
+        self.assertEqual(self.trace(79, 85), 0, self.out + self.err)
+        # 降溫時解除的事件比較晚到，也不能算到第一個溫度裡
+        self.daemon.lag = 0.3
         self.assertEqual(self.trace(79, 85), 0, self.out + self.err)
 
     def test_monitor_that_starts_late(self):
@@ -339,12 +358,16 @@ class AlarmTrace(unittest.TestCase):
         self.assertEqual(self.trace("-d", 9, 85, 77), 0, self.out)
 
     def test_configuration_the_library_refuses(self):
-        self.daemon.use(threshold(0, 80), threshold(0, 85))
+        self.daemon.use(threshold(0, 80, -2))
         self.assertEqual(self.trace(70, 82, 70), 1, self.err)
         self.assertIn("函式庫不收", self.out)
+        self.assertIn("WarningAlarmHigh 開始", self.rows()["82"])
         self.assertEqual(self.trace(70), 1, "沒有事件也不算相同，因為沒有東西可以比")
-        self.assertEqual(self.trace(70, 82, 70), 1)
-        self.assertRegex(self.rows()["82"], r"開始[^開]*解除")  # 一個說有、一個說沒有，每次讀都來回跳一次
+        # 不是數字的也要印得出來
+        self.daemon.use({**threshold(0, 80), "Hysteresis": "two"})
+        self.daemon.muted = 0
+        self.assertEqual(self.trace(70), 1, self.err)
+        self.assertIn("Hysteresis=two", self.out)
 
     def test_daemon_that_is_half_a_degree_off(self):
         self.daemon.off = 0.5
@@ -389,6 +412,11 @@ class AlarmTrace(unittest.TestCase):
         self.assertEqual(len(re.findall(r"開始 0\.\d+ 秒", self.rows()["95"])), 2, self.out)
         self.assertEqual(len(re.findall(r"解除 0\.\d+ 秒", self.rows()["71"])), 2, self.out)
 
+    def test_spike_whose_signals_arrive_late(self):
+        # 開了又關，最後的狀態和沒開過一樣。只比狀態的話，會以為已經聽完了
+        self.daemon.lag = 0.4
+        self.assertEqual(self.trace(70, "95:0.3", 71, 85), 0, self.out + self.err)
+
     # --- 問不到，結束碼 2 ---
 
     def fails(self, words, *args, **env):
@@ -409,6 +437,15 @@ class AlarmTrace(unittest.TestCase):
     def test_dbus_that_never_changes(self):
         self.daemon.stuck = True
         self.fails("sensor-path", "-t", 1, 70)
+
+    def test_marks_are_not_allowed(self):
+        self.daemon.mute = True
+        self.fails("Access denied", 70)
+
+    def test_events_that_are_missing(self):
+        # 狀態說有警告，卻沒有聽到
+        self.daemon.quiet = True
+        self.fails("漏聽", 85)
 
     def test_alarm_that_never_clears(self):
         self.daemon.use(threshold(0, 20))

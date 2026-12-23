@@ -13,6 +13,7 @@
 
 #include "modern/threshold.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -38,7 +39,8 @@ std::optional<double> toNumber(const std::string& text)
     return number;
 }
 
-// 型別照 entity-manager 的做法：整數不帶小數點，負的是 int64，其他是 uint64
+// 型別照 entity-manager 的做法：整數不帶小數點，負的是 int64，其他是 uint64，
+// 太大放不進去的當小數
 Value toValue(const std::string& text)
 {
     const auto number = toNumber(text);
@@ -46,7 +48,9 @@ Value toValue(const std::string& text)
     {
         return text;
     }
-    if (text.find_first_not_of("-0123456789") != std::string::npos)
+    constexpr double limit = 9e18; // int64 和 uint64 都放得下
+    if (text.find_first_not_of("-0123456789") != std::string::npos ||
+        std::abs(*number) > limit)
     {
         return *number;
     }

@@ -34,7 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 START = 25.0  # 從這裡開始，要在每一個門檻都不會警告的地方
-SETTLE = 5  # 狀態已經變了，事件最多再等幾秒。兩個走不同的連線
+SETTLE = 5  # 自己送的記號，最多等幾秒聽到
 
 DAEMON = "xyz.openbmc_project.HwmonTempSensor"
 SENSOR = "/xyz/openbmc_project/sensors/temperature/QEMU_Temp"
@@ -42,6 +42,9 @@ SENSOR = "/xyz/openbmc_project/sensors/temperature/QEMU_Temp"
 READ = f"busctl --json=short call {DAEMON} {SENSOR} org.freedesktop.DBus.Properties GetAll s ''"
 # 這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉。不然它會留在 BMC 上，跑幾十次之後 BMC 就連不進去了
 LISTEN = f"""busctl --json=short monitor --match "type='signal',path='{SENSOR}'" & read -r _; kill $!"""
+# 在同一顆感測器的路徑上，自己送一個 signal 當記號。D-Bus 照順序送，聽到它，之前的就都聽到了。
+# 內容是開機到現在的秒數，每次都不同，同時也印給這一端
+MARK = f"""{{ t=$(cat /proc/uptime); busctl emit {SENSOR} org.learnopenbmc.AlarmTrace Mark s "$t" && echo "$t"; }}"""
 CONFIG = ("busctl --json=short call xyz.openbmc_project.EntityManager /xyz/openbmc_project/inventory "
           "org.freedesktop.DBus.ObjectManager GetManagedObjects")
 
@@ -85,12 +88,12 @@ def describe(threshold):
     """給人看的一行。欄位不對的時候照樣印，原因由函式庫和 dbus-sensors 去說。"""
     severity, value = threshold.get("Severity"), threshold.get("Value")
     high = threshold.get("Direction") == "greater than"
-    if severity not in range(len(LEVELS)) or not isinstance(value, (int, float)):
+    away = threshold.get("Hysteresis", 0)
+    if severity not in range(len(LEVELS)) or not all(isinstance(number, (int, float)) for number in (value, away)):
         return " ".join(f"{key}={text}" for key, text in threshold.items())
     name = f"{LEVELS[int(severity)]}Alarm{'High' if high else 'Low'}"
     if "Hysteresis" not in threshold:
         return f"{name:<18} 到 {value:g} 度開始，沒寫 Hysteresis"
-    away = threshold["Hysteresis"]
     return f"{name:<18} 到 {value:g} 度開始，" + (f"低於 {value - away:g}" if high else f"高於 {value + away:g}") + " 度解除"
 
 
@@ -120,8 +123,8 @@ class Events(threading.Thread):
         super().__init__(daemon=True)
         self.process = sensor_path.login(LISTEN, password)
         self.heard = []  # (時間, 警告的名稱, 開始或解除)
-        self.values = 0  # 聽到幾次 Value 變了
-        self.state = {}
+        self.state = {}  # 照聽到的事件，每個警告現在是不是開著
+        self.mark = None  # 最後聽到的記號
         self.start()
 
     def run(self):
@@ -137,8 +140,8 @@ class Events(threading.Thread):
                 _, _, alarm, on, _ = data
                 self.heard.append((now, alarm, "開始" if on else "解除"))
                 self.state[alarm] = on
-            elif member == "PropertiesChanged" and "Value" in data[1]:
-                self.values += 1
+            elif member == "Mark":
+                self.mark = data[0]
 
     def check(self):
         if self.process.poll() is not None:
@@ -151,6 +154,7 @@ class Board:
     def __init__(self, options, password):
         self.qemu = sensor_path.Qemu(options.qmp)
         self.properties = sensor_path.Bmc(READ, None, password)
+        self.marker = sensor_path.Bmc(MARK, None, password)
         self.redfish = sensor_path.Redfish(options.https_port, password)
         self.events = Events(password)
         self.timeout = options.timeout
@@ -182,30 +186,37 @@ class Board:
                                "用 tools/sensor-path 看是停在哪一層")
             time.sleep(sensor_path.PAUSE)
 
-    def catch_up(self, alarms):
-        """等聽到的事件追上讀到的狀態。"""
-        deadline = time.monotonic() + SETTLE
-        while any(self.events.state.get(name, False) != on for name, on in alarms.items()):
+    def mark(self, patience):
+        """送一個記號，回傳 patience 秒內有沒有聽到。只比警告的狀態不夠：開了又關的，狀態和沒開過一樣。"""
+        mark = self.marker.line()
+        if not re.fullmatch(r"[\d.]+ [\d.]+", mark):
+            raise NoAnswer(f"在 D-Bus 上送不出 signal：{mark}")
+        deadline = time.monotonic() + patience
+        while self.events.mark != mark:
             self.events.check()
             if time.monotonic() > deadline:
-                raise NoAnswer(f"D-Bus 上的警告是 {alarms}，但聽到的事件不是這樣。可能漏聽了")
-            alarms = self.read()[1]  # 設定有問題時，警告會一直來回跳，要拿新的來比
+                return False
             time.sleep(0.01)
+        return True
+
+    def catch_up(self, alarms):
+        """等到現在為止的事件都聽到了，再確定它們和讀到的狀態一致。"""
+        if not self.mark(SETTLE):
+            raise NoAnswer("聽不到 D-Bus 的 signal")
+        if any(self.events.state.get(name, False) != on for name, on in alarms.items()):
+            raise NoAnswer(f"D-Bus 上的警告是 {alarms}，但聽到的事件不是這樣。可能漏聽了")
 
     def reset(self):
-        """降到沒有警告的溫度，順便確定已經聽得到 signal：剛連上時送的會漏掉，所以改到聽見為止。"""
-        deadline = time.monotonic() + self.timeout + 20  # 登入最多 20 秒
-        for number in range(1000):
-            alarms = self.wait(self.set(START - number % 2))
-            self.events.check()
-            if self.events.values and number % 2 == 0:
-                break
-            if time.monotonic() > deadline:
-                raise NoAnswer("聽不到 D-Bus 的 signal")
-            time.sleep(0.2)
+        """降到沒有警告的溫度，把連線都準備好。"""
+        alarms = self.wait(self.set(START))
         if any(alarms.values()):
             raise NoAnswer(f"降到 {START:g} 度還有警告：{'、'.join(name for name, on in alarms.items() if on)}")
-        self.events.heard.clear()
+        self.redfish.page()  # 連線要花時間，不能算在第一個溫度的秒數裡
+        deadline = time.monotonic() + self.timeout + 20  # 登入最多 20 秒
+        while not self.mark(1):  # 剛連上時送的聽不到，送到聽見為止
+            if time.monotonic() > deadline:
+                raise NoAnswer("聽不到 D-Bus 的 signal")
+        self.events.heard.clear()  # 降溫時解除的不算
 
 
 def health(alarms):
@@ -253,8 +264,9 @@ def trace(board, curve, configs, program):
     readings = []
     board.reset()
     for target, _ in curve:
-        # 先算好每個溫度會讀成幾度：QEMU 存成 1/256 度，kernel 再捨去到 0.5 度
-        readings.append(math.floor(math.trunc(target * 256) / 256 / sensor_path.STEP) * sensor_path.STEP)
+        # 先算好每個溫度會讀成幾度：送給 QEMU 的是千分之一度，它存成 1/256 度，kernel 再捨去到 0.5 度
+        stored = math.trunc(round(target * 1000) * 256 / 1000) / 256
+        readings.append(math.floor(stored / sensor_path.STEP) * sensor_path.STEP)
     said = replay(program, configs, readings)
     if said is None:
         print("函式庫不收這份設定，所以下面只有 D-Bus 的")
@@ -276,8 +288,13 @@ def trace(board, curve, configs, program):
             time.sleep(max(0.0, row.began + hold - time.monotonic()))
             continue
         alarms = board.wait(reading)
+        # 先看 Redfish，再等事件。送記號要時間，不能算在 Redfish 的秒數裡
+        row.status, fine = follow(board, reading, alarms, before, row.began)
+        before = health(alarms)
+        wrong += not fine
         board.catch_up(alarms)
-        heard, board.events.heard[:] = board.events.heard[:], []
+        heard = board.events.heard[:]
+        del board.events.heard[:len(heard)]  # 不能整個清空：聽的那條執行緒可能剛好又加了一個
         for at, alarm, what in heard:  # 算在聽到之前最後設的那個溫度底下
             owner = [row for row in rows if row.began <= at][-1:] or rows[:1]
             owner[0].heard.append(f"{alarm} {what} {at - owner[0].began:.2f} 秒")
@@ -287,9 +304,6 @@ def trace(board, curve, configs, program):
             different.append(target)
         count += len(heard)
         total += len(expected)
-        row.status, fine = follow(board, reading, alarms, before, row.began)
-        before = health(alarms)
-        wrong += not fine
         for row in rows:
             row.show()
         rows = []

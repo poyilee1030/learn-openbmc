@@ -11,6 +11,7 @@ on:
       - tools/alarm-trace
       - tools/sensor-path
       - scripts/accept-step09.sh
+      - meta-learn/recipes-phosphor/configuration/entity-manager/**
       - tests/test_bmc_status.py
       - tests/test_sensor_path.py
       - tests/test_threshold_replay.py

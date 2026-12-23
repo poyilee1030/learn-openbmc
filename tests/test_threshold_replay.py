@@ -4,6 +4,7 @@
 在 repo 根目錄執行：python3 tests/test_threshold_replay.py
 只給一個門檻的舊寫法由 scripts/accept-step02.sh 驗收。
 """
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,24 +16,27 @@ WARNING = "Severity=0,Direction=greater than,Value=80,Hysteresis=2"
 CRITICAL = "Severity=1,Direction=greater than,Value=90,Hysteresis=2"
 
 
-def build(directory):
+def build(directory, *flags):
     """直接用 g++ 編，不用 meson：只要這一支，不要 GoogleTest。"""
     program = Path(directory) / "threshold-replay"
-    subprocess.run(["g++", "-std=c++23", "-Wall", "-Wextra", "-Werror", "-I", ROOT / "threshold", "-o", program,
+    subprocess.run(["g++", "-std=c++23", "-Wall", "-Wextra", "-Werror", *flags, "-I", ROOT / "threshold", "-o", program,
                     ROOT / "threshold/modern/threshold.cpp", ROOT / "threshold/examples/replay.cpp"], check=True)
     return program
 
 
 class Replay(unittest.TestCase):
+    FLAGS = ()
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
-        cls.program = build(cls.dir)
+        cls.program = build(cls.dir, *cls.FLAGS)
 
     def replay(self, thresholds, readings):
         done = subprocess.run([self.program, *thresholds], input="".join(f"{r}\n" for r in readings),
-                              text=True, capture_output=True, timeout=10)
+                              text=True, capture_output=True, timeout=10,
+                              env={**os.environ, "UBSAN_OPTIONS": "halt_on_error=1"})
         self.out, self.err = done.stdout.splitlines(), done.stderr
         return done.returncode
 
@@ -54,6 +58,10 @@ class Replay(unittest.TestCase):
         self.assertEqual(self.replay(["Severity=0,Direction=greater than,Value=80"], [80, 79.5]), 0)
         self.assertEqual(self.out[1], "  79.5  WarningAlarmHigh 解除")
 
+    def test_number_that_no_integer_can_hold(self):
+        self.assertEqual(self.replay(["Severity=0,Direction=greater than,Value=99999999999999999999"], [95]), 0, self.err)
+        self.assertEqual(self.replay(["Severity=0,Direction=less than,Value=-99999999999999999999"], [95]), 0, self.err)
+
     def test_refused_configurations(self):
         # 結束碼 1：設定讀到了，是函式庫不收。和打錯字（2）分開，工具才知道這是「兩邊不同」
         for thresholds in ([WARNING, "Severity=1,Direction=greater than"],                      # 沒有 Value
@@ -72,6 +80,11 @@ class Replay(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.replay(arguments, [95]), 2)
         self.assertEqual(self.replay([WARNING], ["hot"]), 2)
+
+
+class ReplaySanitized(Replay):
+    """同樣的測試，開 ASan 和 UBSan 再跑一次。"""
+    FLAGS = ("-fsanitize=address,undefined", "-g")
 
 
 if __name__ == "__main__":
