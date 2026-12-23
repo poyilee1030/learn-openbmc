@@ -5,7 +5,7 @@
 #
 #   scripts/accept-step09.sh [-n 個數] QEMU IMAGE
 #
-#   -n 個數   隨機的溫度要餵幾個，預設 60
+#   -n 個數   隨機的溫度要餵幾個，預設 60，最少 30：太少的話，可能剛好都沒有碰到門檻
 #
 # IMAGE 是 scripts/build-image.sh -E 編出來的 evb-learn.static.mtd
 # 需要：sudo apt install qemu-system-arm sshpass curl g++ meson libgtest-dev
@@ -29,7 +29,7 @@ while getopts n:x opt; do
     esac
 done
 shift $((OPTIND - 1))
-[[ $POINTS =~ ^[1-9][0-9]*$ ]] || usage
+[[ $POINTS =~ ^[1-9][0-9]*$ ]] && [ "$POINTS" -ge 30 ] || usage
 
 if [ -z "$INSIDE" ]; then
     [ $# -eq 2 ] || usage

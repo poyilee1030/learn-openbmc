@@ -150,10 +150,16 @@ class Daemon(threading.Thread):
                     self.signal("Mark", [mark])
                 connection.sendall((mark + "\n").encode())
 
+    def absent(self, what):
+        if self.test.late:
+            self.test.late -= 1
+            return True
+        return self.test.missing == what
+
     def objects(self):
         """entity-manager 說的設定。照真的錄下來的寫：Exposes 裡的整數是 t，門檻清單裡的數字一律是 d，
         連 Severity 也是 0.0。"""
-        if self.test.missing == "board":
+        if self.absent("board"):
             return "Call failed: The name xyz.openbmc_project.EntityManager was not provided by any .service files"
         def typed(value):
             return {"type": "s", "data": value} if isinstance(value, str) else {"type": "d", "data": float(value)}
@@ -166,7 +172,7 @@ class Daemon(threading.Thread):
         return json.dumps({"type": "a{oa{sa{sv}}}", "data": [{root: {}, f"{root}/Other": other, f"{root}/QEMU_Temp": sensor}]})
 
     def properties(self):
-        if self.test.missing == "sensor":
+        if self.absent("sensor"):
             return "Call failed: Unknown object '/xyz/openbmc_project/sensors/temperature/QEMU_Temp'."
         value = self.value
         data = {"Value": {"type": "d", "data": value}, "Unit": {"type": "s", "data": "DegreesC"}}
@@ -208,6 +214,7 @@ class AlarmTrace(unittest.TestCase):
         (self.dir / "bin/sshpass").chmod(0o755)
         self.scene = {"new": 0}
         self.done, self.missing, self.commands = False, None, []
+        self.late = 0  # 前幾次問，都還沒有這顆感測器
         self.asked = []  # 每次問 Redfish 時，溫度是多少
         self.health, self.state, self.redfish_delay = {}, "Enabled", 0
         self.addCleanup(setattr, self, "done", True)
@@ -439,6 +446,18 @@ class AlarmTrace(unittest.TestCase):
             with self.subTest(missing=missing):
                 self.missing = missing
                 self.fails(words, "-t", 1, 70)
+
+    def test_sensor_that_appears_late(self):
+        # Ready 只代表服務都啟動了，感測器還要再過幾秒才出現
+        for late, layer in ((3, None), (0, "sensor")):
+            with self.subTest(late=late):
+                self.late, self.missing = late, layer
+                threading.Timer(1.5, setattr, (self, "missing", None)).start()
+                self.assertEqual(self.trace(85, 70), 0, self.out + self.err)
+
+    def test_hold_below_zero(self):
+        self.daemon.use(threshold(0, 0, 2, LOW))
+        self.assertEqual(self.trace("--", 10, "-5:0.3", 11), 0, self.out + self.err)
 
     def test_no_thresholds(self):
         self.daemon.use()

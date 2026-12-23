@@ -52,10 +52,10 @@ tools/sensor-path 42 25 61.5                         # 在那個 shell 裡改溫
 python3 tests/test_sensor_path.py                    # Step 8 的工具，約一分鐘
 python3 tests/test_accept_step08.py                  # Step 8 驗收腳本自己的測試，約十秒
 scripts/accept-step08.sh qemu-system-arm IMAGE       # Step 8 驗收，約五分鐘
-python3 tests/test_threshold_replay.py               # threshold-replay 給好幾個門檻的用法，約兩秒
+python3 tests/test_threshold_replay.py               # threshold-replay 給好幾個門檻的用法，約十秒
 tools/alarm-trace 79.5 80 78 77.5 95 70              # 在 BMC_QMP 的 shell 裡餵一段溫度，和函式庫逐筆比。要先編好 build/
-python3 tests/test_alarm_trace.py                    # Step 9 的工具，約一分鐘
-python3 tests/test_accept_step09.py                  # Step 9 驗收腳本自己的測試，約一分鐘
+python3 tests/test_alarm_trace.py                    # Step 9 的工具，約半分鐘
+python3 tests/test_accept_step09.py                  # Step 9 驗收腳本自己的測試，約半分鐘
 scripts/accept-step09.sh qemu-system-arm IMAGE       # Step 9 驗收，約五分鐘
 ```
 
@@ -86,6 +86,6 @@ scripts/accept-step09.sh qemu-system-arm IMAGE       # Step 9 驗收，約五分
 - JSON 的門檻一定要寫 `Hysteresis`，同一個 `Severity` 加 `Direction` 只能有一個。重複的話，讀溫度的服務會當掉，所有溫度感測器都不見。
 - entity-manager 放上 D-Bus 的清單，裡面的數字一律是小數，`Severity` 也是 `0.0`。
 - 在 BMC 上用 `busctl monitor` 時，斷線前要自己把它關掉，不然會一直留著。
-- 量時間時，BMC 到 `Ready` 後的頭一分鐘不算：有兩支 systemd 的服務會自己結束，那幾秒整台都很慢。
+- 量時間時看中位數。最慢的那一次，BMC 到 `Ready` 後的頭一分鐘不算：有兩支 systemd 的服務會自己結束，那幾秒整台都很慢。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
 - `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step09-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。

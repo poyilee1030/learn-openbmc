@@ -143,7 +143,7 @@ class Evb(unittest.TestCase):
             self.assertIn(threshold["Direction"], ("greater than", "less than"))
         self.assertEqual({(t["Severity"], t["Direction"]): (t["Value"], t["Hysteresis"]) for t in thresholds},
                          {(0, "greater than"): (80, 2), (1, "greater than"): (90, 2)})
-        self.assertEqual(len(thresholds), 2, "同一個警告寫兩次，它會每半秒來回跳")
+        self.assertEqual(len(thresholds), 2, "同一個警告寫兩次，讀溫度的服務會當掉，所有溫度感測器都不見")
 
     def test_leds(self):
         # 這塊板子沒有 LED，所以每一組都是空的。bmc_booted 和 power_on 是 systemd 開機、開電源時會去點的，

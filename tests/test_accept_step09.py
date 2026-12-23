@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/accept-step09.sh 的測試：驗收會不會放過不該放過的東西。不開機，要有 g++，約十秒。
+"""scripts/accept-step09.sh 的測試：驗收會不會放過不該放過的東西。不開機，要有 g++，約半分鐘。
 
 在 repo 根目錄執行：python3 tests/test_accept_step09.py
 
@@ -85,7 +85,7 @@ class Board:
         return {"Reading": self.value, "Status": {"Health": self.health, "State": "Enabled"}}
 real.Board = Board
 real.HERE = real.Path(os.environ["FAKE_DIR"]) / "tools"  # 函式庫要用驗收腳本編的那一份
-real.thresholds = lambda password: config
+real.thresholds = lambda password, timeout: config
 if silent:
     replay = real.replay
     real.replay = lambda *args: (lambda said: said and [[] for _ in said])(replay(*args))
@@ -260,7 +260,7 @@ class AcceptStep09(unittest.TestCase):
         self.assertEqual((self.dir / "meson").read_text().split(), ["compile"])
 
     def test_usage(self):
-        for args in (["qemu"], ["-n", "0", "qemu", "image"], ["-n", "x", "qemu", "image"], ["-z"]):
+        for args in (["qemu"], ["-n", "29", "qemu", "image"], ["-n", "x", "qemu", "image"], ["-z"]):
             with self.subTest(args=args):
                 self.assertEqual(self.accept(*args), 2)
 

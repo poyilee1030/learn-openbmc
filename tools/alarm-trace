@@ -12,6 +12,7 @@
 門檻不是寫在這裡，是問 entity-manager 的，所以兩邊用的一定是同一份。
 溫度後面可以加「:秒」，只停那麼久，不等 BMC 看到，例如 95:0.1。它的事件和下一個有等的溫度一起比。
 一開始會先降到 25 度，讓兩邊都從沒有警告開始。
+零下又加「:秒」時，前面要先放 --，不然會被當成選項：tools/alarm-trace -- 0 -5:0.1 0
 
 結束碼：0 = 每一個溫度都相同，1 = 有不同，2 = 問不到，或用法有問題
 
@@ -62,17 +63,37 @@ def load(name):
 
 sensor_path = load("sensor-path")
 NoAnswer = sensor_path.NoAnswer
+NotThere = sensor_path.NotThere  # 有回答，只是還沒有這顆感測器
+
+
+def patiently(ask, timeout):
+    """問到有為止。BMC 到 Ready 只代表服務都啟動了，感測器還要再過幾秒才出現。"""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return ask()
+        except NotThere:
+            if time.monotonic() > deadline:
+                raise
+        time.sleep(0.2)
 
 
 # --- 門檻 ---
 
-def thresholds(password):
+def thresholds(password, timeout):
     """entity-manager 說的門檻，一個一個 dict，和 JSON 裡寫的相同。只是數字都變成小數，Severity 也是 0.0。"""
-    line = sensor_path.Bmc(CONFIG, None, password).line()
+    bmc = sensor_path.Bmc(CONFIG, None, password)
+    return patiently(lambda: configured(bmc.line()), timeout)
+
+
+def configured(line):
+    """從 entity-manager 的回答裡挑出這顆感測器的門檻。"""
     try:
         objects = json.loads(line)["data"][0]
     except (ValueError, KeyError, IndexError):
-        raise NoAnswer(f"問不到 entity-manager 的設定：{line}") from None
+        raise NotThere(f"問不到 entity-manager 的設定：{line}") from None
+    if not any(path.endswith("/QEMU_Temp") for path in objects):
+        raise NotThere("entity-manager 還沒有這顆感測器")
     found = {}
     for path, interfaces in objects.items():
         for interface, properties in interfaces.items():
@@ -172,7 +193,7 @@ class Board:
             data = {name: entry["data"] for name, entry in json.loads(line)["data"][0].items()}
             return data["Value"], {name: on for name, on in data.items() if re.fullmatch(r"\w+Alarm(High|Low)", name)}
         except (ValueError, KeyError, IndexError):
-            raise NoAnswer(f"D-Bus 上讀不到這顆感測器：{line}") from None
+            raise NotThere(f"D-Bus 上讀不到這顆感測器：{line}") from None
 
     def wait(self, reading):
         """等到 D-Bus 是這個溫度，回傳警告的狀態。dbus-sensors 讀到新的值時，馬上就比門檻，
@@ -209,10 +230,11 @@ class Board:
 
     def reset(self):
         """降到沒有警告的溫度，把連線都準備好。"""
+        patiently(self.read, self.timeout)
         alarms = self.wait(self.set(START))
         if any(alarms.values()):
             raise NoAnswer(f"降到 {START:g} 度還有警告：{'、'.join(name for name, on in alarms.items() if on)}")
-        self.redfish.page()  # 連線要花時間，不能算在第一個溫度的秒數裡
+        patiently(self.redfish.page, self.timeout)  # 連線要花時間，不能算在第一個溫度的秒數裡
         deadline = time.monotonic() + self.timeout + 20  # 登入最多 20 秒
         while not self.mark(1):  # 剛連上時送的聽不到，送到聽見為止
             if time.monotonic() > deadline:
@@ -357,7 +379,7 @@ def main():
         if not options.qmp:
             raise NoAnswer("不知道 QEMU 的控制 socket 在哪裡。用 scripts/boot-bmc.sh -M ast2600-evb IMAGE -- bash 開機，"
                            "在那個 shell 裡執行")
-        configs = thresholds(password)
+        configs = thresholds(password, options.timeout)
         print("門檻：")
         for config in configs:
             print(f"  {describe(config)}")

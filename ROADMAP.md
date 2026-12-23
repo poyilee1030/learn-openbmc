@@ -409,7 +409,8 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 **結果：** 固定的一段和 60 個隨機的溫度，兩種 QEMU 上每一個都和函式庫相同，Redfish 的 `Health` 也都跟著變。數據在 [docs/baseline.md](docs/baseline.md#step-9溫度門檻與事件)，教學頁是 [docs/step09.html](docs/step09.html)。
 
-- 差異只在設定有缺或寫錯時出現。沒寫 `Hysteresis` 時它用 2.55 度，補給函式庫之後就完全相同。
+- 設定有缺或寫錯時會不同。沒寫 `Hysteresis` 時它用 2.55 度，補給函式庫之後就完全相同。
+- 設定都對時還有兩種：熱不到 0.5 秒，它可能剛好沒讀到；在 78 到 80 度之間重新啟動，它會忘記之前警告過。
 - 同一個警告設兩次，讀溫度的那支服務會當掉，所有溫度感測器都從 Redfish 消失。
 - 警告沒有存成 Redfish 的事件紀錄，因為這個 image 裡沒有服務在聽那個 signal。
 
