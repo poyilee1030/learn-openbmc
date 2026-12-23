@@ -128,8 +128,22 @@ class Evb(unittest.TestCase):
         # QEMU 的 hw/arm/aspeed.c 和 kernel 的 aspeed-ast2600-evb.dts 都寫 bus 8、位址 0x4d
         board = json.loads(BOARD.read_text())
         self.assertEqual(board["Probe"], "TRUE")
-        self.assertEqual(board["Exposes"],
-                         [{"Address": "0x4d", "Bus": 8, "Name": "QEMU Temp", "Type": "TMP75"}])
+        self.assertEqual(len(board["Exposes"]), 1)
+        sensor = {key: value for key, value in board["Exposes"][0].items() if key != "Thresholds"}
+        self.assertEqual(sensor, {"Address": "0x4d", "Bus": 8, "Name": "QEMU Temp", "Type": "TMP75"})
+
+    def test_thresholds(self):
+        # Step 9。欄位名稱照 dbus-sensors 的 Thresholds.cpp：少了 Value、Severity 或 Direction，
+        # 它就停在那裡，後面的門檻全部不要；Severity 和 Direction 寫錯只跳過那一個，兩種都只記在 log 裡。
+        # Name 是 entity-manager 的 schema 要求的
+        thresholds = json.loads(BOARD.read_text())["Exposes"][0]["Thresholds"]
+        for threshold in thresholds:
+            self.assertEqual(set(threshold), {"Direction", "Hysteresis", "Name", "Severity", "Value"},
+                             "Hysteresis 也要寫：不寫的話，dbus-sensors 用量程的 1%，Step 2 的函式庫用 0")
+            self.assertIn(threshold["Direction"], ("greater than", "less than"))
+        self.assertEqual({(t["Severity"], t["Direction"]): (t["Value"], t["Hysteresis"]) for t in thresholds},
+                         {(0, "greater than"): (80, 2), (1, "greater than"): (90, 2)})
+        self.assertEqual(len(thresholds), 2, "同一個警告寫兩次，它會每半秒來回跳")
 
     def test_leds(self):
         # 這塊板子沒有 LED，所以每一組都是空的。bmc_booted 和 power_on 是 systemd 開機、開電源時會去點的，

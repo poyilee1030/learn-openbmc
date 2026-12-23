@@ -4,6 +4,22 @@
       "Address": "0x4d",
       "Bus": 8,
       "Name": "QEMU Temp",
+      "Thresholds": [
+        {
+          "Direction": "greater than",
+          "Hysteresis": 2,
+          "Name": "upper non critical",
+          "Severity": 0,
+          "Value": 80
+        },
+        {
+          "Direction": "greater than",
+          "Hysteresis": 2,
+          "Name": "upper critical",
+          "Severity": 1,
+          "Value": 90
+        }
+      ],
       "Type": "TMP75"
     }
   ],
