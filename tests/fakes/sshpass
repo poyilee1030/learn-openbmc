@@ -2,7 +2,7 @@
 # 假的 sshpass：不連線，直接回答 BMC 會說的話。輸出格式照 phosphor-state-manager 的
 # obmcutil（state_query 的 printf "%-20s: %s\n"），狀態名稱照 State/BMC.interface.yaml。
 P=xyz.openbmc_project.State
-case "${!#}" in
+case "$*" in
     *obmcutil*state*)
         n=$(($(cat "$FAKE_DIR/asked" 2>/dev/null || echo 0) + 1)); echo $n > "$FAKE_DIR/asked"
         # FAKE_STATES 是依序回答的狀態，用完就一直回答最後一個；refused 代表連不上
