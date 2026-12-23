@@ -9,7 +9,7 @@
 3. 再看 `Ready` 和 `multi-user`。它們每次可以差十幾秒，要兩組五次的範圍分得開，才算有變。
 4. 換了電腦就重量一份，不要和別台的秒數比。
 
-Step 2 不用開 BMC，結果不隨電腦變，重跑 `scripts/accept-step02.sh` 應該每一列都一樣。
+Step 2 不用開 BMC。用 Ubuntu 24.04 的 GCC 13，重跑 `scripts/accept-step02.sh` 應該每一列都一樣，和電腦快慢無關。換了編譯器版本，`threshold/bugs/` 的結果可能不同：錯誤訊息的字會變，新的標準函式庫也可能多抓到一些原本沒人發現的錯。
 
 ## Step 1：開一台 BMC
 
@@ -101,6 +101,7 @@ GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、GoogleTest 1.14.0，�
 | ASan 和 UBSan | ✅ 沒有回報 |
 | 現代版沒有 `new` 和 `delete` | ✅ 拿掉註解後找不到 |
 | `-Wall -Wextra -Werror` | ✅ 現代版用 C++23，經典版用 C++98 |
+| `threshold-replay` 餵同一串溫度 | ✅ hysteresis 是 2 時 2 個事件，是 0 時 6 個 |
 | `threshold/bugs/` 的 14 個小程式 | ✅ 每個都和第一行寫的預期相同 |
 
 測試夠不夠嚴，用改壞程式的方式試過：在兩個版本共改壞 42 處（例如 `>=` 改成 `>`、拿掉 `delete`、少檢查一個欄位），每一處都有測試、sanitizer 或編譯器抓到。
@@ -147,4 +148,5 @@ scripts/accept-step02.sh
 | 讀錯 `union` 的成員、`void*` 轉錯型別，sanitizer 會抓到 | 兩種都沒有任何回報，只是數字不對 |
 | `std::optional` 不會讓人用到不存在的值 | 用 `*` 直接拿不會檢查，ASan 和 UBSan 也沒有回報。`.value()` 才會丟例外 |
 | 經典版用 C++23 編也沒有警告 | GCC 會警告 `double` 和 `enum` 比大小在新標準已經不建議。所以經典版固定用 C++98 編 |
+| 只要沒找到 `new`，檢查就算通過 | 前處理器沒跑成功時，什麼都找不到，也顯示通過。現在先確認它有跑、有輸出（自審發現） |
 | 用 `grep` 找 `new` 就知道有沒有用到 | 註解和 `= delete` 也會被找到。先用前處理器拿掉註解，再排除 `= delete` |

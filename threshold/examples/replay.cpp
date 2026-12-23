@@ -70,7 +70,8 @@ int main(int argc, char* argv[])
             return 2;
         }
         monitor->update(*reading);
-        std::printf("%6.1f%s\n", *reading, note.c_str());
+        // 照輸入的樣子印。四捨五入的話，79.96 會看起來像 80.0
+        std::printf("%6s%s\n", line.c_str(), note.c_str());
         note.clear();
     }
     std::printf("共 %d 個事件\n", events);

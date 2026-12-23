@@ -14,10 +14,10 @@ export LC_ALL=C.UTF-8
 
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 [ $# -eq 0 ] || usage
-for tool in g++ meson pkg-config mktemp; do
-    command -v "$tool" > /dev/null || { echo "找不到 $tool。先執行 sudo apt install g++ meson pkg-config libgtest-dev" >&2; exit 2; }
+HINT="在 Ubuntu 24.04 先執行 sudo apt install g++ meson libgtest-dev"
+for tool in g++ meson mktemp; do
+    command -v "$tool" > /dev/null || { echo "找不到 $tool。$HINT" >&2; exit 2; }
 done
-pkg-config --exists gtest || { echo "找不到 GoogleTest。先執行 sudo apt install libgtest-dev" >&2; exit 2; }
 
 SRC=$(cd "$(dirname "$0")/../threshold" && pwd) || exit 2
 DIR=$(mktemp -d) || exit 2
@@ -46,7 +46,9 @@ finish() {
 build() { # build <目錄> <meson setup 的選項...>，編譯的輸出印在 stderr
     local out=$1
     shift
-    meson setup "$out" "$SRC" "$@" >&2 && meson compile -C "$out" >&2
+    # 停在 setup 代表工具太舊，或少了 GoogleTest。程式還沒編，不能說它不對
+    meson setup "$out" "$SRC" "$@" >&2 || { echo "meson setup 失敗。$HINT" >&2; exit 2; }
+    meson compile -C "$out" >&2
 }
 
 run_tests() { # run_tests <列的名稱> <build 目錄>。兩個版本通過的測試要一樣多、一樣名稱
@@ -90,12 +92,34 @@ else
     row "ASan 和 UBSan" "編不過" 1
 fi
 
+# --- 自己餵溫度的小程式 ---
+replay() { # replay <hysteresis>，印出事件數那一行
+    printf '%s\n' 79.8 80.1 79.7 80.2 79.9 80.0 79.6 77.5 | "$DIR/plain/threshold-replay" 80 "$1" | tail -1
+}
+with=$(replay 2)
+without=$(replay 0)
+[ "$with" = "共 2 個事件" ] && [ "$without" = "共 6 個事件" ] &&
+    printf '79.96\n' | "$DIR/plain/threshold-replay" 80 2 | grep -qF 79.96 &&
+    ! echo 熱 | "$DIR/plain/threshold-replay" 80 2 > /dev/null 2>&1
+row "threshold-replay" "hysteresis 是 2：$with；是 0：$without" $?
+
 # --- 現代版沒有 new 和 delete ---
 # 讓前處理器拿掉註解再找，註解裡可以提到它們。= delete 是禁止複製，不是釋放記憶體
-words=$(cat "$SRC"/modern/*.?pp | g++ -w -fpreprocessed -dD -E -P -x c++ - |
-    sed 's/= *delete;//' | grep -nwE 'new|delete')
-[ -z "$words" ]
-row "現代版沒有 new 和 delete" "${words:-沒有找到}" $?
+found=""
+code=0
+for file in "$SRC"/modern/*.?pp; do
+    # 前處理器沒跑成功，或沒有任何輸出，就等於沒檢查過，不能算通過
+    if ! g++ -w -fpreprocessed -dD -E -P -x c++ "$file" > "$DIR/code" || ! [ -s "$DIR/code" ]; then
+        found+="${file##*/} 沒檢查到、"
+        code=1
+    elif sed 's/= *delete;//' "$DIR/code" | grep -wE 'new|delete' > "$DIR/log"; then
+        found+="${file##*/} 有 $(wc -l < "$DIR/log") 行、"
+        code=1
+        cat "$DIR/log" >&2
+    fi
+done
+found=${found%、}
+row "現代版沒有 new 和 delete" "${found:-沒有找到}" $code
 
 # --- 哪些 bug 在現代版寫不出來 ---
 # 每個檔案的第一行是「// 預期：會怎樣 | 輸出裡要有的文字」

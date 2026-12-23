@@ -39,6 +39,6 @@ scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash
 ```bash
 sudo apt install g++ meson libgtest-dev
 meson setup build threshold && meson compile -C build
-printf '%s\n' 79 81 79 77 | build/threshold-replay 80 2   # 門檻 80 度，退到 78 度以下才解除
+printf '%s\n' 79 81 79 77 | build/threshold-replay 80 2   # 門檻 80 度，低於 78 度才解除
 scripts/accept-step02.sh                                  # 完整驗收，約半分鐘
 ```

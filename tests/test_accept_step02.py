@@ -56,13 +56,15 @@ class AcceptStep02(unittest.TestCase):
 
     def test_forbidden_words_memory_errors_and_stale_examples(self):
         self.change(MODERN, "std::vector<Threshold> thresholds;",
-                    "std::vector<Threshold> thresholds; delete new int;")
+                    "std::vector<Threshold> thresholds; int* a = new int;\n"
+                    "    bool b = a || !a; delete a; (void)b;")
         self.change(CLASSIC, "delete[] alarms;", "")  # 只有 ASan 看得到
         self.change("threshold/bugs/leak/classic.cpp", "return nullptr;", "delete monitor; return nullptr;")
         self.change("threshold/bugs/copy/modern.cpp", "*first;", "*frist;")  # 編譯失敗，但原因不對
         self.assertEqual(self.run_script(), 1)
         self.assertEqual(self.failed(), ["ASan 和 UBSan", "現代版沒有 new 和 delete",
                                          "bugs/copy/modern.cpp", "bugs/leak/classic.cpp"])
+        self.assertIn("| 現代版沒有 new 和 delete | threshold.cpp 有 2 行 | ❌ |", self.out)
 
     def test_undefined_behavior_is_not_just_printed(self):
         # UBSan 預設只印一行就繼續跑，結束碼還是 0
@@ -89,6 +91,31 @@ class AcceptStep02(unittest.TestCase):
         self.assertEqual(self.run_script(), 1)
         self.assertIn("-Wall -Wextra -Werror 編譯", self.failed())
         self.assertIn("unused", self.err)
+
+    def wrap(self, tool, body):
+        """在 PATH 最前面放一個假的工具，body 裡的 $REAL 是真的那個"""
+        fakes = self.dir / "bin"
+        fakes.mkdir(exist_ok=True)
+        (fakes / tool).write_text(f"#!/bin/bash\nREAL={shutil.which(tool)}\n{body}\n")
+        (fakes / tool).chmod(0o755)
+        return {"PATH": f"{fakes}:{os.environ['PATH']}"}
+
+    def test_broken_environment_is_not_a_failure_of_the_code(self):
+        # 例如 meson 太舊，或少了 GoogleTest：停在 setup，程式根本還沒編
+        env = self.wrap("meson", '[ "$1" = setup ] && { echo "Meson version is too old" >&2; exit 1; }; exec $REAL "$@"')
+        self.assertEqual(self.run_script(**env), 2)
+        self.assertIn("too old", self.err)
+
+    def test_search_that_did_not_run_is_not_a_pass(self):
+        env = self.wrap("g++", '[[ "$*" == *-fpreprocessed* ]] && exit 1; exec $REAL "$@"')
+        self.assertEqual(self.run_script(**env), 1)
+        self.assertEqual(self.failed(), ["現代版沒有 new 和 delete"])
+
+    def test_replay_shows_what_was_typed(self):
+        # 79.96 印成 80.0 的話，看起來像是到了門檻卻沒有警告
+        self.change("threshold/examples/replay.cpp", '"%6s%s\\n", line.c_str()', '"%6.1f%s\\n", *reading')
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["threshold-replay"])
 
     def test_missing_tools_is_not_a_failure_of_the_code(self):
         self.assertEqual(self.run_script(PATH="/nonexistent:/bin-without-meson"), 2)

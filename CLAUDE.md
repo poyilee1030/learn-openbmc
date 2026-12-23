@@ -8,7 +8,7 @@
 2. 先寫會失敗的測試，再實作。
 3. 用 `scripts/accept-stepNN.sh` 驗收，和 `docs/baseline.md` 的容差比。
 4. 更新 ROADMAP 的打勾、`docs/baseline.md` 和 README 的進度。
-5. 教學頁是 `docs/stepNN.html`，目錄是 `docs/index.html`。合併後把節錄釘在合併 commit，之後不回頭改舊的頁。
+5. 教學頁是 `docs/stepNN.html`，目錄是 `docs/index.html`。合併後把節錄釘在合併 commit，之後不回頭改舊的頁，只有導覽連結和全書共用的 CSS 例外。
 6. 範圍外的發現寫進 ROADMAP 的「後續清單」，不順手修。
 
 用 merge commit 合併。
