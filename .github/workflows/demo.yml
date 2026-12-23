@@ -2,18 +2,15 @@ name: demo
 on: push
 permissions: {}
 jobs:
-  shot:
+  verbatim:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
       - run: |
-          sudo apt-get install -y -qq imagemagick fonts-noto-cjk > /dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick fonts-noto-cjk > /dev/null; }
-          cd shot
-          shot() { google-chrome --headless=new --no-sandbox --hide-scrollbars --virtual-time-budget=8000 --window-size=1240,$3 --screenshot=/tmp/$2.png "file://$PWD/$1" 2>/dev/null; }
-          shot tail.html full 9500; shot step02.html head 1750; shot step01.html one 1750; shot index.html index 1100
-          for h in 0 5; do shot sim$h.html sim$h 420
-            google-chrome --headless=new --no-sandbox --dump-dom "file://$PWD/sim$h.html" 2>/dev/null | grep -o 'id="hyv"[^<]*<'; done
-          cd /tmp; convert full.png -crop 1240x1750 +repage -quality 55 full-%02d.jpg; for f in index sim0 sim5 head one; do convert $f.png -quality 60 $f.jpg; done
-          for f in *.jpg; do echo "@@FILE $f"; base64 -w 200 $f; echo "@@END"; done
+          docker run --rm -v "$PWD/demo-run.sh:/run.sh:ro" ubuntu:24.04 bash -c '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo git ca-certificates > /dev/null 2>&1
+            useradd -m me && echo "me ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/me
+            command -v pkg-config g++ meson || echo "clean: no g++, meson, pkg-config"
+            su - me -c "export LC_ALL=C.UTF-8; git clone -q https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc && cd ~/learn-openbmc && git checkout -q 87dba1c9c5baa984bd99e45ed2acd1f87c92068c && yes | bash /run.sh 2>&1; command -v pkg-config || echo no-pkg-config"'
