@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [break]}}
+    strategy: {fail-fast: false, matrix: {what: [page]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}

@@ -42,7 +42,22 @@ tools/sensor-path
 rf $S | grep -A 3 -E '"Reading"|"Status"'
 echo "@@EXIT $?"
 echo '@@BLOCK 8'
+bmc 'echo 8-004d > /sys/bus/i2c/drivers/lm75/bind'
+bmc systemctl restart xyz.openbmc_project.hwmontempsensor.service
+sleep 10
+tools/sensor-path
+echo "@@EXIT $?"
+echo '@@BLOCK 9'
 bmc systemctl list-jobs --no-pager
 bmc obmcutil state | head -n 1
 bmc ls -l '/usr/lib/systemd/system/mapper-wait@*' /usr/share/phosphor-led-manager
+echo "@@EXIT $?"
+echo '@@BLOCK trap'
+bmc 'sed -i s/0x4d/0x4e/ /usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json
+systemctl stop xyz.openbmc_project.EntityManager
+rm /var/configuration/system.json
+systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor'
+sleep 20
+bmc journalctl -b --no-pager -o cat -u xyz.openbmc_project.hwmontempsensor | tail -2
+rf $S | grep -m1 code
 echo "@@EXIT $?"
