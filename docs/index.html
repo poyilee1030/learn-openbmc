@@ -23,7 +23,7 @@ h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
 .lead{font-size:1.2rem;line-height:1.8}
 .legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
 .legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
-code{font-family:var(--mono);font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
 table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
 th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
 th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -67,6 +67,7 @@ td:first-child code{white-space:nowrap}
 <p class="lead">在 QEMU 裡開一台 BMC，一步一步做出自己的 D-Bus 服務、感測器、Redfish 欄位和 kernel 驅動。一個 step 一章，和那一步的程式一起寫成，指令和輸出都真的跑過。</p>
 <h2>章節</h2>
 <a class="ch" href="step01.html"><b>Step 1</b><span><strong>開一台 BMC，等它說 Ready</strong><p>開機腳本、怎麼判斷開好了、壞掉的 image 會停在哪裡、第一份基線。</p></span></a>
+<a class="ch" href="step02.html"><b>Step 2</b><span><strong>同一個函式庫寫兩次，看現代 C++ 多擋下哪些 bug</strong><p>門檻和 hysteresis、誰負責還記憶體、lambda 能活多久、可能沒有的值。不用開 BMC。</p></span></a>
 <p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
 <h2>怎麼讀</h2>
 <ul>
@@ -74,7 +75,7 @@ td:first-child code{white-space:nowrap}
 <ul class="legend"><li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul></li>
 <li><strong>左邊有藍線、標著「貼上執行」的，</strong>是給你跑的指令。沒特別說明時，都在 repo 的根目錄執行。綠線的在 BMC 上執行。</li>
 <li><strong>每一章停在它完成的時候。</strong>程式之後會變，章裡的節錄不會。要看當時的程式，用章末寫的 commit。</li>
-<li><strong>環境是 Ubuntu 24.04。</strong>秒數來自 GitHub Actions 的機器，你的會不同。</li>
+<li><strong>環境是 Ubuntu 24.04。</strong>指令和輸出來自 GitHub Actions 的機器，秒數和你的會不同。</li>
 </ul>
 </div>
 </body>

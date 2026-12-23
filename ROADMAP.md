@@ -125,16 +125,18 @@ cp obmc-phosphor-image-romulus.static.mtd romulus.mtd   # QEMU 會寫回 image�
 
 **內容**
 
-- [ ] 先用自己熟悉的經典寫法做一版，單元測試全過
-- [ ] 改寫成現代版，同一組測試不改也全過
-- [ ] 支援上下限和 hysteresis（避免在門檻附近來回跳）
-- [ ] `docs/` 記下兩版的差異：哪些 bug 在現代版寫不出來
+- [x] 先用自己熟悉的經典寫法做一版，單元測試全過：[`threshold/classic/`](threshold/classic)
+- [x] 改寫成現代版，同一組測試不改也全過：[`threshold/modern/`](threshold/modern)
+- [x] 支援上下限和 hysteresis（避免在門檻附近來回跳）
+- [x] `docs/` 記下兩版的差異：哪些 bug 在現代版寫不出來。[`threshold/bugs/`](threshold/bugs) 是每一種的小程式
 
 **驗收標準**
 
-- [ ] 量測端是單元測試：兩個版本跑同一組測試，結果相同
-- [ ] AddressSanitizer 和 UndefinedBehaviorSanitizer 沒有任何回報
-- [ ] 現代版沒有 `new` 和 `delete`，`-Wall -Wextra -Werror` 編得過
+- [x] 量測端是單元測試：兩個版本跑同一組測試，結果相同
+- [x] AddressSanitizer 和 UndefinedBehaviorSanitizer 沒有任何回報
+- [x] 現代版沒有 `new` 和 `delete`，`-Wall -Wextra -Werror` 編得過
+
+**結果：** 數據在 [docs/baseline.md](docs/baseline.md#step-2現代-c-的門檻判斷函式庫)，教學頁是 [docs/step02.html](docs/step02.html)。
 
 ---
 
@@ -679,6 +681,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-22 | D-Bus 服務先在電腦上做，再進 image | 不用等編譯，改一次幾秒就能測 |
 | 2026-12-23 | `boot-bmc.sh` 可以在 `--` 後面接一個指令，到 Ready 後執行，跑完才關機 | Step 3 起的測試都要一台開著的 BMC，不用各自處理開機和清理 |
 | 2026-12-23 | 開機時間記兩個：從外面量的 Ready，和 systemd 自己記的 multi-user | 從外面量的包含一次 SSH，開機途中要 8 秒多；兩個一起看才分得出慢在哪裡 |
+| 2026-12-23 | 門檻的比法照 dbus-sensors，設定有問題時比它嚴格：缺欄位、看不懂、同一個警告設兩次，都整份拒絕 | 比法一樣，Step 9 才能逐筆對照；設定寫錯時早點知道，比默默少一個警告好 |
+| 2026-12-23 | 兩個版本用同一份測試，中間隔一層 adapter | 測試不碰任何一版的寫法，才能證明重寫沒有改變行為 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -689,6 +693,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
 - [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
+- [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
+- [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

@@ -9,6 +9,8 @@
 3. 再看 `Ready` 和 `multi-user`。它們每次可以差十幾秒，要兩組五次的範圍分得開，才算有變。
 4. 換了電腦就重量一份，不要和別台的秒數比。
 
+Step 2 不用開 BMC。用 Ubuntu 24.04 的 GCC 13，重跑 `scripts/accept-step02.sh` 應該每一列都一樣，和電腦快慢無關。換了編譯器版本，`threshold/bugs/` 的結果可能不同：錯誤訊息的字會變，新的標準函式庫也可能多抓到一些原本沒人發現的錯。
+
 ## Step 1：開一台 BMC
 
 ### 環境
@@ -83,3 +85,68 @@ scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romul
 | QEMU 的錯誤訊息每一版都一樣 | 檔案太小時，8.2.2 說 `device requires ... bytes`，11.0.2 說 `n25q256a device '...' requires ... bytes`。比對 `block backend provides`，兩版都有 |
 | 在驗收途中按 Ctrl+C 會整個停下來 | 只中斷正在開的那一台，接著又開下一台，還記成一次失敗。外層的腳本也要有自己的 trap |
 | 用 `pgrep qemu-system-arm` 就能確認沒有殘留 | QEMU 換成別的檔名時，這個檢查永遠會過。改用執行檔自己的名稱找 |
+
+## Step 2：現代 C++ 的門檻判斷函式庫
+
+### 環境
+
+GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、GoogleTest 1.14.0，都是 Ubuntu 的套件。另外在只有基本系統的 `ubuntu:24.04` container 裡，照教學頁從安裝開始跑過一次，結果相同。判斷規則對照 `openbmc/dbus-sensors` 的 `9cbe163`。
+
+### 驗收
+
+| 檢查 | 結果 |
+| --- | --- |
+| 兩個版本跑同一組測試 | ✅ 各 21 條全過，名稱相同 |
+| 十萬個隨機讀值，兩版的事件相同 | ✅ 7,548 個事件，種子固定，每次都一樣 |
+| ASan 和 UBSan | ✅ 沒有回報 |
+| 現代版沒有 `new` 和 `delete` | ✅ 拿掉註解後找不到 |
+| `-Wall -Wextra -Werror` | ✅ 現代版用 C++23，經典版用 C++98 |
+| `threshold-replay` 餵同一串溫度 | ✅ hysteresis 是 2 時 2 個事件，是 0 時 6 個 |
+| `threshold/bugs/` 的 14 個小程式 | ✅ 每個都和第一行寫的預期相同 |
+
+測試夠不夠嚴，用改壞程式的方式試過：在兩個版本共改壞 42 處（例如 `>=` 改成 `>`、拿掉 `delete`、少檢查一個欄位），每一處都有測試、sanitizer 或編譯器抓到。
+
+重跑方式：在 Actions 頁手動觸發 [Step 2](../.github/workflows/step02.yml)，或在自己的電腦上執行：
+
+```bash
+sudo apt install g++ meson libgtest-dev
+scripts/accept-step02.sh
+```
+
+### 編出來的大小
+
+`g++ -Os -c`，x86-64，單位是 byte。
+
+| 版本 | text |
+| --- | --- |
+| 經典版 | 2338 |
+| 現代版 | 4884 |
+
+**容差：** 同一個編譯器每次都一樣。換編譯器版本就重量。
+
+### 給 Step 9 的已知差異
+
+讀 `Thresholds.cpp` 和 `sensor.hpp` 得到的，還沒在 BMC 上實測：
+
+| 情況 | 這個函式庫 | dbus-sensors |
+| --- | --- | --- |
+| 沒寫 `Hysteresis` | 0 | 感測器量程的 1% |
+| 同一個警告設了兩個門檻 | 拒絕 | 兩個都收 |
+| 其中一份設定看不懂 | 全部拒絕 | 等級或方向不認得就跳過那一份；缺欄位就停止，回傳 `false` |
+
+### 還沒量
+
+- 在自己的電腦上跑。
+- 交叉編譯到 ARM 之後的大小。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 開了 UBSan，有問題測試就會失敗 | 它預設只印一行 `runtime error`，結束碼還是 0。要設 `UBSAN_OPTIONS=halt_on_error=1` |
+| OpenBMC 的 `.clang-format` 可以直接拿來用 | Ubuntu 24.04 的 clang-format 18 不認得 `BreakAfterReturnType` 和 `BreakTemplateDeclarations`，整份設定都不讀。repo 裡的版本改掉了這兩個鍵 |
+| 讀錯 `union` 的成員、`void*` 轉錯型別，sanitizer 會抓到 | 兩種都沒有任何回報，只是數字不對 |
+| `std::optional` 不會讓人用到不存在的值 | 用 `*` 直接拿不會檢查，ASan 和 UBSan 也沒有回報。`.value()` 才會丟例外 |
+| 經典版用 C++23 編也沒有警告 | GCC 會警告 `double` 和 `enum` 比大小在新標準已經不建議。所以經典版固定用 C++98 編 |
+| 只要沒找到 `new`，檢查就算通過 | 前處理器沒跑成功時，什麼都找不到，也顯示通過。現在先確認它有跑、有輸出（自審發現） |
+| 用 `grep` 找 `new` 就知道有沒有用到 | 註解和 `= delete` 也會被找到。先用前處理器拿掉註解，再排除 `= delete` |

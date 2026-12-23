@@ -11,7 +11,8 @@
 | Step | 狀態 |
 | --- | --- |
 | 1 開一台 BMC，建立基線 | 完成。數據來自 GitHub Actions，自己的電腦要另外量 |
-| 2 到 18 | 還沒開始 |
+| 2 現代 C++ 的門檻判斷函式庫 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，還沒在別的電腦上跑過 |
+| 3 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -29,4 +30,15 @@ scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
 
 ```bash
 scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash
+```
+
+## 試試門檻判斷函式庫
+
+不需要 BMC。在 repo 的根目錄執行：
+
+```bash
+sudo apt install g++ meson libgtest-dev
+meson setup build threshold && meson compile -C build
+printf '%s\n' 79 81 79 77 | build/threshold-replay 80 2   # 門檻 80 度，低於 78 度才解除
+scripts/accept-step02.sh                                  # 完整驗收，約半分鐘
 ```
