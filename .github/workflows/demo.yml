@@ -1,0 +1,26 @@
+name: Demo
+on: {push: {branches: [step-1-demo]}}
+permissions: {}
+jobs:
+  claims:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          mkdir -p ~/openbmc-lab && cd ~/openbmc-lab
+          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass bc > /dev/null
+      - run: bash demo/claims.sh
+  verbatim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read}
+    env: {SHA: 186d1ff69ca1039fba2af8dab188f09f6f02fca3}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq expect > /dev/null
+      - run: cd demo && python3 verbatim.py

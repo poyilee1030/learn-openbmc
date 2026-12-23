@@ -1,0 +1,16 @@
+{"where": "pc", "cmd": "sudo apt install qemu-system-arm sshpass"}
+{"where": "pc", "cmd": "mkdir -p ~/openbmc-lab && cd ~/openbmc-lab\nJ=https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild\nwget \"$J/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd\"\ncp obmc-phosphor-image-romulus.static.mtd romulus.mtd"}
+{"where": "pc", "cmd": "qemu-system-arm -m 256 -M romulus-bmc -nographic \\\n  -drive file=./romulus.mtd,format=raw,if=mtd \\\n  -net nic \\\n  -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu"}
+{"where": "pc", "cmd": "cd ~/openbmc-lab\nsha256sum *.mtd"}
+{"where": "pc", "cmd": "git clone https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc\ncd ~/learn-openbmc"}
+{"where": "pc", "cmd": "scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd"}
+{"where": "pc", "cmd": "pgrep qemu-system-arm; echo \"結束碼 $?\""}
+{"where": "pc", "cmd": "scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash"}
+{"where": "pc", "cmd": "ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1"}
+{"where": "bmc", "cmd": "journalctl --no-pager -o short-monotonic | grep -E \"BMC_NOTREADY|Reached target Multi-User|BMC_READY\""}
+{"where": "pc", "cmd": "pkill qemu-system-arm"}
+{"where": "pc", "cmd": "IMG=~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd\nhead -c 1M $IMG > /tmp/short.mtd\nscripts/boot-bmc.sh /tmp/short.mtd"}
+{"where": "pc", "cmd": "truncate -s 32M /tmp/blank.mtd\nscripts/boot-bmc.sh -t 20 /tmp/blank.mtd"}
+{"where": "pc", "cmd": "cp ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd /tmp/kernel.mtd\ndd if=/dev/zero of=/tmp/kernel.mtd bs=64K seek=16 count=1 conv=notrunc\nscripts/boot-bmc.sh -t 60 /tmp/kernel.mtd"}
+{"where": "bmc", "cmd": "cat /proc/mtd"}
+{"where": "pc", "cmd": "scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd"}
