@@ -1,0 +1,62 @@
+name: Step 3
+
+# 工具和驗收腳本的測試用錄下來的回應，不到一分鐘；驗收用真的 image 開機，約五分鐘。
+# 只在手動觸發，或相關檔案改動時才跑。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/step03.yml
+      - tools/bmc-status
+      - scripts/accept-step03.sh
+      - tests/test_bmc_status.py
+      - tests/test_accept_step03.py
+      - tests/recorded/**
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/accept-step03.sh tests/fakes/ipmitool
+      - run: python3 tests/test_bmc_status.py
+      - run: python3 tests/test_accept_step03.py
+
+  accept:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 > /dev/null
+          ipmitool -V
+      - name: Download
+        # Jenkins 的 lastSuccessfulBuild 每天會換，SHA-256 會印在結果裡
+        run: |
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+          chmod u+x qemu-system-arm
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          sed -n 's/^model name.*: /CPU: /p' /proc/cpuinfo | head -1
+          set -o pipefail
+          scripts/accept-step03.sh "$Q" obmc-phosphor-image-romulus.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"
