@@ -350,7 +350,7 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
    chmod 600 ~/openbmc-keys/evb-lab.pem
    ```
 
-2. 編好後開機，`-M` 換成 `ast2600-evb`，拿掉 `-m 256`。
+2. 編好後開機，`-M` 換成 `ast2600-evb`，拿掉 `-m 256`。實測時 BMC 狀態停在 `NotReady`，但不影響這一步，看到登入畫面就能往下做。
 3. 在 BMC 上建立 `/etc/entity-manager/configurations/qemu.json`，再執行 `systemctl restart xyz.openbmc_project.EntityManager.service`：
 
    ```json
@@ -631,26 +631,35 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
 | Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
-| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 三次都沒有產出 image。第 3 次程式都編完了，停在打包時的簽章，見下方說明 |
+| Step 6、8 在免費 runner 上編 `evb-ast2600` | ✅ 第 4 次編成。從零開始要超過免費 runner 的時間上限，靠快取分幾次才編完，見下方說明 |
+| Step 8 用編好的 `evb-ast2600` 開機，QEMU 8.2.2 | ⚠️ 62 秒出現登入畫面，Web UI 打得開，但 800 秒內沒有到 Ready，見下方說明 |
+| Step 8 的感測器路徑 | ✅ 在 QEMU 設 42、25、61.5 度，sysfs、D-Bus、Redfish 都讀到同樣的值 |
 
-**編 `evb-ast2600` 的三次結果**
+**編 `evb-ast2600` 的四次結果**
 
 | 次數 | 結果 | 停在哪裡 |
 | --- | --- | --- |
 | 第 1 次 | 1 分鐘後失敗 | `zlib-1.4.tar.gz` 下載後 checksum 不符。幾分鐘後從五個來源重抓都相符，原因不明 |
 | 第 2 次 | 320 分鐘後中斷 | workflow 自己設的時間上限到了，不是編譯錯誤。當時跑到第 5938 個 task，共 6526 個（約 91%） |
 | 第 3 次（2026-12-23） | 179 分鐘後失敗 | 跑到第 6520 個 task，共 6526 個。`do_generate_static_tar` 和 `do_generate_static_alltar` 這兩個打包步驟停下，因為簽章金鑰還是預設值 |
+| 第 4 次（2026-12-23） | ✅ 5 分鐘編完 | 補上自己的簽章金鑰，6511 個 task 全部成功 |
 
 - 第 2 次結束時磁碟用了 97 GB（開始前約 60 GB），還剩 48 GB，所以磁碟夠用，不夠的是時間。
 - 第 2 次是 4 vCPU、開了 `rm_work`、幾乎沒有快取的情況。遠超過官方文件寫的 30 到 120 分鐘。
 - 第 2 次編好的部分存成約 1.6 GB 的 shared state 快取，第 3 次有接上：需要的 3378 項裡有 3059 項直接沿用（約 90%）。第 3 次結束後快取約 2.3 GB。
 - 第 3 次的錯誤訊息是 `SIGNING_KEY is the in-repo OpenBMC.priv`。OpenBMC repo 附的那把私鑰是公開的，所以這一版會拒絕用它簽 image，要換成自己的金鑰，做法見 [Step 8](#step-8一顆感測器從硬體走到-redfish)。`romulus` 的設定檔放行了公開金鑰，所以編 Romulus 不會遇到。
-- 換金鑰的做法已在 GitHub 上單獨測過（沒有編完整的 image）：同一套設定加上自己產生的金鑰後，簽章函式能簽出檔案，`phosphor-image-signing` 這個 recipe 也編得過。BitBake 試算時，需要的 3371 項只剩 17 項不在快取裡。完整的打包還沒跑過。
+- 第 4 次只要 5 分鐘，是因為沿用第 3 次的快取：需要的 3371 項裡只有 17 項要重編。沒有快取時不會這麼快。
 - 第 3 次和 runner 的時間、磁碟無關：結束時磁碟還剩 72 GB，程式也都編完了。
+
+**編好的 `evb-ast2600` 開機後**
+
+- **沒有到 Ready：** 等了 800 秒，`obmcutil state` 仍是 `NotReady`。log 裡 `Phosphor LED Group Management Daemon` 約每 110 秒啟動失敗一次，可能就是它擋住的，還沒確認。登入、Redfish、Web UI 和感測器不受影響。
+- **感測器：** 照 [Step 8](#step-8一顆感測器從硬體走到-redfish) 的 JSON 和 `qom-set` 做，`tmp105` 在 `/machine/unattached/device[20]`。
+- **image 在哪裡：** [第 4 次執行的頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51261520491)最下面的 Artifacts，保留到 2027-03-23，要登入 GitHub 才能下載。SHA-256 `b132f10370ccd636f8c52c97163270f9ad780bde67a1c65b90a0d0669e60f0c1`。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 7 到 16 的練習、Step 8 的整條感測器路徑、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 7 到 16 的練習（Step 8 只測過指令，見上表）、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -680,8 +689,9 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 
 做某個 step 時發現、但不屬於那個 step 的事，先記在這裡。
 
-- [ ] Step 12：Romulus 的 image 沒有 `systemd-analyze`。要先確認 `evb-ast2600` 有沒有，沒有就改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
+- [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
+- [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
