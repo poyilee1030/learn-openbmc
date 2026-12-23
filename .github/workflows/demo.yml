@@ -2,25 +2,15 @@ name: Demo
 on: {push: {branches: [step-1-demo]}}
 permissions: {}
 jobs:
-  claims:
+  shot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions: {contents: read}
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
       - run: |
-          mkdir -p ~/openbmc-lab && cd ~/openbmc-lab
-          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass bc > /dev/null
-      - run: bash demo/claims.sh
-  verbatim:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions: {contents: read}
-    env: {SHA: 186d1ff69ca1039fba2af8dab188f09f6f02fca3}
-    steps:
-      - uses: actions/checkout@v5
-        with: {persist-credentials: false}
-      - run: sudo apt-get update -qq; sudo apt-get install -y -qq expect > /dev/null
-      - run: cd demo && python3 verbatim.py
+          sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick > /dev/null
+          google-chrome --headless=new --hide-scrollbars --window-size=1280,19000 --virtual-time-budget=10000 --screenshot=step01.png "file://$PWD/demo/step01.html" 2>&1 | tail -1
+          convert step01.png -crop 1280x1700 +repage -quality 72 step01-%02d.jpg
+          for f in *.jpg; do echo "@@FILE $f"; base64 -w 4000 $f; echo "@@END"; done

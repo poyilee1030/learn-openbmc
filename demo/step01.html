@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 1：開一台 BMC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><span class="off">Step 2 →</span></nav>
+
+<header>
+<span class="badge">Step 1</span>
+<h1>開一台 BMC，等它說 Ready</h1>
+<p class="lead">BMC 是伺服器主機板上的一顆獨立小電腦，主機關著的時候，也能從網路開關電源、看溫度。這一章用 QEMU（模擬硬體的程式）在你的電腦上開一台，再把「開機、確認好了沒、關機」寫成一支腳本，並量出開機要幾秒。後面每一步都會用到它。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th>小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s3">1.3</a></td><td><code>scripts/boot-bmc.sh</code><span class="new">新增</span></td><td>開一台 BMC，等到 Ready，然後關機</td></tr>
+<tr><td><a href="#s4">1.4</a>、<a href="#s5">1.5</a></td><td><code>scripts/accept-step01.sh</code><span class="new">新增</span></td><td>驗收：連開五次，再試三種壞掉的 image</td></tr>
+<tr><td><a href="#s5">1.5</a></td><td><code>docs/baseline.md</code><span class="new">新增</span></td><td>量到的數據、容差和踩過的坑</td></tr>
+<tr><td>—</td><td><code>tests/test_boot_bmc.py</code>、<code>tests/fakes/</code><span class="new">新增</span></td><td>用假的 QEMU 測腳本，不用真的開機</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step01.yml</code><span class="new">新增</span></td><td>在 GitHub 的機器上跑測試和驗收</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>看到登入畫面不代表 BMC 好了，要問它自己。<br>
+<strong>誰和誰互動：</strong>你電腦上的 bash 腳本，和 QEMU 裡的那台 BMC。<br>
+<strong>這一步不做：</strong>不自己編 image（Step 6），也不看開機每一段花多久（Step 12）。</div>
+</header>
+
+<h2 id="s1">1.1 為什麼第一步是寫腳本，不是學 D-Bus</h2>
+<p>手動開機只要一行指令，看起來不需要腳本。問題出在第二次以後：</p>
+<table>
+<thead><tr><th>手動做會碰到</th><th>腳本怎麼處理</th></tr></thead>
+<tbody>
+<tr><td>盯著畫面猜「好了沒」</td><td>一直問 BMC 自己的狀態，到 <code>Ready</code> 才算</td></tr>
+<tr><td>image 壞掉時會永遠等下去</td><td>有時限，時間到就失敗，並印出最後的畫面</td></tr>
+<tr><td>忘了關 QEMU，下次連到的是舊的那台</td><td>不管怎麼結束都會關掉 QEMU</td></tr>
+<tr><td>「好像變慢了」說不清楚</td><td>每次都印秒數，可以和基線比</td></tr>
+</tbody></table>
+<p>之後改了 kernel、加了服務，都要回答「有沒有把開機弄壞」。現在先有答案的標準，之後才比得出來。</p>
+
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table>
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>BMC</td><td>Baseboard Management Controller，主機板上負責遠端管理的小電腦，有自己的 CPU、記憶體、flash 和網路</td><td>整章的主角</td></tr>
+<tr><td>OpenBMC</td><td>跑在 BMC 上的開源 Linux 發行版</td><td>image 的內容</td></tr>
+<tr><td>Romulus</td><td>一款 OpenPOWER 的 POWER9 主機板，BMC 晶片是 ASPEED AST2500</td><td>QEMU 模擬的板子，<code>-M romulus-bmc</code></td></tr>
+<tr><td>QEMU</td><td>用軟體模擬整台電腦的程式。這裡模擬 ARM 晶片，所以在 x86 筆電上也能跑</td><td>代替真的主機板</td></tr>
+<tr><td>image</td><td>要燒進 flash 的整包內容。<code>.static.mtd</code> 的 MTD 是 Linux 對 flash 這類記憶體的稱呼</td><td>一個 32 MiB 的檔案</td></tr>
+<tr><td>U-Boot</td><td>bootloader，通電後最先跑的程式，負責載入 kernel</td><td>開機的第一段輸出</td></tr>
+<tr><td>systemd</td><td>Linux 開機後的第一個程式，照相依關係啟動所有服務</td><td>決定「服務都啟動完了」</td></tr>
+<tr><td>Redfish、IPMI</td><td>從網路管理 BMC 的兩種介面：前者走 HTTPS 和 JSON，後者是較早的 UDP 協定</td><td>只先開好 port，Step 3 才用</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">1.2 手動開一台 BMC，親眼看它開機</h2>
+<h3>先跑一次：裝工具、抓 image、開機</h3>
+<p>在 Ubuntu 24.04 上，先裝 QEMU 和 <code>sshpass</code>（讓腳本能自動輸入 SSH 密碼）：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass</pre></div>
+<p>抓官方每天編好的 image，並留一份複本給 QEMU 用：</p>
+<div class="cmd"><pre>mkdir -p ~/openbmc-lab &amp;&amp; cd ~/openbmc-lab
+J=https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild
+wget "$J/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+cp obmc-phosphor-image-romulus.static.mtd romulus.mtd</pre></div>
+<p>在同一個目錄開機：</p>
+<div class="cmd"><pre>qemu-system-arm -m 256 -M romulus-bmc -nographic \
+  -drive file=./romulus.mtd,format=raw,if=mtd \
+  -net nic \
+  -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu</pre></div>
+<p>出現 <code>romulus login:</code> 之後，用 <code>root</code> 登入，密碼是 <code>0penBmc</code>（第一個字是數字 0）。再等十幾秒，執行 <code>obmcutil state</code>。離開時先按 <code>Ctrl+a</code>，放開，再按 <code>x</code>。</p>
+<div class="out"><span class="cap">輸出（節錄：... 是省略的行）</span><pre>U-Boot 2019.04 (Sep 29 2026 - 13:08:55 +0000) <b class="n">1</b>
+...
+SOC : AST2500-A1
+Model: Romulus BMC
+DRAM:  192 MiB (capacity:256 MiB, VGA:64 MiB, ECC:off)
+...
+## Loading kernel from FIT Image at 20080000 ... <b class="n">2</b>
+...
+   Verifying Hash Integrity ... sha256+ OK
+...
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0 <b class="n">3</b>
+...
+[    0.874498] Run /init as init process
+...
+[    4.981373] systemd[1]: Detected architecture arm. <b class="n">4</b>
+...
+[  OK  ] Started Phosphor Inventory Manager. <b class="n">5</b>
+[  OK  ] Started Phosphor Power0 Control.
+...
+romulus login: root <b class="n">6</b>
+Password:
+root@romulus:~# obmcutil state
+CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready <b class="n">7</b>
+CurrentPowerState   : xyz.openbmc_project.State.Chassis.PowerState.Off <b class="n">8</b>
+CurrentHostState    : xyz.openbmc_project.State.Host.HostState.Off
+BootProgress        : xyz.openbmc_project.State.Boot.Progress.ProgressStages.Unspecified
+OperatingSystemState: xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.Inactive</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>U-Boot 開始跑。它認出晶片是 AST2500，板子是 Romulus。</span></li>
+<li><b class="n">2</b><span>U-Boot 從 flash 讀出 kernel，用 SHA-256 檢查過才執行。<a href="#s4">1.4</a> 會故意弄壞這一塊。</span></li>
+<li><b class="n">3</b><span>kernel 開始跑。方括號是 kernel 啟動後的秒數，所以從 0 開始。</span></li>
+<li><b class="n">4</b><span>systemd 接手，開始啟動服務。</span></li>
+<li><b class="n">5</b><span>名字裡有 Phosphor 的，就是 OpenBMC 自己的服務。</span></li>
+<li><b class="n">6</b><span>登入畫面。這時還有服務在啟動。</span></li>
+<li><b class="n">7</b><span class="good"><strong>BMC 說自己是 Ready。</strong></span></li>
+<li><b class="n">8</b><span>主機的電源是關的。BMC 開著、主機關著，是正常的狀態，它們是兩台電腦。</span></li>
+</ol>
+
+<h3>QEMU 那一長串參數各自是什麼</h3>
+<table>
+<thead><tr><th>參數</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td><code>-M romulus-bmc</code></td><td>模擬哪一塊板子。CPU、flash、網路卡、I2C 裝置都跟著決定</td></tr>
+<tr><td><code>-m 256</code></td><td>256 MiB 記憶體。U-Boot 印的 192 MiB，是扣掉 64 MiB 給顯示功能之後的</td></tr>
+<tr><td><code>-nographic</code></td><td>不開視窗，把 BMC 的序列埠接到這個終端機。所以 <code>Ctrl+C</code> 會送進 BMC，離開要用 <code>Ctrl+a x</code></td></tr>
+<tr><td><code>-drive ...,if=mtd</code></td><td>把檔案當成板子上的 flash 晶片。<code>format=raw</code> 是「檔案內容就是晶片內容，沒有另外的格式」</td></tr>
+<tr><td><code>-net user,hostfwd=...</code></td><td>QEMU 自己當路由器，把你電腦的 port 轉給 BMC。格式是 <code>協定:你的位址:你的 port-:BMC 的 port</code>，協定沒寫就是 TCP</td></tr>
+</tbody></table>
+
+<figure class="fig">
+<svg viewBox="0 0 900 250" role="img" aria-label="你電腦上的三個 port 經過 QEMU 轉給 BMC 的 SSH、HTTPS 和 IPMI">
+<defs><marker id="a1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="10" y="16" width="250" height="220" rx="10" class="s-box b-pc"/><text class="s-lbl" x="26" y="42" font-weight="700">你的電腦</text>
+<rect x="330" y="16" width="560" height="220" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="346" y="42" font-weight="700">QEMU</text>
+<rect x="560" y="50" width="312" height="172" rx="10" class="s-box b-linux"/><text class="s-lbl" x="576" y="74" font-weight="700">BMC 上的 Linux</text>
+<g stroke="#a9b7d6" stroke-width="2"><line x1="162" y1="108" x2="582" y2="108" marker-end="url(#a1)"/><line x1="162" y1="150" x2="582" y2="150" marker-end="url(#a1)"/><line x1="162" y1="192" x2="582" y2="192" marker-end="url(#a1)"/></g>
+<text class="s-mono" x="26" y="112">127.0.0.1:2222 tcp</text><text class="s-mono" x="26" y="154">127.0.0.1:2443 tcp</text><text class="s-mono" x="26" y="196">127.0.0.1:2623 udp</text>
+<text class="s-sm" x="450" y="98" text-anchor="middle">hostfwd</text><text class="s-sm" x="450" y="140" text-anchor="middle">hostfwd</text><text class="s-sm" x="450" y="182" text-anchor="middle">hostfwd</text>
+<text class="s-mono" x="594" y="112">:22</text><text class="s-lbl" x="640" y="112">SSH</text>
+<text class="s-mono" x="594" y="154">:443</text><text class="s-lbl" x="640" y="154">HTTPS，Redfish 走這裡</text>
+<text class="s-mono" x="594" y="196">:623</text><text class="s-lbl" x="640" y="196">IPMI</text>
+</svg>
+<figcaption>圖 1.1 — 連到自己電腦的 port，QEMU 會轉進 BMC。只聽 127.0.0.1，所以同一個網路的其他人連不到這台密碼人人都知道的 BMC。</figcaption>
+</figure>
+
+<h3>為什麼要先複製一份 image</h3>
+<p>QEMU 把檔案當 flash，BMC 寫進 flash 的東西就會寫回檔案。就算你什麼都沒改，BMC 第一次開機也會自己寫東西，例如產生 SSH 金鑰。所以開過機的那份，SHA-256（檔案內容的指紋）就不同了：</p>
+<div class="cmd"><pre>cd ~/openbmc-lab
+sha256sum *.mtd</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4  obmc-phosphor-image-romulus.static.mtd
+b2840a64b4f5afceeea0ca022a32ff9daa4d687554c847f81c8b38ee1b407f5e  romulus.mtd</pre></div>
+<p>第一行是乾淨的，第二行開過機。你的第二行會是別的值，因為每次寫進去的內容不一樣。</p>
+
+<h2 id="s3">1.3 用 boot-bmc.sh 開機，等到 Ready 再關機</h2>
+<h3>先跑一次：一行指令開機、確認、關機</h3>
+<p>先確定手動開的那台已經關了，再把這個 repo 抓下來。之後的指令都在它的根目錄執行。</p>
+<div class="cmd"><pre>git clone https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc
+cd ~/learn-openbmc</pre></div>
+<div class="cmd"><pre>scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4
+login: 51.3 秒 <b class="n">1</b>
+Ready: 56.1 秒 <b class="n">2</b>
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready <b class="n">3</b>
+multi-user: 47.6 秒 <b class="n">4</b>
+VERSION_ID: 3.2.0-dev-396-g8be19ee475 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>從啟動 QEMU 算起，第 51.3 秒出現登入畫面。</span></li>
+<li><b class="n">2</b><span>又過了 4.8 秒，BMC 才回答 Ready。<strong class="kw">登入畫面不等於 Ready。</strong></span></li>
+<li><b class="n">3</b><span>這一行是 BMC 自己回答的，不是腳本猜的。</span></li>
+<li><b class="n">4</b><span>BMC 自己記的「服務都啟動完」。它從 kernel 啟動算起，不含 U-Boot 的五六秒，所以看起來比 login 還早。兩個數字的用途見 <a href="#s5">1.5</a>。</span></li>
+<li><b class="n">5</b><span>image 的版本。和上面的 SHA-256 一起，說明這次量的是哪一個 image。</span></li>
+</ol>
+<p>秒數和你的不同很正常，電腦快慢不一樣。這裡的數字都來自 GitHub Actions 的 4 vCPU 機器和 Ubuntu 套件的 QEMU 8.2.2。</p>
+<p>確認沒有留下 QEMU：</p>
+<div class="cmd"><pre>pgrep qemu-system-arm; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出：沒有 PID，結束碼 1 代表找不到</span><pre>結束碼 1</pre></div>
+
+<h3>開著它練習：在 -- 後面放一個 shell</h3>
+<p><code>--</code> 後面的指令會在 Ready 之後執行，跑完才關機。放 <code>bash</code> 就會得到一個 shell，離開它，BMC 就跟著關機：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash</pre></div>
+<p>在這個 shell 裡登入 BMC，密碼一樣是 <code>0penBmc</code>：</p>
+<div class="cmd"><pre>ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1</pre></div>
+<p>第一次 <code>exit</code> 離開 BMC，第二次離開 shell 並關機。如果你在 shell 裡的最後一個指令失敗，腳本會說「指令失敗」並回傳 1，BMC 一樣會關掉。那兩個 <code>-o</code> 叫 ssh 不要記住 BMC 的金鑰：每次都從乾淨的 image 開機，BMC 每次都產生新的金鑰，記住了下次就會被警告金鑰不符。</p>
+
+<h3>一次開機從頭到尾經過哪幾關</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 236" role="img" aria-label="一次開機的旅程：腳本啟動 QEMU，經過 U-Boot、kernel、systemd、OpenBMC 服務，最後腳本用 SSH 問到 Ready 再關機">
+<defs><marker id="a2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2" fill="none">
+<line x1="142" y1="56" x2="162" y2="56" marker-end="url(#a2)"/><line x1="292" y1="56" x2="312" y2="56" marker-end="url(#a2)"/><line x1="442" y1="56" x2="462" y2="56" marker-end="url(#a2)"/><line x1="592" y1="56" x2="612" y2="56" marker-end="url(#a2)"/><line x1="742" y1="56" x2="762" y2="56" marker-end="url(#a2)"/>
+<path d="M826,98 V128 H782" marker-end="url(#a2)"/><path d="M540,170 H512" marker-end="url(#a2)"/></g>
+<a href="#f-start"><rect x="12" y="20" width="128" height="76" rx="10" class="s-box b-pc"/><text class="s-lbl" x="76" y="52" text-anchor="middle" font-weight="700">腳本</text><text class="s-sm" x="76" y="74" text-anchor="middle">複製 image</text></a>
+<a href="#f-start"><rect x="166" y="20" width="124" height="76" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="228" y="52" text-anchor="middle" font-weight="700">QEMU</text><text class="s-sm" x="228" y="74" text-anchor="middle">接上假的 flash</text></a>
+<a href="#s4"><rect x="316" y="20" width="124" height="76" rx="10" class="s-box b-linux"/><text class="s-lbl" x="378" y="52" text-anchor="middle" font-weight="700">U-Boot</text><text class="s-sm" x="378" y="74" text-anchor="middle">驗證並載入 kernel</text></a>
+<rect x="466" y="20" width="124" height="76" rx="10" class="s-box b-linux"/><text class="s-lbl" x="528" y="52" text-anchor="middle" font-weight="700">kernel</text><text class="s-sm" x="528" y="74" text-anchor="middle">掛上檔案系統</text>
+<a href="#f-ready"><rect x="616" y="20" width="124" height="76" rx="10" class="s-box b-linux"/><text class="s-lbl" x="678" y="52" text-anchor="middle" font-weight="700">systemd</text><text class="s-sm" x="678" y="74" text-anchor="middle">依序啟動服務</text></a>
+<a href="#f-ready"><rect x="766" y="20" width="122" height="76" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="827" y="52" text-anchor="middle" font-weight="700">OpenBMC 服務</text><text class="s-sm" x="827" y="74" text-anchor="middle">狀態變成 Ready</text></a>
+<a href="#f-ready"><rect x="544" y="110" width="236" height="110" rx="10" class="s-box b-pc"/><text class="s-lbl" x="662" y="144" text-anchor="middle" font-weight="700">腳本每半秒看一次</text><text class="s-sm" x="662" y="168" text-anchor="middle">先等 console 出現 login</text><text class="s-sm" x="662" y="190" text-anchor="middle">再用 SSH 問 obmcutil state</text></a>
+<a href="#f-clean"><rect x="272" y="130" width="236" height="76" rx="10" class="s-box b-pc"/><text class="s-lbl" x="390" y="162" text-anchor="middle" font-weight="700">關掉 QEMU</text><text class="s-sm" x="390" y="184" text-anchor="middle">刪掉那份複本，印出結果</text></a>
+</svg>
+<figcaption>圖 1.2 — 一次開機的旅程。前半段腳本只是等，真正決定「好了沒」的是最右邊的 OpenBMC 服務。方框可以點，會跳到講它的地方。</figcaption>
+</figure>
+
+<h3>boot-bmc.sh 從頭到尾做了什麼</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 560" role="img" aria-label="boot-bmc.sh 的流程圖，左邊是步驟，右邊是每一步可能的結束方式和結束碼">
+<defs><marker id="a3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker><marker id="a3b" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#ff7088"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="280" y1="70" x2="280" y2="92" marker-end="url(#a3)"/><line x1="280" y1="156" x2="280" y2="178" marker-end="url(#a3)"/><line x1="280" y1="396" x2="280" y2="418" marker-end="url(#a3)"/><line x1="280" y1="482" x2="280" y2="500" marker-end="url(#a3)"/>
+<line x1="280" y1="246" x2="280" y2="262" marker-end="url(#a3)"/><line x1="280" y1="306" x2="280" y2="322" marker-end="url(#a3)"/><path d="M70,346 H46 V226 H66" marker-end="url(#a3)"/></g>
+<g stroke="#ff7088" stroke-width="2"><line x1="512" y1="44" x2="586" y2="44" marker-end="url(#a3b)"/><line x1="492" y1="226" x2="586" y2="226" marker-end="url(#a3b)"/><line x1="492" y1="346" x2="586" y2="346" marker-end="url(#a3b)"/><line x1="512" y1="452" x2="586" y2="452" marker-end="url(#a3b)"/></g>
+<rect x="30" y="18" width="480" height="50" rx="10" class="s-box b-pc"/><text class="s-lbl" x="48" y="48"><tspan font-weight="700">① 檢查參數和環境</tspan></text><text class="s-mono" x="494" y="48" text-anchor="end">34–59 行</text>
+<rect x="30" y="96" width="480" height="60" rx="10" class="s-box b-pc"/><text class="s-lbl" x="48" y="122"><tspan font-weight="700">② 複製 image，啟動 QEMU</tspan></text><text class="s-sm" x="48" y="143">記下開始時間</text><text class="s-mono" x="494" y="122" text-anchor="end">148–161 行</text>
+<rect x="30" y="182" width="480" height="214" rx="10" fill="none" stroke="#33466e" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-lbl" x="500" y="388" text-anchor="end"><tspan font-weight="700">③ 等 Ready 的迴圈</tspan></text>
+<rect x="70" y="204" width="420" height="42" rx="8" class="s-box b-pc"/><text class="s-lbl" x="84" y="230">QEMU 還活著？時限到了沒？</text><text class="s-mono" x="478" y="230" text-anchor="end">168–170 行</text>
+<rect x="70" y="266" width="420" height="40" rx="8" class="s-box b-pc"/><text class="s-lbl" x="84" y="291">還沒看到 login：找 console</text><text class="s-mono" x="478" y="291" text-anchor="end">171–175 行</text>
+<rect x="70" y="326" width="420" height="40" rx="8" class="s-box b-pc"/><text class="s-lbl" x="84" y="351">看到了：用 SSH 問狀態</text><text class="s-mono" x="478" y="351" text-anchor="end">179–186 行</text>
+<rect x="30" y="422" width="480" height="60" rx="10" class="s-box b-pc"/><text class="s-lbl" x="48" y="448"><tspan font-weight="700">④ 印結果，執行 -- 後面的指令</tspan></text><text class="s-sm" x="48" y="469">沒有指令就直接往下</text><text class="s-mono" x="494" y="448" text-anchor="end">194–215 行</text>
+<rect x="30" y="504" width="480" height="46" rx="10" class="s-box b-ok"/><text class="s-lbl" x="48" y="532"><tspan font-weight="700">⑤ 清理：不管從哪裡離開都會跑</tspan></text><text class="s-mono" x="494" y="532" text-anchor="end">72–104 行</text>
+<rect x="590" y="20" width="292" height="48" rx="8" class="s-box b-bad"/><text class="s-lbl" x="604" y="49">結束碼 2：QEMU 還沒開始跑</text>
+<rect x="590" y="196" width="292" height="62" rx="8" class="s-box b-bad"/><text class="s-lbl" x="604" y="222">結束碼 1：QEMU 自己結束，或到時限</text><text class="s-lbl" x="604" y="244">結束碼 2：port 被別台佔住</text>
+<rect x="590" y="322" width="292" height="48" rx="8" class="s-box b-bad"/><text class="s-lbl" x="604" y="351">結束碼 1：狀態是 Quiesced</text>
+<rect x="590" y="428" width="292" height="48" rx="8" class="s-box b-bad"/><text class="s-lbl" x="604" y="457">結束碼 1：指令失敗</text>
+<rect x="590" y="504" width="292" height="46" rx="8" class="s-box b-ok"/><text class="s-lbl" x="604" y="532">結束碼 0：到了 Ready，已經關機</text>
+</svg>
+<figcaption>圖 1.3 — 整支腳本。結束碼分三種，因為「BMC 開不起來」和「你還沒裝 QEMU」要做的事完全不同。右邊的每一條路也都會經過 ⑤。</figcaption>
+</figure>
+
+<div class="box"><h4>讀節錄之前：這支腳本用到的 bash 寫法</h4>
+<table>
+<thead><tr><th>寫法</th><th>意思</th><th>C++ 裡類似的東西</th></tr></thead>
+<tbody>
+<tr><td><code>A || B</code></td><td>A 失敗才做 B。指令的結束碼 0 是成功，其他都是失敗</td><td><code>if (!A) B;</code></td></tr>
+<tr><td><code>x=$(指令)</code></td><td>把指令的輸出存進變數</td><td>接回傳的字串</td></tr>
+<tr><td><code>$((a - b))</code></td><td>整數計算</td><td><code>a - b</code></td></tr>
+<tr><td><code>指令 &amp;</code>、<code>$!</code></td><td>放到背景跑；<code>$!</code> 是它的 PID</td><td><code>QProcess::start()</code> 和 <code>processId()</code></td></tr>
+<tr><td><code>wait $!</code></td><td>等背景的指令結束。等的時候收到訊號會馬上返回</td><td><code>waitForFinished()</code>，但可以被打斷</td></tr>
+<tr><td><code>trap f EXIT</code></td><td>腳本結束時一定執行 <code>f</code></td><td>解構子，也就是 RAII</td></tr>
+<tr><td><code>kill -0 PID</code></td><td>不送任何訊號，只問這個 process 還在不在</td><td>檢查 <code>QProcess::state()</code></td></tr>
+<tr><td><code>kill -- -PID</code></td><td>負號代表送給整個 process group。<code>--</code> 讓後面的負號不會被當成選項</td><td>沒有直接對應</td></tr>
+</tbody></table></div>
+
+<h3 id="f-start">② 啟動 QEMU：為什麼和手動的參數不一樣</h3>
+<figure class="code"><div class="cap"><code>scripts/boot-bmc.sh:148–161</code> — 複製 image，啟動 QEMU</div><pre data-src="scripts/boot-bmc.sh" data-a="148" data-b="161"><span class="l" data-n="148">WORK=$(mktemp -d) || bad_env "建不出暫存目錄"</span><span class="l" data-n="149"><span class="c"># QEMU 會把 BMC 寫進 flash 的東西寫回檔案，所以給它一份複本，每次都從同樣的內容開機</span></span><span class="l hl" data-n="150">cp "$IMAGE" "$WORK/run.mtd" || bad_env "複製 image 失敗"</span><span class="l" data-n="151">: &gt; "$WORK/console.log"</span><span class="l" data-n="152"></span><span class="l" data-n="153">START=$(now_ms)</span><span class="l" data-n="154"><span class="c"># setsid 讓 QEMU 自成一個 process group：終端機的 Ctrl+C 不會直接打到它，清理時也能整組一起關</span></span><span class="l hl" data-n="155">setsid "$QEMU" -M romulus-bmc -m 256 \</span><span class="l" data-n="156">    -drive "file=$WORK/run.mtd,format=raw,if=mtd" \</span><span class="l" data-n="157">    -net nic \</span><span class="l" data-n="158">    -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \</span><span class="l hl" data-n="159">    -display none -monitor none -serial "file:$WORK/console.log" \</span><span class="l" data-n="160">    &lt; /dev/null &gt; /dev/null 2&gt; "$WORK/qemu.err" &amp;</span><span class="l" data-n="161">QPID=$!</span></pre></figure>
+<table>
+<thead><tr><th>手動</th><th>腳本</th><th>為什麼換</th></tr></thead>
+<tbody>
+<tr><td><code>-nographic</code></td><td><code>-display none -monitor none -serial file:...</code></td><td>手動時你要打字；腳本只要讀，所以把 console 存成檔案，也不搶終端機</td></tr>
+<tr><td>自己先 <code>cp</code></td><td>每次複製到暫存目錄</td><td>每次都從一樣的內容開機，數字才能比</td></tr>
+<tr><td>直接執行</td><td>前面加 <code>setsid</code></td><td>讓 QEMU 自成一組，見 <a href="#f-clean">⑤</a></td></tr>
+</tbody></table>
+
+<h3 id="f-ready">③ 等 Ready：要問 BMC，也要確認問的是自己那台</h3>
+<figure class="code"><div class="cap"><code>scripts/boot-bmc.sh:165–189</code> — 等 Ready 的迴圈</div><pre data-src="scripts/boot-bmc.sh" data-a="165" data-b="189"><span class="l" data-n="165">while true; do</span><span class="l" data-n="166">    <span class="c"># 每一圈都先確認是「我們的」QEMU 還活著。port 被別台 BMC 佔住時，它會馬上結束，</span></span><span class="l" data-n="167">    <span class="c"># 少了這個檢查，下面的 ssh 會連到那一台，把別人的 Ready 當成自己的</span></span><span class="l hl" data-n="168">    qemu_running || qemu_died</span><span class="l" data-n="169">    left=$((LIMIT - ($(now_ms) - START) / 1000))</span><span class="l" data-n="170">    [ $left -gt 0 ] || fail "等了 $LIMIT 秒還沒到 Ready。登入提示：${login:-沒出現}；最後的狀態：$state"</span><span class="l" data-n="171">    if [ -z "$login" ]; then</span><span class="l" data-n="172">        <span class="c"># 登入提示都比 Ready 早出現，在那之前不用問。-a：console 裡有非文字的 byte 也照樣找</span></span><span class="l" data-n="173">        if grep -aq ' login: ' "$WORK/console.log"; then</span><span class="l" data-n="174">            login="$(seconds_since_start) 秒"</span><span class="l" data-n="175">            echo "login: $login"</span><span class="l" data-n="176">        fi</span><span class="l" data-n="177">    else</span><span class="l" data-n="178">        <span class="c"># 上限給 40 秒：開機途中問一次要 8 秒多，太短會在快問到時被砍掉重來</span></span><span class="l" data-n="179">        bmc $((left &lt; 40 ? left : 40)) obmcutil state &gt; "$WORK/state" 2&gt; "$WORK/ssh.err" &amp;</span><span class="l hl" data-n="180">        wait $!</span><span class="l" data-n="181">        answer=$(sed -n 's/^CurrentBMCState *: *//p' "$WORK/state")</span><span class="l" data-n="182">        state=${answer:-$state}</span><span class="l" data-n="183">        case $answer in</span><span class="l hl" data-n="184">            *.BMCState.Ready) break ;;</span><span class="l" data-n="185">            <span class="c"># 進了 Quiesced，除了重開 BMC 就出不來，不用等到時限</span></span><span class="l hl" data-n="186">            *.BMCState.Quiesced) fail "BMC 有服務失敗，狀態是 $answer" ;;</span><span class="l" data-n="187">        esac</span><span class="l" data-n="188">    fi</span><span class="l" data-n="189">    sleep 0.5</span></pre></figure>
+<p><code>obmcutil</code> 是 BMC 上的小工具，回答的是 <code>phosphor-bmc-state-manager</code> 這個服務記的狀態。它怎麼決定的，看 BMC 自己的日誌就知道：</p>
+<div class="cmd bmc"><pre>journalctl --no-pager -o short-monotonic | grep -E "BMC_NOTREADY|Reached target Multi-User|BMC_READY"</pre></div>
+<div class="out"><span class="cap">輸出（方括號是 kernel 啟動後的秒數，和腳本的起點不同）</span><pre>[   42.476997] romulus phosphor-bmc-state-manager[336]: Setting the BMCState field to BMC_NOTREADY <b class="n">1</b>
+[   46.026776] romulus systemd[1]: Reached target Multi-User System. <b class="n">2</b>
+[   46.271071] romulus phosphor-bmc-state-manager[336]: BMC_READY <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>狀態管理服務啟動時，其他服務還沒好，先說 NotReady。</span></li>
+<li><b class="n">2</b><span>systemd 到達 <code>multi-user.target</code>。target 是一群服務的集合名稱，到達它代表該啟動的都啟動了。</span></li>
+<li><b class="n">3</b><span>狀態管理服務聽到這件事，把狀態改成 <strong class="good">Ready</strong>。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 250" role="img" aria-label="一次開機第 54 到 72 秒的時間軸：登入畫面 60.3 秒，BMC 變成 Ready 約 65.6 秒，腳本 69.2 秒得到答案">
+<text class="s-sm" x="80" y="24">從啟動 QEMU 算起的秒數，前 54 秒省略</text>
+<g stroke="#33466e" stroke-width="1"><line x1="80" y1="36" x2="80" y2="206"/><line x1="212" y1="36" x2="212" y2="206"/><line x1="344" y1="36" x2="344" y2="206"/><line x1="476" y1="36" x2="476" y2="206"/><line x1="608" y1="36" x2="608" y2="206"/><line x1="740" y1="36" x2="740" y2="206"/><line x1="872" y1="36" x2="872" y2="206"/></g><text class="s-mono" x="80" y="226" text-anchor="middle">54</text><text class="s-mono" x="212" y="226" text-anchor="middle">57</text><text class="s-mono" x="344" y="226" text-anchor="middle">60</text><text class="s-mono" x="476" y="226" text-anchor="middle">63</text><text class="s-mono" x="608" y="226" text-anchor="middle">66</text><text class="s-mono" x="740" y="226" text-anchor="middle">69</text><text class="s-mono" x="872" y="226" text-anchor="middle">72</text>
+<text class="s-sm" x="14" y="68">服務</text><text class="s-sm" x="14" y="118">腳本</text><text class="s-sm" x="14" y="176">事件</text>
+<rect x="80" y="48" width="497" height="32" fill="#2f7566"/><text class="s-lbl" x="300" y="69" text-anchor="middle">systemd 還在啟動服務</text>
+<rect x="590" y="48" width="282" height="32" fill="#7a5fa8"/><text class="s-lbl" x="731" y="69" text-anchor="middle" font-weight="700">BMC 是 Ready</text>
+<rect x="80" y="98" width="277" height="32" fill="#2c5a8c"/><text class="s-lbl" x="216" y="119" text-anchor="middle">等 console 出現 login</text>
+<rect x="379" y="98" width="370" height="32" fill="#3d7fc0"/><text class="s-lbl" x="388" y="119">第一次 SSH，花了 8.4 秒</text>
+<g stroke="#ffd86b" stroke-width="2"><line x1="357" y1="84" x2="357" y2="160"/><line x1="590" y1="42" x2="590" y2="160"/><line x1="749" y1="92" x2="749" y2="160"/></g>
+<text class="s-key" x="357" y="178" text-anchor="middle">60.3 login</text><text class="s-key" x="590" y="178" text-anchor="middle">65.6 BMC_READY</text><text class="s-key" x="749" y="178" text-anchor="middle">69.2 Ready</text>
+</svg>
+<figcaption>圖 1.4 — 另外錄的一次開機。登入畫面比真正的 Ready 早了 5 秒多。腳本印的 Ready 又比 BMC 自己記的晚 3 到 4 秒，因為問一次就要連一次 SSH。BMC 的時鐘換算到這條軸上，誤差約 0.3 秒。</figcaption>
+</figure>
+<table>
+<thead><tr><th>狀態</th><th>意思</th><th>腳本怎麼做</th></tr></thead>
+<tbody>
+<tr><td><code>NotReady</code></td><td>還有服務沒啟動完</td><td>繼續等</td></tr>
+<tr><td><code>Ready</code></td><td>服務都啟動了</td><td class="good">成功</td></tr>
+<tr><td><code>UpdateInProgress</code></td><td>正在更新韌體</td><td>繼續等</td></tr>
+<tr><td><code>Quiesced</code></td><td>有重要的服務失敗，BMC 停在受限的狀態。<a href="https://github.com/openbmc/phosphor-state-manager/blob/master/bmc_state_manager.cpp">原始碼的註解</a>寫明，除了重開 BMC 沒有別的方法離開</td><td class="warn">馬上失敗，不用等到時限</td></tr>
+</tbody></table>
+<p>狀態名稱來自 <a href="https://github.com/openbmc/phosphor-dbus-interfaces/blob/master/yaml/xyz/openbmc_project/State/BMC.interface.yaml">BMC.interface.yaml</a>。這種 YAML 是 OpenBMC 定義介面的方式，Step 5 會自己寫一份。</p>
+
+<h3>少了「QEMU 還活著」這個檢查，會把別台的 Ready 當成自己的</h3>
+<p>迴圈第一行看起來多餘。拿掉它，在已經有一台 BMC 的時候再開第二台，結果是這樣：</p>
+<div class="out"><span class="cap">輸出（節錄：省略 QEMU、SHA-256、VERSION_ID 那幾行）</span><pre>--- 第一台在跑，開第二台
+qemu-system-arm: ... Could not set up host forwarding rule 'udp:127.0.0.1:2623-:623'
+port 2222、2443 或 2623 已經有人在用，可能是另一台 BMC。用 pgrep -a qemu-system-arm 找找看
+[exit 2]
+--- 拿掉檢查
+Ready: 2.2 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+[exit 0]</pre></div>
+<p>第二台的 QEMU 因為 port 被佔住，不到一秒就結束了。腳本回傳 2 而不是 1，因為這是環境的問題，和 image 無關。沒有檢查的版本照樣用 2222 連上<strong>第一台</strong>，在第 2.2 秒回報 <span class="warn">假的成功</span>。正常的開機要一分鐘，這種錯在數字很漂亮時才最危險。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">怎麼判斷一台 BMC 開機完成了？</p>
+<p>看 <code>CurrentBMCState</code> 是不是 <code>Ready</code>，不看登入畫面。它在 systemd 到達 <code>multi-user.target</code> 時才會變，代表服務都啟動了；我量到登入畫面比它早幾秒。邊界是：Ready 只說服務啟動過，不保證每個功能都正常，所以後面還要測 Redfish 這些介面。</p></div>
+
+<h3 id="f-clean">⑤ 清理：不管怎麼離開，都不留下 QEMU</h3>
+<figure class="code"><div class="cap"><code>scripts/boot-bmc.sh:72–109</code> — 關掉 QEMU，刪掉暫存檔</div><pre data-src="scripts/boot-bmc.sh" data-a="72" data-b="109"><span class="l" data-n="72">cleanup() {</span><span class="l" data-n="73">    local code=$?</span><span class="l" data-n="74">    trap '' HUP INT TERM <span class="c"># 清理到一半不要再被打斷</span></span><span class="l" data-n="75">    <span class="c"># 訊號可能剛好落在「QEMU 已經在背景跑」和「QPID=$!」之間，所以再拿一次 $!</span></span><span class="l" data-n="76">    QPID=${QPID:-${!:-}}</span><span class="l" data-n="77">    if [ -n "$CMD" ]; then</span><span class="l" data-n="78">        <span class="c"># 互動的 bash 不理 TERM，但收到 HUP（終端機關掉）會結束，所以兩個都送</span></span><span class="l" data-n="79">        kill -HUP "$CMD" 2&gt; /dev/null</span><span class="l" data-n="80">        kill "$CMD" 2&gt; /dev/null</span><span class="l" data-n="81">    fi</span><span class="l" data-n="82">    if [ -n "$QPID" ]; then</span><span class="l" data-n="83">        <span class="c"># 剛 fork 出來、setsid 還沒執行時，group 還不存在，所以 PID 本身也送一次</span></span><span class="l hl" data-n="84">        kill -- "-$QPID" 2&gt; /dev/null</span><span class="l" data-n="85">        kill "$QPID" 2&gt; /dev/null</span><span class="l" data-n="86">        for _ in {1..50}; do</span><span class="l" data-n="87">            group_running || break</span><span class="l" data-n="88">            sleep 0.1</span><span class="l" data-n="89">        done</span><span class="l hl" data-n="90">        kill -KILL -- "-$QPID" 2&gt; /dev/null <span class="c"># 5 秒還不走就強制結束</span></span><span class="l" data-n="91">        wait "$QPID" 2&gt; /dev/null</span><span class="l" data-n="92">        if group_running; then</span><span class="l" data-n="93">            echo "QEMU 關不掉，PID $QPID" &gt;&amp;2</span><span class="l" data-n="94">            code=1</span><span class="l" data-n="95">        fi</span><span class="l" data-n="96">    fi</span><span class="l" data-n="97">    if [ -n "$WORK" ]; then</span><span class="l" data-n="98">        rm -f "$WORK/run.mtd"</span><span class="l" data-n="99">        <span class="c"># 沒開起來才留下 console，路徑在 fail 裡印過了</span></span><span class="l" data-n="100">        [ -e "$WORK/keep" ] || rm -rf "$WORK"</span><span class="l" data-n="101">    fi</span><span class="l" data-n="102">    exit "$code"</span><span class="l" data-n="103">}</span><span class="l hl" data-n="104">trap cleanup EXIT</span><span class="l" data-n="105"><span class="c"># bash 收到訊號時，會等前景的那個指令結束才執行 trap。所以會跑很久的，都放到背景再 wait：</span></span><span class="l" data-n="106"><span class="c"># wait 一收到訊號就會返回</span></span><span class="l" data-n="107">trap 'exit 129' HUP</span><span class="l" data-n="108">trap 'exit 130' INT</span><span class="l" data-n="109">trap 'exit 143' TERM</span></pre></figure>
+<figure class="fig">
+<svg viewBox="0 0 900 262" role="img" aria-label="腳本和 QEMU 在不同的 process group。Ctrl+C 只送到腳本那一組，再由 cleanup 關掉 QEMU 那一組">
+<defs><marker id="a5" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#ffd86b"/></marker></defs>
+<rect x="14" y="96" width="140" height="64" rx="10" class="s-box"/><text class="s-lbl" x="84" y="124" text-anchor="middle" font-weight="700">你按 Ctrl+C</text><text class="s-sm" x="84" y="145" text-anchor="middle">終端機送 INT</text>
+<rect x="216" y="20" width="300" height="222" rx="12" fill="none" stroke="#6db8ff" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="232" y="44">終端機前景的那一組</text>
+<rect x="236" y="62" width="260" height="66" rx="10" class="s-box b-pc"/><text class="s-lbl" x="252" y="90" font-weight="700">boot-bmc.sh</text><text class="s-sm" x="252" y="112">trap 把訊號變成 exit 130</text>
+<rect x="236" y="158" width="260" height="66" rx="10" class="s-box b-pc"/><text class="s-lbl" x="252" y="186" font-weight="700">sshpass 和 ssh</text><text class="s-sm" x="252" y="208">QEMU 一關，連線就斷，跟著結束</text>
+<rect x="616" y="20" width="270" height="222" rx="12" fill="none" stroke="#ff9e7a" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="632" y="44">setsid 開的另一組</text>
+<rect x="636" y="62" width="230" height="66" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="652" y="90" font-weight="700">qemu-system-arm</text><text class="s-sm" x="652" y="112">PID 就是組的編號</text>
+<rect x="636" y="158" width="230" height="66" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="652" y="186" font-weight="700">它的子 process</text><text class="s-sm" x="652" y="208">QEMU 包了一層時才有</text>
+<g stroke="#ffd86b" stroke-width="2" fill="none"><line x1="156" y1="128" x2="210" y2="128" marker-end="url(#a5)"/><line x1="498" y1="95" x2="610" y2="95" marker-end="url(#a5)"/></g>
+<text class="s-key" x="566" y="82" text-anchor="middle">kill -- -PID</text>
+</svg>
+<figcaption>圖 1.5 — 兩個 process group。Ctrl+C 只到左邊那組，右邊由 cleanup 一次關掉，連子 process 都不會漏。</figcaption>
+</figure>
+<table>
+<thead><tr><th>怎麼離開</th><th>結束碼</th><th>QEMU 有沒有留下</th></tr></thead>
+<tbody>
+<tr><td>正常到 Ready</td><td>0</td><td class="good">沒有</td></tr>
+<tr><td>等到時限、image 壞掉</td><td>1</td><td class="good">沒有</td></tr>
+<tr><td>開到一半按 <code>Ctrl+C</code></td><td>130</td><td class="good">沒有</td></tr>
+<tr><td>開到一半被 <code>kill</code></td><td>143</td><td class="good">沒有。等開機、SSH 問到一半、指令跑到一半，都在 0.2 秒內關掉</td></tr>
+<tr><td>被 <code>kill -9</code></td><td>137</td><td class="warn">會留下。這個訊號不給程式任何機會清理</td></tr>
+</tbody></table>
+<p>最後一種只能自己處理：</p>
+<div class="cmd"><pre>pkill qemu-system-arm</pre></div>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">測試腳本會啟動背景程式，怎麼保證不留下殘留的 process？</p>
+<p>用 <code>trap ... EXIT</code>，讓每一條離開的路都經過同一段清理，和 RAII 是同一個想法。背景程式用 <code>setsid</code> 自成一個 process group，清理時整組一起送訊號，先 TERM，時限到了才 KILL。邊界是 <code>kill -9</code> 擋不住，所以驗收時另外用 <code>pgrep</code> 確認。</p></div>
+
+<h2 id="s4">1.4 三種壞掉的 image，各自在哪裡失敗</h2>
+<h3>先跑一次：故意弄壞 image</h3>
+<div class="cmd"><pre>IMG=~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+head -c 1M $IMG &gt; /tmp/short.mtd
+scripts/boot-bmc.sh /tmp/short.mtd</pre></div>
+<div class="out"><span class="cap">輸出：只下載到 1 MiB</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 50b3c6f6c2d4e1ea069e5fb650cd7545696e2ffad02d98ee541f9a6054a9e79e
+QEMU 在第 0.5 秒自己結束了 <b class="n">1</b>
+qemu-system-arm: device requires 33554432 bytes, block backend provides 1048576 bytes <b class="n">2</b>
+--- console 最後 15 行，全部在 /tmp/tmp.yLqqX9NqkC/console.log</pre></div>
+<div class="cmd"><pre>truncate -s 32M /tmp/blank.mtd
+scripts/boot-bmc.sh -t 20 /tmp/blank.mtd</pre></div>
+<div class="out"><span class="cap">輸出：大小對，內容全是 0</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302
+等了 20 秒還沒到 Ready。登入提示：沒出現；最後的狀態：還沒問到 <b class="n">3</b>
+qemu-system-arm: warning: nic ftgmac100.1 has no peer
+--- console 最後 15 行，全部在 /tmp/tmp.xsB0qgBJpd/console.log</pre></div>
+<div class="cmd"><pre>cp ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd /tmp/kernel.mtd
+dd if=/dev/zero of=/tmp/kernel.mtd bs=64K seek=16 count=1 conv=notrunc
+scripts/boot-bmc.sh -t 60 /tmp/kernel.mtd</pre></div>
+<div class="out"><span class="cap">輸出：kernel 被清掉 64 KiB（節錄：省略 dd 印的三行，console 只留最後 6 行）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: c9387f2b26c901809078c5915630d3b0c96831c8af81d4dce6edeb80bd15c34d
+等了 60 秒還沒到 Ready。登入提示：沒出現；最後的狀態：還沒問到
+qemu-system-arm: warning: nic ftgmac100.1 has no peer
+--- console 最後 15 行，全部在 /tmp/tmp.U8dvpcjjjD/console.log
+...
+     Hash value:   f494b6fa6ffece82d57f81a8a0861c16c41d4d7050b49c79060aeb99c52f97b0
+   Verifying Hash Integrity ... sha256 error! <b class="n">4</b>
+Bad hash value for 'hash-1' hash node in 'kernel-1' image node
+Bad Data Hash
+ERROR: can't get kernel image!
+ast# <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>QEMU 馬上結束，腳本不到一秒就發現，沒有傻等到時限。</span></li>
+<li><b class="n">2</b><span>原因是 QEMU 說的：flash 晶片是 32 MiB，檔案只有 1 MiB。</span></li>
+<li><b class="n">3</b><span>這次 QEMU 一直在跑，CPU 讀到的全是 0，什麼都印不出來。只有時限擋得住。</span></li>
+<li><b class="n">4</b><span>U-Boot 是好的，算出 kernel 的 SHA-256 不對，拒絕執行。</span></li>
+<li><b class="n">5</b><span><code>ast#</code> 是 U-Boot 的命令列，它停在這裡等你。真的板子看到這個，就先往 kernel 那塊 flash 查。</span></li>
+</ol>
+
+<h3>flash 的哪一段壞了，決定停在哪裡</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 262" role="img" aria-label="32 MiB flash 的分區：u-boot 384 KiB、u-boot-env 128 KiB、kernel 4.25 MiB、rofs 23.25 MiB、rwfs 4 MiB">
+<text class="s-sm" x="20" y="28">32 MiB 的 flash，寬度照比例</text>
+<rect x="20" y="40" width="13" height="56" fill="#5fd6b5"/><rect x="33" y="40" width="114" height="56" fill="#3f8f8a"/><rect x="147" y="40" width="625" height="56" fill="#33507f"/><rect x="772" y="40" width="108" height="56" fill="#7a5fa8"/>
+<text class="s-lbl" x="90" y="73" text-anchor="middle" font-weight="700">kernel</text><text class="s-lbl" x="459" y="73" text-anchor="middle" font-weight="700">rofs</text><text class="s-lbl" x="826" y="73" text-anchor="middle" font-weight="700">rwfs</text>
+<g stroke="#a9b7d6" stroke-width="1.5"><line x1="26" y1="98" x2="26" y2="196"/><line x1="90" y1="98" x2="90" y2="124"/><line x1="459" y1="98" x2="459" y2="124"/><line x1="826" y1="98" x2="826" y2="124"/></g>
+<text class="s-lbl" x="60" y="142">kernel 4.25 MiB</text><text class="s-sm" x="60" y="162">含 initramfs 和 device tree</text>
+<text class="s-lbl" x="459" y="142" text-anchor="middle">rofs 23.25 MiB</text><text class="s-sm" x="459" y="162" text-anchor="middle">唯讀的根檔案系統，squashfs 格式</text>
+<text class="s-lbl" x="880" y="142" text-anchor="end">rwfs 4 MiB</text><text class="s-sm" x="880" y="162" text-anchor="end">可以寫，設定存這裡</text>
+<text class="s-lbl" x="36" y="206">u-boot 384 KiB，加上 u-boot-env 128 KiB</text><text class="s-sm" x="36" y="226">bootloader 和它的設定。太小，圖上只剩最左邊那一條</text>
+</svg>
+<figcaption>圖 1.6 — Romulus 的 flash 分區。清掉的 64 KiB 在 1 MiB 處，落在 kernel 裡，所以 U-Boot 還跑得起來。</figcaption>
+</figure>
+<p>分區是在 BMC 上看到的，單位是十六進位的 byte。<code>mtd0</code> 是整顆晶片，<code>mtd6</code> 是另一顆給主機用的 flash：</p>
+<div class="cmd bmc"><pre>cat /proc/mtd</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>dev:    size   erasesize  name
+mtd0: 02000000 00010000 "bmc"
+mtd1: 00060000 00010000 "u-boot"
+mtd2: 00020000 00010000 "u-boot-env"
+mtd3: 00440000 00010000 "kernel"
+mtd4: 01740000 00010000 "rofs"
+mtd5: 00400000 00010000 "rwfs"
+mtd6: 08000000 00010000 "pnor"</pre></div>
+<div class="box"><h4>rofs 唯讀，那改設定存到哪裡</h4>
+<p>OpenBMC 把兩塊疊起來用：底下是唯讀的 <code>rofs</code>，上面是可寫的 <code>rwfs</code>，合起來才是你看到的 <code>/</code>。改檔案時，新的內容寫進上面那層，蓋住底下的原版。這叫 overlay。好處是韌體本體不會被改壞，清掉 <code>rwfs</code> 就回到出廠狀態。</p></div>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">BMC 開不起來，你怎麼判斷是哪一段的問題？</p>
+<p>先看序列埠停在哪裡。完全沒有輸出，往 flash 內容或 bootloader 查；停在 U-Boot 的命令列，看它拒絕 kernel 的理由，例如 hash 不對；kernel 有跑但到不了登入畫面，查根檔案系統；有登入畫面但不是 Ready，查哪個服務失敗。這是用模擬器弄壞 image 試出前兩種的，真的板子還要考慮電源和時脈這些硬體原因。</p></div>
+
+<h2 id="s5">1.5 開機五次，量出多少秒的差距算正常</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>它會連開五次，再跑上一節的三種壞 image，約需 15 分鐘。跑之前先關掉其他的 QEMU。</p>
+<div class="cmd"><pre>scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd</pre></div>
+<p>兩種 QEMU 各跑一次驗收，五次開機都到 Ready，三種壞 image 都在時限內失敗，沒有留下 QEMU：</p>
+<table>
+<thead><tr><th>五次的範圍（秒）</th><th class="num">Ubuntu 的 QEMU 8.2.2</th><th class="num">最多差</th><th class="num">官方的 QEMU 11.0.2</th><th class="num">最多差</th></tr></thead>
+<tbody><tr><td><code>multi-user</code></td><td class="num">74.8 到 87.2</td><td class="num">12.4</td><td class="num">71.1 到 85.9</td><td class="num">14.8</td></tr><tr><td>登入提示</td><td class="num">72.4 到 74.9</td><td class="num">2.5</td><td class="num">70.0 到 71.5</td><td class="num">1.5</td></tr><tr><td><code>Ready</code></td><td class="num">87.1 到 99.2</td><td class="num">12.1</td><td class="num">83.3 到 97.7</td><td class="num">14.4</td></tr></tbody></table>
+<figure class="fig"><svg viewBox="0 0 900 324" role="img" aria-label="兩種 QEMU 各開機五次的時間分布，multi-user 最集中，Ready 最分散"><line x1="210" y1="24" x2="210" y2="292" stroke="#33466e"/><text class="s-mono" x="210" y="312" text-anchor="middle">70</text><line x1="320" y1="24" x2="320" y2="292" stroke="#33466e"/><text class="s-mono" x="320" y="312" text-anchor="middle">75</text><line x1="430" y1="24" x2="430" y2="292" stroke="#33466e"/><text class="s-mono" x="430" y="312" text-anchor="middle">80</text><line x1="540" y1="24" x2="540" y2="292" stroke="#33466e"/><text class="s-mono" x="540" y="312" text-anchor="middle">85</text><line x1="650" y1="24" x2="650" y2="292" stroke="#33466e"/><text class="s-mono" x="650" y="312" text-anchor="middle">90</text><line x1="760" y1="24" x2="760" y2="292" stroke="#33466e"/><text class="s-mono" x="760" y="312" text-anchor="middle">95</text><line x1="870" y1="24" x2="870" y2="292" stroke="#33466e"/><text class="s-mono" x="870" y="312" text-anchor="middle">100</text><text class="s-lbl" x="14" y="54" font-weight="700">Ubuntu 的 QEMU 8.2.2</text><text class="s-sm" x="196" y="82" text-anchor="end">multi-user</text><line x1="315.6" y1="78" x2="588.4" y2="78" stroke="#5fd6b5" stroke-width="3" opacity=".5"/><circle cx="361.8" cy="78" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="324.4" cy="78" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="315.6" cy="78" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="588.4" cy="78" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="322.2" cy="78" r="5" fill="#5fd6b5" fill-opacity=".85"/><text class="s-sm" x="196" y="112" text-anchor="end">登入提示</text><line x1="262.8" y1="108" x2="317.8" y2="108" stroke="#ff9e7a" stroke-width="3" opacity=".5"/><circle cx="273.8" cy="108" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="317.8" cy="108" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="262.8" cy="108" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="273.8" cy="108" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="262.8" cy="108" r="5" fill="#ff9e7a" fill-opacity=".85"/><text class="s-sm" x="196" y="142" text-anchor="end">Ready</text><line x1="586.2" y1="138" x2="852.4" y2="138" stroke="#c7a8ff" stroke-width="3" opacity=".5"/><circle cx="630.2" cy="138" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="665.4" cy="138" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="625.8" cy="138" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="852.4" cy="138" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="586.2" cy="138" r="5" fill="#c7a8ff" fill-opacity=".85"/><text class="s-lbl" x="14" y="188" font-weight="700">官方的 QEMU 11.0.2</text><text class="s-sm" x="196" y="216" text-anchor="end">multi-user</text><line x1="234.2" y1="212" x2="559.8" y2="212" stroke="#5fd6b5" stroke-width="3" opacity=".5"/><circle cx="234.2" cy="212" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="410.2" cy="212" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="291.4" cy="212" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="258.4" cy="212" r="5" fill="#5fd6b5" fill-opacity=".85"/><circle cx="559.8" cy="212" r="5" fill="#5fd6b5" fill-opacity=".85"/><text class="s-sm" x="196" y="246" text-anchor="end">登入提示</text><line x1="210.0" y1="242" x2="243.0" y2="242" stroke="#ff9e7a" stroke-width="3" opacity=".5"/><circle cx="221.0" cy="242" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="210.0" cy="242" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="243.0" cy="242" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="221.0" cy="242" r="5" fill="#ff9e7a" fill-opacity=".85"/><circle cx="232.0" cy="242" r="5" fill="#ff9e7a" fill-opacity=".85"/><text class="s-sm" x="196" y="276" text-anchor="end">Ready</text><line x1="502.6" y1="272" x2="819.4" y2="272" stroke="#c7a8ff" stroke-width="3" opacity=".5"/><circle cx="502.6" cy="272" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="669.8" cy="272" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="553.2" cy="272" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="520.2" cy="272" r="5" fill="#c7a8ff" fill-opacity=".85"/><circle cx="819.4" cy="272" r="5" fill="#c7a8ff" fill-opacity=".85"/></svg>
+<figcaption>圖 1.7 — 一個點是一次開機，單位是秒。登入提示擠在一起，後面兩個散得很開。<code>multi-user</code> 從 kernel 啟動算起，不能和另外兩個比早晚，只能比誰散得開。</figcaption></figure>
+<p>同樣的 image、同樣的指令、什麼都沒改，五次的結果仍然不同。這個範圍就是<strong class="kw">容差</strong>：比它小的差距，不能說是變快或變慢。</p>
+<table>
+<thead><tr><th>數字</th><th>五次差多少</th><th>怎麼用</th></tr></thead>
+<tbody>
+<tr><td>登入提示</td><td>1.5 到 2.5 秒</td><td>最穩。U-Boot、kernel 或前半段服務變慢，從這裡最容易看出來</td></tr>
+<tr><td><code>multi-user</code></td><td>12 到 15 秒</td><td>BMC 自己記的，不含 SSH。後半段的服務每次花的時間差很多</td></tr>
+<tr><td><code>Ready</code></td><td>12 到 14 秒</td><td>整台能不能用。它比 <code>multi-user</code> 每次都多 11 到 16 秒，它晚 <code>Ready</code> 就跟著晚。所以散開的原因在 BMC，不在量的方法</td></tr>
+</tbody></table>
+<h3>是腳本一直連 SSH，才讓 BMC 忽快忽慢嗎</h3>
+<p>這是合理的懷疑：量的動作可能影響被量的東西。所以交錯各開五次，一組看到登入提示就問，另一組多等 25 秒才問，比較 BMC 自己記的 <code>multi-user</code>：</p>
+<table>
+<thead><tr><th>CPU</th><th class="num">馬上問</th><th class="num">晚 25 秒問</th></tr></thead>
+<tbody>
+<tr><td>Intel Xeon 6973P-C</td><td class="num">54.7 到 61.9 秒</td><td class="num">55.2 到 70.6 秒</td></tr>
+<tr><td>AMD EPYC 7763</td><td class="num">79.4 到 86.6 秒</td><td class="num">76.4 到 88.3 秒</td></tr>
+</tbody></table>
+<p>不連 SSH 的那一組照樣散開，所以<strong>不是量的方法造成的</strong>，是 BMC 開機的後半段本來就忽快忽慢。確切是哪個服務，留到 Step 12 畫時間軸時再查。</p>
+
+<h3>換一台電腦，同一個 image 差到將近一倍</h3>
+<p>GitHub 每次給的機器不一定一樣。同一個 image、同一個官方 QEMU，兩次驗收分到不同的 CPU：</p>
+<table>
+<thead><tr><th>CPU</th><th class="num">登入提示</th><th class="num">Ready</th></tr></thead>
+<tbody>
+<tr><td>AMD EPYC 9V45</td><td class="num">46.8 到 49.3 秒</td><td class="num">49.6 到 54.5 秒</td></tr>
+<tr><td>Intel Xeon Platinum 8573C</td><td class="num">65.4 到 67.4 秒</td><td class="num">77.1 到 92.4 秒</td></tr>
+</tbody></table>
+<p>QEMU 是用你的 CPU 一個一個指令模擬 ARM，所以秒數跟著你的 CPU 走。<strong>別人的秒數不能當你的標準</strong>，請在自己的電腦上跑一次，把結果加進 <code>docs/baseline.md</code>。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">改了東西之後，開機多了 5 秒，算不算變慢？</p>
+<p>先問什麼都不改時會差多少。我用同一個 image 連開五次，到 Ready 就差了 12 到 14 秒，所以單次多 5 秒說明不了什麼。要在同一台機器、同一個 QEMU、同一個 image 上，改前改後各跑幾次再比範圍。代價是一輪要十幾分鐘，所以平常先看最穩的那個數字，也就是登入提示。</p></div>
+
+
+<h2 id="s6">1.6 常見錯誤</h2>
+<div class="traps">
+<section><h4>看到 login 就開始測</h4><dl><dt>症狀</dt><dd>同一條 SSH 指令，開機途中要 8 秒多，Ready 之後不到 1 秒</dd><dt>後果</dt><dd>測試會時好時壞，原因卻不在你測的東西</dd><dt>正解</dt><dd>等 <code>CurrentBMCState</code> 變成 Ready</dd></dl></section>
+<section><h4>直接拿原本的 image 開機</h4><dl><dt>症狀</dt><dd>SHA-256 和下載時不同</dd><dt>後果</dt><dd>不知道自己測的是什麼，也回不到乾淨的狀態</dd><dt>正解</dt><dd>永遠用複本，腳本已經這樣做</dd></dl></section>
+<section><h4>舊的 QEMU 沒關</h4><dl><dt>症狀</dt><dd><code>Could not set up host forwarding rule</code></dd><dt>後果</dt><dd>新的開不起來，SSH 卻連得到舊的那台</dd><dt>正解</dt><dd><code>pgrep -a qemu-system-arm</code> 找出來關掉</dd></dl></section>
+<section><h4>把很久的指令放在前景等</h4><dl><dt>症狀</dt><dd><code>kill</code> 腳本之後沒有反應，要等那個指令自己結束</dd><dt>後果</dt><dd>以為當掉，改用 <code>kill -9</code>，反而留下 QEMU</dd><dt>正解</dt><dd>放到背景，再用 <code>wait</code> 等。SSH 問到一半時 <code>kill</code>，0.1 秒就關掉</dd></dl></section>
+<section><h4>用官方的 QEMU，卻少了函式庫</h4><dl><dt>症狀</dt><dd><code>libfdt.so.1: cannot open shared object file</code></dd><dt>後果</dt><dd>QEMU 完全跑不起來</dd><dt>正解</dt><dd><code>sudo apt install libfdt1</code></dd></dl></section>
+<section><h4>拿別台電腦的秒數當標準</h4><dl><dt>症狀</dt><dd>什麼都沒改，卻「變慢」了</dd><dt>後果</dt><dd>去查一個不存在的問題</dd><dt>正解</dt><dd>在自己的電腦上先量一次基線</dd></dl></section>
+</div>
+
+<h2 id="s7">1.7 小結與下一步</h2>
+<ul>
+<li>BMC 是獨立的電腦，主機關著它也在跑。</li>
+<li>Ready 是 BMC 自己說的，發生在 systemd 到達 <code>multi-user.target</code> 之後。</li>
+<li>每次都從乾淨的複本開機，並記下 image 的 SHA-256，數字才能比。</li>
+<li>先知道「什麼都沒改」會差多少，才說得出「變慢了」。</li>
+</ul>
+<p><strong>目前的限制：</strong>只開得了 Romulus；只量到總秒數，不知道每一段花多久；Redfish 和 IPMI 還沒有自動檢查。下一章 Step 2 先離開 BMC，寫一個現代 C++ 的小函式庫，Step 3 再回來用這支腳本。</p>
+<p>這一章的節錄和行號取自 commit <code>（合併後填入）</code>。</p>
+<h3>自我測驗</h3>
+<details><summary>登入畫面出現了，為什麼還不能開始測 Redfish？</summary><p>登入畫面只代表 <code>getty</code>（顯示登入提示的程式）啟動了。這時其他服務還在啟動，提供 Redfish 的服務可能還沒好。</p></details>
+<details><summary>為什麼迴圈每一圈都要檢查 QEMU 還活著？</summary><p>port 被別台 BMC 佔住時，自己的 QEMU 會馬上結束，但 SSH 仍然連得上別台。不檢查就會把別台的 Ready 當成自己的，見 1.3。</p></details>
+<details><summary>image 全是 0 和只有 1 MiB，為什麼一個要等到時限、一個馬上失敗？</summary><p>大小不對時 QEMU 自己會拒絕並結束，看得到。大小對的時候 QEMU 照樣模擬，CPU 只是跑不出東西，從外面看不出來，只能靠時限。</p></details>
+<details><summary>重跑兩次，一次快一次慢，差在五次量到的範圍內，要不要查？</summary><p>不用。什麼都沒改也會差這麼多，這樣的差距說明不了任何事。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><span class="off">← 前章</span><span class="off">Step 2 →</span></nav>
+</div>
+</body>
+</html>
