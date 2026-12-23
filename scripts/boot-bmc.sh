@@ -155,7 +155,8 @@ while true; do
             echo "login: $login"
         fi
     else
-        answer=$(bmc $((left < 20 ? left : 20)) obmcutil state 2> /dev/null |
+        # 上限給 40 秒：太短的話，快問到的那一次會被砍掉重來，Ready 就多出一大截
+        answer=$(bmc $((left < 40 ? left : 40)) obmcutil state 2> /dev/null |
             sed -n 's/^CurrentBMCState *: *//p')
         state=${answer:-$state}
         case $answer in
@@ -171,6 +172,14 @@ qemu_running || fail "QEMU 在第 $ready 秒自己結束了"
 
 echo "Ready: $ready 秒"
 echo "CurrentBMCState: $state"
+# 上面的 Ready 包含最後一次 SSH。開機途中 BMC 很忙，一次要 8 到 20 秒，所以每次差很多。
+# systemd 自己記的時間準得多，但它從 kernel 啟動算起，不含 U-Boot 那幾秒
+entered=$(bmc 20 systemctl show multi-user.target -p ActiveEnterTimestampMonotonic --value)
+if [[ $entered =~ ^[0-9]+$ ]]; then
+    echo "multi-user: $((entered / 1000000)).$((entered / 100000 % 10)) 秒"
+else
+    echo "multi-user: 讀不到"
+fi
 # 單引號：$VERSION_ID 要在 BMC 上展開，不是在這台電腦上
 # shellcheck disable=SC2016
 echo "VERSION_ID: $(bmc 20 '. /etc/os-release; echo "$VERSION_ID"')"

@@ -51,15 +51,17 @@ for ((i = 1; i <= RUNS; i++)); do
     if [ $code -eq 2 ]; then exit 2; fi # 環境有問題，後面不用跑了
     login=$(sed -n 's/^login: //p' "$DIR/run$i")
     ready=$(sed -n 's/^Ready: //p' "$DIR/run$i")
+    multi=$(sed -n 's/^multi-user: //p' "$DIR/run$i")
     grep -q '^CurrentBMCState: .*\.BMCState\.Ready$' "$DIR/run$i" || code=1
-    row "第 $i 次開機" "Ready ${ready:-沒到}" $code "登入提示 ${login:-沒出現}"
+    row "第 $i 次開機" "Ready ${ready:-沒到}" $code "登入提示 ${login:-沒出現}，multi-user ${multi:-沒有}"
     no_leftover "第 $i 次開機"
 done
 
 # 開機秒數的範圍，之後每一步拿來對照
-range() { sed -n "s/^$1: \([0-9.]*\) 秒/\1/p" "$DIR"/run* | sort -n | sed -n '1p;$p' | paste -sd' '; }
-read -r fastest slowest <<< "$(range Ready)"
-[ -n "${slowest:-}" ] || { echo "沒有一次開到 Ready，壞 image 的部分不用測了" >&2; exit 1; }
+range() { sed -n "s/^$1: \([0-9.]*\) 秒/\1/p" "$DIR"/run* | sort -n | sed -n '1p;$p' | paste -sd'~'; }
+slowest=$(range Ready)
+slowest=${slowest#*~}
+[ -n "$slowest" ] || { echo "沒有一次開到 Ready，壞 image 的部分不用測了" >&2; exit 1; }
 
 # --- 壞掉的 image ---
 # 時限給最慢一次的兩倍。給太短的話，好的 image 也會失敗，這一段就什麼都沒證明
@@ -83,16 +85,16 @@ for broken in short blank kernel; do
     code=$?
     took=$((SECONDS - began))
     cat "$DIR/err" >&2
-    # 結束碼一定要是 1：0 是誤判成功，2 是根本沒開始跑。多 25 秒是最後一次 SSH 加上清理
-    [ $code -eq 1 ] && [ $took -le $((limit + 25)) ]
+    # 結束碼一定要是 1：0 是誤判成功，2 是根本沒開始跑。多 10 秒留給複製 image 和清理
+    [ $code -eq 1 ] && [ $took -le $((limit + 10)) ]
     row "壞 image：$name" "$took 秒後結束，結束碼 $code" $? "$(head -1 "$DIR/err")"
     no_leftover "壞 image：$name"
 done
 
-read -r login_min login_max <<< "$(range login)"
 head -2 "$DIR/run1" # QEMU 版本和 SHA-256
 grep '^VERSION_ID' "$DIR/run1"
-echo "到 Ready：$fastest 到 $slowest 秒（$RUNS 次）；登入提示：$login_min 到 $login_max 秒"
+echo "$RUNS 次開機的範圍（秒），從啟動 QEMU 算：登入提示 $(range login)；Ready $(range Ready)"
+echo "從 kernel 啟動算，BMC 自己記的：multi-user $(range multi-user)"
 echo
 echo "| 檢查 | 結果 | 符合 | 說明 |"
 echo "| --- | --- | --- | --- |"

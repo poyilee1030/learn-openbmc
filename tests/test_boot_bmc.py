@@ -61,6 +61,7 @@ class BootBmc(unittest.TestCase):
                      rf"^SHA-256: {hashlib.sha256(IMAGE_BYTES).hexdigest()}$",
                      r"^login: \d+\.\d 秒$",
                      r"^Ready: \d+\.\d 秒$",
+                     r"^multi-user: 61\.9 秒$",
                      r"^VERSION_ID: fake-1\.0$",
                      r"^CurrentBMCState: xyz\.openbmc_project\.State\.BMC\.BMCState\.Ready$"):
             self.assertRegex(self.out, re.compile(line, re.M))

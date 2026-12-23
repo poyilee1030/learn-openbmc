@@ -12,5 +12,6 @@ case "$*" in
         printf '%-20s: %s\n' CurrentBMCState "$P.BMC.BMCState.$s"
         printf '%-20s: %s\n' CurrentPowerState "$P.Chassis.PowerState.Off"
         printf '%-20s: %s\n' CurrentHostState "$P.Host.HostState.Off" ;;
+    *multi-user.target*) echo 61994295 ;; # systemd 記的時間，單位是微秒
     *os-release*) echo "fake-1.0" ;;
 esac
