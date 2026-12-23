@@ -21,7 +21,7 @@ echo '@@BLOCK 5'
 tools/redfish-trace; echo "結束碼 $?"
 echo "@@EXIT $?"
 echo '@@BLOCK 6'
-tools/redfish-trace -v | grep -A 3 Systems.PowerRestorePolicy
+tools/redfish-trace -v | grep -A 4 Systems.PowerRestorePolicy
 echo "@@EXIT $?"
 echo '@@BLOCK 7'
 tools/redfish-trace /redfish/v1/Systems/system | tail -n +2 |
@@ -29,8 +29,9 @@ tools/redfish-trace /redfish/v1/Systems/system | tail -n +2 |
 echo "@@EXIT $?"
 echo '@@BLOCK 8'
 bmc mapper get-service /xyz/openbmc_project/state/host0
-bmc busctl call xyz.openbmc_project.ObjectMapper /xyz/openbmc_project/object_mapper \
-  xyz.openbmc_project.ObjectMapper GetSubTreePaths sias /xyz/openbmc_project/sensors 0 0
+bmc busctl --json=short call xyz.openbmc_project.ObjectMapper \
+  /xyz/openbmc_project/object_mapper xyz.openbmc_project.ObjectMapper \
+  GetSubTreePaths sias /xyz/openbmc_project/sensors 0 0 | jq -r '.data[0][]'
 echo "@@EXIT $?"
 echo '@@BLOCK 9'
 tools/redfish-trace /redfish/v1/Systems/system/LogServices/EventLog/Entries
