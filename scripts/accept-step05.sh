@@ -59,7 +59,7 @@ stop() { # 用 kill -9，它沒有機會收尾，和突然當掉一樣
 }
 
 on_the_bus() { # on_the_bus <列名稱前面加的字>
-    local label=$1 work=$DIR/work a b c d code before inode i
+    local label=$1 work=$DIR/work a b c d code i
 
     rm -rf "$work"
     mkdir "$work"
@@ -165,21 +165,28 @@ power_cut() { # 一直歸零和重啟，在任意時間點 kill -9。次數檔�
     local i bad=0 rounds=40 work=$DIR/cut loop
     mkdir "$work"
     for ((i = 0; i < rounds; i++)); do
-        start "$work/count" "boot-$i-$(printf 'x%.0s' {1..2000})" || { bad=$((bad + 1)); continue; }
+        if ! start "$work/count" "boot-$i-$(printf 'x%.0s' {1..2000})"; then
+            bad=$((bad + 1))
+            continue
+        fi
         (while reset > /dev/null; do :; done) 2> /dev/null &
         loop=$!
         sleep "0.0$((RANDOM % 90 + 10))"
         stop
         wait $loop
-        grep -qxE '[0-9]+ boot-'$i'-x{2000}' "$work/count" && [ "$(wc -l < "$work/count")" -eq 1 ] || bad=$((bad + 1))
-        [ ! -e "$work/count.corrupt" ] || bad=$((bad + 1))
+        # 內容不完整，或下一次啟動時被當成損壞，都算一次
+        if ! grep -qxE "[0-9]+ boot-$i-x{2000}" "$work/count" ||
+            [ "$(wc -l < "$work/count")" -ne 1 ] || [ -e "$work/count.corrupt" ]; then
+            bad=$((bad + 1))
+            rm -f "$work/count.corrupt"
+        fi
     done
     [ $bad -eq 0 ]
     row "寫檔途中 kill -9，$rounds 次" "次數檔不完整 $bad 次" $?
 }
 
 save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、改名、fsync 目錄
-    local work=$DIR/order pid order
+    local work=$DIR/order pid order code i
     mkdir "$work"
     echo boot-a > "$DIR/boot_id"
     strace -y -e trace=write,fsync,rename,renameat,renameat2 -o "$DIR/strace" \
@@ -217,7 +224,7 @@ fi
 # ---------------------------------------------------------------------------
 # 第一部分：編譯和單元測試
 # ---------------------------------------------------------------------------
-[ $# -le 1 ] && [[ ${1:-} != -* ]] || usage
+if [ $# -gt 1 ] || [[ ${1:-} == -* ]]; then usage; fi
 for tool in git g++ meson pkg-config busctl dbus-run-session strace mktemp; do
     command -v $tool > /dev/null || { echo "找不到 $tool。$HINT" >&2; exit 2; }
 done

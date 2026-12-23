@@ -5,6 +5,7 @@
 #include <sys/resource.h>
 
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -72,6 +73,10 @@ TEST(StateFileRead, UnreadableFileIsNotAMissingFile)
     // 用 root 跑測試時，拿掉權限也讀得到，所以用目錄代替讀不到的檔案
     std::filesystem::create_directory(dir / "count");
     EXPECT_THROW(StateFile(dir / "count").read(), std::system_error);
+
+    // 上面是打開了卻讀不到，這裡是連打開都不行
+    spill(dir / "file", "");
+    EXPECT_THROW(StateFile(dir / "file/count").read(), std::system_error);
 }
 
 TEST(StateFileWrite, CreatesTheFileAndLeavesNothingElse)
@@ -116,12 +121,43 @@ TEST(StateFileWrite, IgnoresWhatAPowerCutLeftBehind)
     EXPECT_EQ(dir.size(), 1);
 }
 
-TEST(StateFileWrite, FailsWhenTheDirectoryDoesNotExist)
+TEST(StateFileWrite, FailureToRenameLeavesNothingBehind)
 {
     const TempDir dir;
-    EXPECT_THROW(StateFile(dir / "no-such-dir/count").write("1 boot-a\n"),
+    std::filesystem::create_directory(dir / "count");
+    EXPECT_THROW(StateFile(dir / "count").write("1 boot-a\n"),
                  std::system_error);
+    EXPECT_EQ(dir.size(), 1);
+}
+
+TEST(StateFileWrite, SaysWhyItFailed)
+{
+    const TempDir dir;
+    try
+    {
+        StateFile(dir / "no-such-dir/count").write("1 boot-a\n");
+        ADD_FAILURE() << "目錄不存在，應該要失敗";
+    }
+    catch (const std::system_error& error)
+    {
+        EXPECT_EQ(error.code(), std::errc::no_such_file_or_directory);
+    }
     EXPECT_EQ(dir.size(), 0);
+}
+
+TEST(StateFile, ClosesEveryFileItOpens)
+{
+    const auto openFiles = [] {
+        return std::distance(
+            std::filesystem::directory_iterator("/proc/self/fd"), {});
+    };
+    const TempDir dir;
+    const auto before = openFiles();
+    StateFile(dir / "count").write("1 boot-a\n");
+    StateFile(dir / "count").read();
+    std::filesystem::create_directory(dir / "directory");
+    EXPECT_THROW(StateFile(dir / "directory").read(), std::system_error);
+    EXPECT_EQ(openFiles(), before);
 }
 
 TEST(StateFileMoveAside, KeepsTheContentUnderAnotherName)

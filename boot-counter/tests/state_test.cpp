@@ -79,14 +79,20 @@ TEST(Text, RefusesAnythingThatIsNotExactlyThatLine)
         "0x7 boot-a\n"sv,
         "7.5 boot-a\n"sv,
         "seven boot-a\n"sv,
+        "7xboot-a\n"sv,                    // 中間不是空白
         "18446744073709551616 boot-a\n"sv, // 比最大值多 1
         "\0\0\0\0\0\0\0\0\0\n"sv, // 斷電後常見：長度對，內容全是 0
         "7 \0\0\0\0\n"sv,
         "7 boot\ta\n"sv,
+        "7 boot\x7f\n"sv,
+        "7 開機\n"sv, // char 在 x86 有正負號，在 ARM 沒有，兩邊都要擋
     };
     for (const auto text : damaged)
     {
-        EXPECT_EQ(fromText(text), std::nullopt) << "[" << text << "]";
+        // 抄到剛好那麼大的記憶體，讀超過結尾時 ASan 才看得到
+        const std::vector<char> exact(text.begin(), text.end());
+        EXPECT_EQ(fromText({exact.data(), exact.size()}), std::nullopt)
+            << "[" << text << "]";
     }
 }
 
