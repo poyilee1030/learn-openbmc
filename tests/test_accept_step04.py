@@ -22,7 +22,8 @@ shift
 
 # 假的 redfish-trace：$FAKE_DIR/stopped 裡是目前停掉的 daemon，照真的錄到的樣子回答。
 #   FAKE_DIFFER  這個欄位說成「不同」       FAKE_BLIND  停掉這個 daemon 也說全部相符
-#   FAKE_EMPTY   什麼都沒印，但是說成功
+#   FAKE_EMPTY   什麼都沒印，但是說成功       FAKE_ID     -v 說 bmcweb 問的是哪個韌體
+# $FAKE_DIR/late 是剛啟動、還沒把資料放上 D-Bus 的 daemon，問第三次才好
 TRACE = r"""#!/bin/bash
 [ "$BMC_PASSWORD" = 0penBmc ] || exit 2
 [ -n "$FAKE_EMPTY" ] && exit 0
@@ -34,12 +35,18 @@ if [ "$1" = --table ]; then
 fi
 stopped=$(cat "$FAKE_DIR/stopped" 2> /dev/null)
 [ "$stopped" = "$FAKE_BLIND" ] && stopped=
+read -r late times 2> /dev/null < "$FAKE_DIR/late"
+if [ -n "$late" ]; then
+    if [ "$times" -gt 1 ]; then echo "$late $((times - 1))" > "$FAKE_DIR/late"; else rm "$FAKE_DIR/late"; fi
+fi
 code=0
 while read -r field unit; do
     word=相符
-    [ "$unit" = "$stopped" ] || [ "$stopped" = User.Manager ] && { word=問不到; code=2; }
+    [ "$unit" = "$stopped" ] || [ "$unit" = "$late" ] || [ "$stopped" = User.Manager ] && { word=問不到; code=2; }
     [ "$field" = "$FAKE_DIFFER" ] && { word=不同; code=1; }
     echo "$word  $field  x"
+    [ "$1" = -v ] && [ "$unit" = Software.BMC.Updater ] &&
+        printf '    busctl get-property %s \\\n' "xyz.openbmc_project.$unit /xyz/openbmc_project/software/${FAKE_ID-3f02c098}"
 done << END
 Systems.PowerState State.Host@0
 Chassis.PowerState State.Chassis@0
@@ -53,7 +60,7 @@ exit $code
 """
 
 # 假的 sshpass：BMC 上的 systemctl、set-property 和 monitor
-#   FAKE_STUCK    這個 daemon 停不掉      FAKE_DEAD  這個 daemon 啟動不回來
+#   FAKE_STUCK    這個 daemon 停不掉      FAKE_DEAD  這個 daemon 啟動不回來      FAKE_SLOW  啟動了，但要一陣子才好
 #   FAKE_SIGNALS  monitor 錄到的狀態，依序
 SSHPASS = r"""#!/bin/bash
 command=${!#}
@@ -62,7 +69,9 @@ unit=${unit#project.}
 unit=${unit%.service}
 case $command in
     *"systemctl stop"*) [ "$unit" = "$FAKE_STUCK" ] || echo "$unit" > "$FAKE_DIR/stopped" ;;
-    *"systemctl start"*) [ "$unit" = "$FAKE_DEAD" ] || rm -f "$FAKE_DIR/stopped" ;;
+    *"systemctl start"*)
+        [ "$unit" = "$FAKE_DEAD" ] || rm -f "$FAKE_DIR/stopped"
+        [ "$unit" != "$FAKE_SLOW" ] || echo "$unit 2" > "$FAKE_DIR/late" ;;
     *monitor*)
         for state in $FAKE_SIGNALS; do
             echo '{"type":"signal","timestamp-realtime":1798015567281510,"path":"/xyz/openbmc_project/state/chassis0","member":"PropertiesChanged","payload":{"type":"sa{sv}as","data":["xyz.openbmc_project.State.Chassis",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.'"$state"'"}},[]]}}'
@@ -74,7 +83,15 @@ esac
 # 假的 curl：bmcweb 的原始碼，和 BMC 的頁面。頁面的最後一行是狀態碼
 #   FAKE_SOURCE  原始碼的內容      FAKE_DEAF  D-Bus 改了，Redfish 還是舊的
 #   FAKE_CODE    停掉 daemon 之後的狀態碼，蓋過真的錄到的
-#   FAKE_ID      韌體的編號
+#   FAKE_STATE   停掉 daemon 之後的 Status.State，蓋過真的錄到的
+# 假的 timeout：記下限時幾秒、執行什麼
+TIMEOUT = r"""#!/bin/bash
+shift # --foreground
+command=${!#}
+echo "$1 ${command//$'\n'/ }" >> "$FAKE_DIR/timeouts"
+shift
+exec "$@"
+"""
 CURL = r"""#!/bin/bash
 url=${!#}
 case $url in
@@ -85,11 +102,18 @@ policy=$(cat "$FAKE_DIR/policy" 2> /dev/null)
 [ "$policy" = Restore ] && [ -z "$FAKE_DEAF" ] && policy=LastState
 code=200
 state=Disabled
-case $url in *FirmwareInventory/FirmwareInventory) code=404 ;; esac # 沒有這個韌體，本來就是 404
-case $stopped in Settings | User.Manager) code=500 ;; Network | Software.BMC.Updater) code=404 ;; State.Host@0) state=Enabled ;; esac
+case $url in *Chassis/chassis) state=StandbyOffline ;; *FirmwareInventory/nothere) code=404 ;; esac # 沒有這個韌體，本來就是 404
+case $stopped in
+    Settings | User.Manager) code=500 ;;
+    Network) code=404 ;;
+    Software.BMC.Updater) case $url in *FirmwareInventory/aaaa1111) ;; *) code=404 ;; esac ;; # aaaa1111 是別的 daemon 管的
+    State.Host@0 | State.Chassis@0) state=${FAKE_STATE:-Enabled} ;;
+esac
 [ -n "$stopped" ] && code=${FAKE_CODE:-$code}
 # 和真的一樣分成很多行，而且先出現的 @odata.id 是這一頁自己
-printf '{\n  "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory",\n  "Members": [\n    {\n      "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/%s"\n    }\n  ],\n' "${FAKE_ID-3f02c098}"
+# 和真的一樣分成很多行，而且先出現的 @odata.id 是這一頁自己。清單的第一個韌體不是 BMC 的
+at=/redfish/v1/UpdateService/FirmwareInventory
+printf '{\n  "@odata.id": "%s",\n  "Members": [\n    {\n      "@odata.id": "%s"\n    },\n    {\n      "@odata.id": "%s"\n    }\n  ],\n' $at $at/aaaa1111 $at/3f02c098
 printf '  "PowerRestorePolicy": "%s",\n  "Status": {\n    "State": "%s"\n  }\n}\n%s' "${policy:-AlwaysOff}" "$state" "$code"
 """
 
@@ -100,7 +124,8 @@ class AcceptStep04(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
-        for name, text in (("scripts/boot-bmc.sh", BOOT), ("tools/redfish-trace", TRACE), ("bin/sshpass", SSHPASS), ("bin/curl", CURL)):
+        for name, text in (("scripts/boot-bmc.sh", BOOT), ("tools/redfish-trace", TRACE), ("bin/sshpass", SSHPASS), ("bin/curl", CURL),
+                           ("bin/timeout", TIMEOUT), ("bin/sleep", "#!/bin/sh\n")):
             path = self.dir / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(text)
@@ -108,7 +133,7 @@ class AcceptStep04(unittest.TestCase):
         shutil.copy(ROOT / "scripts/accept-step04.sh", self.dir / "scripts")
 
     def accept(self, *args, **env):
-        for name in ("stopped", "policy"):
+        for name in ("stopped", "policy", "late", "timeouts"):
             (self.dir / name).unlink(missing_ok=True)
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir),
                "FAKE_SIGNALS": "TransitioningToOn TransitioningToOff Off", "FAKE_SOURCE": SOURCE, **env}
@@ -172,13 +197,35 @@ class AcceptStep04(unittest.TestCase):
         self.assertEqual(self.accept(FAKE_CODE="503"), 1)
         self.assertEqual(self.out.count("❌"), 7, self.out)
 
-    def test_asks_for_the_firmware_that_is_listed(self):
-        self.accept()
+    def test_asks_for_the_firmware_that_bmcweb_asked_about(self):
+        # 清單的第一個韌體歸別的 daemon 管，停掉 Software.BMC.Updater 不會影響它
+        self.assertEqual(self.accept(), 0, self.out)
         self.assertIn("| UpdateService/FirmwareInventory/3f02c098 | 404 |", self.out)
 
     def test_page_that_was_already_broken_proves_nothing(self):
         # 第一次在真的 BMC 上跑時發生過：編號取錯，那一頁本來就是 404，卻算成停掉 daemon 的效果
-        self.rejected("停掉 Software.BMC.Updater", FAKE_ID="FirmwareInventory")
+        self.rejected("停掉 Software.BMC.Updater", FAKE_ID="nothere")
+
+    def test_status_must_turn_into_the_default(self):
+        # 少了 PowerState，剩下的 Status.State 會變成 Enabled。沒有變，教學頁寫的就不對
+        self.rejected("停掉 State.Host@0", "停掉 State.Chassis@0", FAKE_STATE="Disabled")
+
+    def test_status_that_was_already_the_default_proves_nothing(self):
+        curl = self.dir / "bin/curl"
+        curl.write_text(CURL.replace("state=Disabled", "state=Enabled").replace("state=StandbyOffline", "state=Enabled"))
+        self.rejected("停掉 State.Host@0", "停掉 State.Chassis@0")
+
+    def test_daemon_that_takes_a_while_to_come_back(self):
+        # 還沒回來就停下一個，會算到下一個頭上
+        for unit in ("State.Host@0", "Settings"):
+            with self.subTest(unit=unit):
+                self.assertEqual(self.accept(FAKE_SLOW=unit), 0, self.out)
+
+    def test_long_recording_is_not_cut_off(self):
+        for wanted in ("0", "09", "300"):
+            self.assertEqual(self.accept("-s", wanted, "qemu", "image"), 0, self.out)
+            limit, = [int(line.split()[0]) for line in (self.dir / "timeouts").read_text().splitlines() if "monitor" in line]
+            self.assertGreaterEqual(limit, int(wanted) + 30)  # 登入和 obmcutil 也要時間
 
     def test_daemon_that_does_not_come_back(self):
         self.assertEqual(self.accept(FAKE_DEAD="Software.BMC.Updater"), 1)

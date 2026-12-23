@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """追一筆 Redfish 資料是哪個 daemon 給的。
 
-不給路徑：比對追蹤表的每個欄位，Redfish 說的和 D-Bus 上的值換算後要相等，
-          而且 bmcweb 真的去問過那裡。加 -v 會印出可以貼到 BMC 上執行的指令
+不給路徑：比對追蹤表的每個欄位。錄下 bmcweb 去 D-Bus 問了誰、得到什麼，換算後要和 Redfish 說的相等。
+          加 -v 會印出可以貼到 BMC 上執行的指令
 給一個路徑：拿那一頁，列出 bmcweb 為了它在 D-Bus 上問了誰、得到什麼
 --table：印出追蹤表（Markdown），不連線。docs/redfish-dbus.md 就是用它產生的
 
@@ -86,11 +86,6 @@ class Field:
     rule: str  # 同一件事，寫給人看
     source: str  # bmcweb 的哪個檔案、哪一行提到這個 property
     line: int
-
-    @property
-    def row(self):
-        """busctl get-property 要的四個參數，順序也照它。"""
-        return f"{self.service} {self.path} {self.interface} {self.property}"
 
     @property
     def link(self):
@@ -188,12 +183,19 @@ class Monitor:
     兩個記號之間的就是那一頁的。Ping 是每個 D-Bus 程式都有的，什麼都不會改變。
     """
 
-    SCRIPT = (f"busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s {WEB} || exit; "
-              f"busctl --json=short monitor {WEB} & monitor=$!; "
-              # 每讀到一行就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，
-              # 不會留一個在 BMC 上
-              f"while read -r mark; do busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping > /dev/null 2>&1; done; "
-              "kill $monitor")
+    # 第一行的輸出是 bmcweb 的連線編號，之後是 monitor 印的訊息。
+    # 每讀到一個數字就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，
+    # 不會留一個在 BMC 上
+    SCRIPT = f"""
+        busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus \\
+            org.freedesktop.DBus GetNameOwner s {WEB} || exit
+        busctl --json=short monitor {WEB} &
+        monitor=$!
+        while read -r mark; do
+            busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping > /dev/null 2>&1
+        done
+        kill $monitor
+    """
 
     def __init__(self, shell):
         global doing
@@ -249,19 +251,11 @@ class Monitor:
         self.process.wait()
 
 
-def read_properties(shell, rows):
-    """用 busctl 自己讀一次。回傳 {row: 值或 NoAnswer}。全部放在同一次 SSH，比較快。"""
-    global doing
-    doing = "在 BMC 上執行 busctl get-property"
-    process = shell.start(" ".join(f'busctl --json=short get-property {row} 2>&1; echo "=$?";' for row in rows))
-    output, _ = process.communicate()
-    answers = re.findall(r"(.*?)^=(\d+)\n", output, re.S | re.M)
-    if len(answers) != len(rows):
-        raise NoAnswer("在 BMC 上執行 busctl 失敗，SSH 可能斷了")
-    found = {}
-    for row, (text, code) in zip(rows, answers):
-        found[row] = json.loads(text)["data"] if code == "0" else NoAnswer(" ".join(text.split()))
-    return found
+def plain(data):
+    """busctl 會把型別也寫出來：{"type":"s","data":"Off"}。印給人看時只留值。"""
+    if isinstance(data, dict):
+        return plain(data["data"]) if set(data) == {"type", "data"} else {key: plain(value) for key, value in data.items()}
+    return [plain(value) for value in data] if isinstance(data, list) else data
 
 
 def asks(question, field):
@@ -271,18 +265,39 @@ def asks(question, field):
     path, member, data = question["path"], question["member"], question["payload"]["data"]
     if member == "GetManagedObjects":
         return field.path.startswith(path.rstrip("/") + "/")
-    return path == field.path and (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))
+    if path != field.path:
+        return False
+    return (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))
 
 
-def firmware_id(redfish):
-    """韌體的編號每個 image 不同，所以從清單的第一個連結取得。沒有可以用的就回傳 None。"""
+def answer_to(questions, field):
+    """bmcweb 問 field 的時候，D-Bus 回答什麼。沒有問過就回傳 None，問了但失敗就回傳 NoAnswer。
+
+    用它聽到的那個回答，不自己另外讀一次：兩次之間值可能剛好變了，會誤報成不同。
+    """
+    found = None
+    for question, reply in questions:
+        if not asks(question, field):
+            continue
+        if reply is None or reply["type"] == "error":
+            found = NoAnswer(last_word(reply["error_name"]) if reply else "沒有回答")
+            continue
+        answer = plain(reply["payload"]["data"])[0]
+        # 三種問法的回答，一層比一層多包一點
+        if question["member"] == "GetManagedObjects":
+            answer = answer.get(field.path, {}).get(field.interface, {})
+        if question["member"] != "Get":
+            answer = answer.get(field.property, NoAnswer("回答裡沒有這個 property"))
+        return answer
+    return found
+
+
+def firmware_ids(redfish):
+    """清單裡每個韌體的編號。編號每個 image 不同，所以要用問的。"""
     _, page = redfish.get(FIRMWARE)
-    try:
-        link = page["Members"][0]["@odata.id"]
-        # 這串字會放進在 BMC 上執行的指令，所以只收英文、數字和底線
-        return re.fullmatch(re.escape(FIRMWARE) + r"/(\w+)", link, re.A)[1]
-    except (LookupError, TypeError):
-        return None
+    members = page.get("Members")
+    links = [str(member.get("@odata.id")) for member in members if isinstance(member, dict)] if isinstance(members, list) else []
+    return [found[1] for found in (re.fullmatch(re.escape(FIRMWARE) + r"/(\w+)", link, re.A) for link in links) if found]
 
 
 def print_verdict(verdict, field, said, notes):
@@ -293,58 +308,60 @@ def print_verdict(verdict, field, said, notes):
 
 def compare(redfish, shell, verbose):
     """比對追蹤表的每一列，回傳結束碼。"""
-    number = firmware_id(redfish)
-    fields = [replace(f, page=f.page.format(id=number), path=f.path.format(id=number)) for f in FIELDS]
-    known = [f for f in fields if number or f.service != X + "Software.BMC.Updater"]  # 沒有編號就不用問了
+    ids = firmware_ids(redfish)
     monitor = Monitor(shell)
     pages = {}
-    for path in dict.fromkeys(f.page for f in known):  # 同一頁只拿一次
-        status, page = redfish.get(path)
-        pages[path] = status, page, monitor.questions()
+
+    def visit(path):
+        if path not in pages:  # 同一頁只拿一次
+            status, page = redfish.get(path)
+            pages[path] = status, page, monitor.questions()
+        return pages[path]
+
+    fields = []
+    for field in FIELDS:
+        if "{id}" in field.page:
+            # 清單裡可能還有主機的韌體，是別的 daemon 管的。挑 bmcweb 真的去問這個 daemon 的那一個
+            choices = [replace(field, page=field.page.format(id=i), path=field.path.format(id=i)) for i in ids]
+            asked = [choice for choice in choices if answer_to(visit(choice.page)[2], choice) is not None]
+            field = (asked or choices or [field])[0]
+        else:
+            visit(field.page)
+        fields.append(field)
     monitor.close()
-    values = read_properties(shell, [f.row for f in known])
 
     code = 0
     for field in fields:
-        if field not in known:
+        if field.page not in pages:
             code = 2
             print_verdict("問不到", field, None, [f"{FIRMWARE} 裡沒有可以用的韌體編號"])
             continue
         status, page, questions = pages[field.page]
         said = page.get(field.name.split(".")[1])
-        value = values[field.row]
+        value = answer_to(questions, field)
         notes = [] if status == 200 else [f"頁面回 {status}"]
+        verdict, result = "相符", 0
         if said is None or isinstance(value, NoAnswer):
             verdict, result = "問不到", 2
             if said is None:
                 notes.append("Redfish 沒有這個欄位")
             if isinstance(value, NoAnswer):
                 notes.append(f"D-Bus：{value}")
-        else:
-            expected = field.convert(value)
-            asked = any(asks(question, field) for question, _ in questions)
-            verdict, result = "相符", 0
-            if expected != said:
-                verdict, result = "不同", 1
-                notes.append(f"D-Bus 是 {value}，換算後是 {expected}")
-            if not asked:  # 值一樣可能只是剛好，例如兩個都是 Off
-                verdict, result = "不同", 1
-                notes.append("bmcweb 沒有問這個 property，追蹤表可能過時了")
+        elif value is None:  # 值看起來對也不算，可能只是剛好，例如兩個都是 Off
+            verdict, result = "不同", 1
+            notes.append("bmcweb 沒有問這個 property，追蹤表可能過時了")
+        elif field.convert(value) != said:
+            verdict, result = "不同", 1
+            notes.append(f"D-Bus 是 {value}，換算後是 {field.convert(value)}")
         code = max(code, result)
         print_verdict(verdict, field, said, notes)
         if verbose:
-            print(f"    busctl get-property {field.row}")
-            if not isinstance(value, NoAnswer):
-                print(f"    → {value}")
+            # 分成兩行，窄的畫面也看得完，整段複製一樣能執行
+            print(f"    busctl get-property {field.service} {field.path} \\")
+            print(f"      {field.interface} {field.property}")
+            print(f"    → {value}")
             print(f"    {field.link}")
     return code
-
-
-def plain(data):
-    """busctl 會把型別也寫出來：{"type":"s","data":"Off"}。印給人看時只留值。"""
-    if isinstance(data, dict):
-        return plain(data["data"]) if set(data) == {"type", "data"} else {key: plain(value) for key, value in data.items()}
-    return [plain(value) for value in data] if isinstance(data, list) else data
 
 
 def brief(data):

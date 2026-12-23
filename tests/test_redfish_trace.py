@@ -36,40 +36,34 @@ REBOOT = f"{X}State.BMC /xyz/openbmc_project/state/bmc0 {X}State.BMC LastRebootT
 POLICY = (f"{X}Settings /xyz/openbmc_project/control/host0/power_restore_policy "
           f"{X}Control.Power.RestorePolicy PowerRestorePolicy")
 
-# 假的 sshpass。最後一個參數是要在 BMC 上執行的指令，只認得工具會用的兩種
+# 假的 sshpass。工具只會用它在 BMC 上執行 busctl monitor
 SSHPASS = r"""#!/usr/bin/env python3
-import json, os, re, sys, time
+import json, os, sys
 from pathlib import Path
 here = Path(os.environ["FAKE_DIR"])
 with open(here / "ssh.args", "a") as log:
     log.write(json.dumps({"args": sys.argv[1:], "password": os.environ.get("SSHPASS")}) + "\n")
 scene = json.loads((here / "scene.json").read_text())
-command = sys.argv[-1]
 if scene.get("refused"):
     print("ssh: connect to host 127.0.0.1 port 2222: Connection refused", file=sys.stderr)
     sys.exit(255)
-if "monitor" in command:
-    if scene["owner"] is None:
-        print("Call failed: Could not get owner of name 'xyz.openbmc_project.bmcweb': no such name", file=sys.stderr)
-        sys.exit(1)
-    print(json.dumps({"type": "s", "data": [scene["owner"]]}), flush=True)
-    deaf = scene.get("deaf", 0)  # monitor 還沒準備好時，前幾個記號會漏掉
-    for line in sys.stdin:
-        mark = line.strip()
-        if deaf:
-            deaf -= 1
-            continue
-        if mark != "0":
-            page = (here / "asked").read_text().splitlines()[-1]
-            for message in scene["pages"].get(page, {}).get("messages", []):
-                print(json.dumps(message))
-        print(json.dumps({"type": "method_call", "sender": ":1.99", "cookie": 2, "destination": "xyz.openbmc_project.bmcweb",
-                          "path": "/trace/" + mark, "interface": "org.freedesktop.DBus.Peer", "member": "Ping", "payload": {"type": "", "data": []}}), flush=True)
-    (here / "closed").touch()
-else:
-    for row in re.findall(r"get-property (\S+ \S+ \S+ \w+)", command):
-        answer = scene["properties"].get(row, {"code": 1, "out": "", "err": "Failed to get property: Unknown object\n"})
-        print(answer["out"] + answer["err"] + "=" + str(answer["code"]))
+if scene["owner"] is None:
+    print("Call failed: Could not get owner of name 'xyz.openbmc_project.bmcweb': no such name", file=sys.stderr)
+    sys.exit(1)
+print(json.dumps({"type": "s", "data": [scene["owner"]]}), flush=True)
+deaf = scene.get("deaf", 0)  # monitor 還沒準備好時，前幾個記號會漏掉
+for line in sys.stdin:
+    mark = line.strip()
+    if deaf:
+        deaf -= 1
+        continue
+    if mark != "0":
+        page = (here / "asked").read_text().splitlines()[-1]
+        for message in scene["pages"].get(page, {}).get("messages", []):
+            print(json.dumps(message))
+    print(json.dumps({"type": "method_call", "sender": ":1.99", "cookie": 2, "destination": "xyz.openbmc_project.bmcweb",
+                      "path": "/trace/" + mark, "interface": "org.freedesktop.DBus.Peer", "member": "Ping", "payload": {"type": "", "data": []}}), flush=True)
+(here / "closed").touch()
 """
 
 
@@ -141,12 +135,22 @@ class RedfishTrace(unittest.TestCase):
         """換成停掉一個 daemon 之後錄的樣子。沒有錄到的頁面，用正常的。"""
         scene = RECORDED["stop " + name]
         self.scene["pages"].update({page: copy.deepcopy(scene["pages"][page]) for page in pages})
-        self.scene["properties"].update(copy.deepcopy(scene["properties"]))
 
-    def set_property(self, row, value):
-        """把 D-Bus 上的值換掉，bmcweb 聽到的回答也一起換。"""
-        answer = json.loads(self.scene["properties"][row]["out"])
-        self.scene["properties"][row]["out"] = json.dumps({**answer, "data": value}) + "\n"
+    def asked(self, page, row):
+        """這一頁裡，bmcweb 對 row 的每一次提問和得到的回答。"""
+        service, path, interface, name = row.split()
+        messages = self.scene["pages"][page]["messages"]
+        for question in messages:
+            if (question.get("destination"), question.get("path")) == (service, path) and question["payload"]["data"] in ([interface, name], [interface]):
+                yield question, next(m for m in messages if m.get("reply_cookie") == question["cookie"])
+
+    def set_property(self, page, row, value):
+        """把 bmcweb 聽到的值換掉。"""
+        replies = [reply["payload"]["data"] for question, reply in self.asked(page, row)]
+        self.assertTrue(replies)
+        for data in replies:
+            box = data[0] if "type" in data[0] else data[0][row.split()[-1]]  # 要一整組的時候，多包一層
+            box["data"] = value
 
     # --- 錄下來的真實狀態 ---
 
@@ -167,7 +171,8 @@ class RedfishTrace(unittest.TestCase):
 
     def test_verbose_shows_the_command_and_the_line(self):
         self.trace("-v")
-        self.assertIn(f"busctl get-property {HOST}", self.out)
+        copied = re.search(r"busctl get-property .*?\\\n.*", self.out)[0]  # 兩行一起貼上，shell 會接成一行
+        self.assertEqual(" ".join(copied.replace("\\\n", "").split()), f"busctl get-property {HOST}")
         self.assertRegex(self.out, r"https://github\.com/openbmc/bmcweb/blob/[0-9a-f]{40}/redfish-core/lib/systems\.hpp#L\d+")
 
     # --- 停掉一個 daemon，都是錄下來的 ---
@@ -195,6 +200,12 @@ class RedfishTrace(unittest.TestCase):
         self.assertEqual(self.trace(), 2, self.out)
         self.assertRegex(self.out, r"問不到 +EthernetInterfaces\.MACAddress.*404")
 
+    def test_firmware_daemon_stopped(self):
+        page = f"{FIRMWARE}/3f02c098"
+        self.stopped("Software.BMC.Updater", page)
+        self.assertEqual(self.trace("-v"), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +FirmwareInventory\.Version.*404")
+
     def test_user_daemon_stopped_breaks_every_page(self):
         # 每一次登入，bmcweb 都要問它這個帳號是誰，所以連首頁都是 500
         broken = RECORDED["stop User.Manager"]["pages"]["/redfish/v1"]
@@ -209,7 +220,7 @@ class RedfishTrace(unittest.TestCase):
     def check(self, row, page, key, pairs):
         for value, expected in pairs:
             with self.subTest(value=value):
-                self.set_property(row, value)
+                self.set_property(page, row, value)
                 self.scene["pages"][page]["body"][key] = expected
                 self.assertEqual(self.trace(), 0, self.out)
                 self.scene["pages"][page]["body"][key] = "Paused"
@@ -234,7 +245,7 @@ class RedfishTrace(unittest.TestCase):
                                                      (1797950108999, "2026-12-22T14:35:08+00:00"), (0, "1970-01-01T00:00:00+00:00")])
 
     def test_unknown_dbus_value_is_not_a_match(self):
-        self.set_property(HOST, f"{X}State.Host.HostState.Melting")
+        self.set_property(SYSTEM, HOST, f"{X}State.Host.HostState.Melting")
         self.assertEqual(self.trace(), 1, self.out)
         self.assertEqual(self.verdicts()["Systems.PowerState"], "不同")
 
@@ -321,10 +332,58 @@ class RedfishTrace(unittest.TestCase):
         self.assertIn("帳號或密碼不對", self.err)
 
     def test_dbus_fails_but_redfish_has_a_value(self):
-        # 剛好在兩次之間停掉：Redfish 說得出來，D-Bus 已經沒有了
-        self.scene["properties"][HOST] = copy.deepcopy(RECORDED["stop State.Host"]["properties"][HOST])
+        # 值是從別的地方來的，不能算相符
+        for question, reply in self.asked(SYSTEM, HOST):
+            reply.update(type="error", error_name="org.freedesktop.DBus.Error.ServiceUnknown")
         self.assertEqual(self.trace(), 2, self.out)
-        self.assertRegex(self.out, r"問不到 +Systems\.PowerState +Off .*D-Bus：Failed to get property")
+        self.assertRegex(self.out, r"問不到 +Systems\.PowerState +Off .*D-Bus：ServiceUnknown")
+
+    def test_dbus_answers_without_the_property(self):
+        row = f"{X}User.Manager /xyz/openbmc_project/user {X}User.AccountPolicy MinPasswordLength"
+        for question, reply in self.asked("/redfish/v1/AccountService", row):
+            del reply["payload"]["data"][0]["MinPasswordLength"]
+        self.assertEqual(self.trace(), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +AccountService\.MinPasswordLength .*回答裡沒有這個 property")
+
+    def test_never_answered(self):
+        messages = self.scene["pages"][SYSTEM]["messages"]
+        for question, reply in list(self.asked(SYSTEM, HOST)):
+            messages.remove(reply)
+        self.assertEqual(self.trace(), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +Systems\.PowerState .*沒有回答")
+
+    def test_first_try_fails_and_the_second_works(self):
+        messages = self.scene["pages"][SYSTEM]["messages"]
+        question, reply = next(self.asked(SYSTEM, HOST))
+        messages[:0] = [{**question, "cookie": 90001},
+                        {**reply, "type": "error", "reply_cookie": 90001, "error_name": "org.freedesktop.DBus.Error.NoReply"}]
+        self.assertEqual(self.trace(), 0, self.out)
+
+    def test_picks_the_right_object_out_of_many(self):
+        # GetManagedObjects 一次拿回所有網路卡。別張卡排在前面，不能拿錯
+        for message in self.scene["pages"][MANAGER + "/EthernetInterfaces/eth0"]["messages"]:
+            if "payload" in message and "/xyz/openbmc_project/network/eth0" in str(message["payload"].get("data")) and "reply_cookie" in message:
+                objects, = message["payload"]["data"]
+                other = json.loads(json.dumps(objects["/xyz/openbmc_project/network/eth0"]).replace('"data": "', '"data": "x'))
+                message["payload"]["data"] = [{"/xyz/openbmc_project/network/eth9": other, **objects}]
+                break
+        else:
+            self.fail("錄音裡沒有 GetManagedObjects 的回答")
+        self.assertEqual(self.trace(), 0, self.out)
+
+    def test_every_page_is_fetched_once(self):
+        self.trace()
+        pages = (self.dir / "asked").read_text().split()
+        self.assertEqual(len(pages), len(set(pages)), pages)
+
+    def test_compares_with_what_bmcweb_heard(self):
+        # 值可能在 bmcweb 回答完的下一刻就變了，例如 Step 3 的「開、失敗、關」。
+        # 所以不能自己再讀一次來比，連線到 BMC 只能是為了錄音
+        self.assertEqual(self.trace("-v"), 0, self.out)
+        calls = [json.loads(line)["args"][-1] for line in (self.dir / "ssh.args").read_text().splitlines()]
+        self.assertEqual(len(calls), 1)
+        self.assertIn("monitor", calls[0])
+        self.assertIn(f"→ {X}State.Host.HostState.Off", self.out)
 
     def test_ssh_refused(self):
         self.scene["refused"] = True
@@ -368,14 +427,33 @@ class RedfishTrace(unittest.TestCase):
         self.assertEqual(self.trace("--https-port", "1"), 2)
 
     def test_strange_firmware_id_never_reaches_the_shell(self):
-        # id 會放進在 BMC 上執行的指令，所以只收普通的字
+        # -v 會把編號印在指令裡，讓人貼到 BMC 上執行，所以只收普通的字
         for name in ("x;reboot", "$(reboot)", "a b", "..", ""):
             with self.subTest(name=name):
                 self.scene["pages"][FIRMWARE]["body"]["Members"] = [{"@odata.id": f"{FIRMWARE}/{name}"}]
-                self.assertEqual(self.trace(), 2)
+                self.assertEqual(self.trace("-v"), 2)
                 self.assertIn("沒有可以用的韌體編號", self.out)
-                self.assertNotIn("reboot", (self.dir / "ssh.args").read_text())
+                self.assertNotIn("reboot", (self.dir / "ssh.args").read_text() + self.out)
                 self.assertEqual(sorted(self.verdicts().values()), ["問不到"] + ["相符"] * 6)
+
+    def test_firmware_of_another_daemon_is_listed_first(self):
+        # 有主機的機器，清單裡還有主機的韌體，由別的 daemon 管
+        bmc = self.scene["pages"][f"{FIRMWARE}/3f02c098"]
+        other = json.loads(json.dumps(bmc).replace(X + "Software.BMC.Updater", X + "Software.Host.Updater").replace("3f02c098", "aaaa1111"))
+        other["body"]["Version"] = "host-1.0"
+        self.scene["pages"][f"{FIRMWARE}/aaaa1111"] = other
+        self.scene["pages"][FIRMWARE]["body"]["Members"].insert(0, {"@odata.id": f"{FIRMWARE}/aaaa1111"})
+        self.assertEqual(self.trace("-v"), 0, self.out + self.err)
+        self.assertIn(f"相符    FirmwareInventory.Version         {bmc['body']['Version']}", self.out)
+        self.assertIn("/xyz/openbmc_project/software/3f02c098", self.out)
+        self.assertNotIn("aaaa1111", self.out)
+
+    def test_strange_members(self):
+        for members in (None, "text", {"a": 1}, ["text", None, {}, {"@odata.id": None}]):
+            with self.subTest(members=members):
+                self.scene["pages"][FIRMWARE]["body"]["Members"] = members
+                self.assertEqual(self.trace(), 2)
+                self.assertEqual(self.verdicts()["FirmwareInventory.Version"], "問不到")
 
     def test_no_firmware_listed(self):
         self.scene["pages"][FIRMWARE]["body"]["Members"] = []
