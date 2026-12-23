@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 7：把服務放進 image</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.oe::before{content:"在編譯環境執行"}.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><span class="off">Step 8 →</span></nav>
+
+<header>
+<span class="badge">Step 7</span>
+<h1>讓自己的服務跟著 BMC 一起開機</h1>
+<p class="lead">Step 5 寫了一支開機計數器，只在電腦上跑過。Step 6 編出整台 BMC，裡面沒有一行是自己的。這一章把兩件事接起來：寫一個 layer 和一份食譜，讓計數器進到 image；寫一個 systemd unit，讓它開機就啟動、當掉會回來。最後把 QEMU 直接砍掉當作斷電，在每一筆寫進 flash 的資料之間各斷一次，看次數還對不對。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">7.2</a></td><td><code>scripts/build-image.sh</code>、<code>scripts/boot-bmc.sh</code></td><td>各多一個選項：<code>-L</code> 編進自己的 layer，<code>-k</code> 讓寫進 flash 的東西留著</td></tr>
+<tr><td><a href="#s3">7.3</a></td><td><code>meta-learn/conf/layer.conf</code>、<code>…/images/obmc-phosphor-image.bbappend</code><span class="new">新增</span></td><td>自己的 layer，和「image 裡要有它」那一行</td></tr>
+<tr><td><a href="#s4">7.4</a></td><td><code>…/boot-counter/boot-counter_git.bb</code><span class="new">新增</span></td><td>食譜：去哪裡拿程式、怎麼編、裝哪些檔案</td></tr>
+<tr><td><a href="#s4">7.4</a></td><td><code>boot-counter/meson.options</code><span class="new">新增</span>、<code>meson.build</code></td><td>讓單元測試可以不編</td></tr>
+<tr><td><a href="#s5">7.5</a></td><td><code>…/files/boot-counter.service</code><span class="new">新增</span></td><td>systemd unit：什麼時候啟動、怎樣才算啟動完成、當掉怎麼辦</td></tr>
+<tr><td><a href="#s6">7.6</a></td><td><code>…/files/io.github.poyilee1030.BootCounter.conf</code><span class="new">新增</span></td><td>准它在 system bus 上登記名稱</td></tr>
+<tr><td><a href="#s8">7.8</a></td><td><code>tools/flash-replay</code><span class="new">新增</span></td><td>把 flash 還原成「寫到第幾筆時斷電」的樣子</td></tr>
+<tr><td><a href="#s9">7.9</a></td><td><code>scripts/accept-step07.sh</code><span class="new">新增</span></td><td>驗收：重開機、kill、斷電，再和沒有它的 image 比</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step07.yml</code>、<code>step07-build.yml</code>、三個 <code>tests/test_*.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和這些程式自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>程式的行為一行都沒改。要多寫的是「怎麼編、怎麼啟動、准它做什麼、東西存哪裡」，四件事各有一個檔案。<br>
+<strong>誰和誰互動：</strong>BitBake 照食譜把計數器裝進 image，BMC 上的 systemd 照 unit 啟動它，D-Bus 照設定准它登記名稱。<br>
+<strong>這一步不做：</strong>不改 Redfish（Step 11），也不碰別人的程式。</div>
+</header>
+
+<h2 id="s1">7.1 從一個 commit 到 BMC 上的 Count</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 372" role="img" aria-label="上半部在你的電腦：食譜指定 commit，BitBake 下載、交叉編譯、打包、裝進 image。下半部在 BMC：systemd 建目錄、啟動程式、程式讀次數檔、登記名稱，busctl 讀到 Count">
+<defs><marker id="g1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="12" y="12" width="876" height="142" rx="12" fill="none" stroke="#6db8ff" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="30" y="34">你的電腦：編 image 的時候</text>
+<rect x="30" y="50" width="150" height="84" rx="10" class="s-box b-pc"/><text class="s-lbl" x="105" y="78" text-anchor="middle" font-weight="700">GitHub 上的 commit</text><text class="s-sm" x="105" y="100" text-anchor="middle">boot-counter/</text><text class="s-sm" x="105" y="118" text-anchor="middle">Step 5 的程式</text>
+<a href="#s4"><rect x="216" y="50" width="196" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="314" y="78" text-anchor="middle">boot-counter_git.bb</text><text class="s-sm" x="314" y="100" text-anchor="middle">下載、交叉編譯，再加上</text><text class="s-sm" x="314" y="118" text-anchor="middle">unit 和 D-Bus 設定</text></a>
+<a href="#s3"><rect x="448" y="50" width="196" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="546" y="78" text-anchor="middle">….bbappend</text><text class="s-sm" x="546" y="100" text-anchor="middle">image 裡要有這一包</text><text class="s-sm" x="546" y="118" text-anchor="middle">順便 systemctl enable</text></a>
+<rect x="680" y="50" width="190" height="84" rx="10" class="s-box b-qemu"/><text class="s-key" x="775" y="78" text-anchor="middle">romulus-learn</text><text class="s-key" x="775" y="96" text-anchor="middle">.static.mtd</text><text class="s-sm" x="775" y="118" text-anchor="middle">多五個檔案</text>
+<rect x="12" y="196" width="876" height="162" rx="12" fill="none" stroke="#ffc46b" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="30" y="218">BMC：每次開機的時候</text>
+<a href="#s5"><rect x="30" y="236" width="170" height="104" rx="10" class="s-box b-linux"/><text class="s-lbl" x="115" y="264" text-anchor="middle" font-weight="700">systemd</text><text class="s-sm" x="115" y="286" text-anchor="middle">建 /var/lib/boot-counter</text><text class="s-sm" x="115" y="304" text-anchor="middle">啟動程式，等名稱出現</text><text class="s-sm" x="115" y="322" text-anchor="middle">當掉就再啟動</text></a>
+<rect x="250" y="236" width="170" height="104" rx="10" class="s-box b-obmc"/><text class="s-key" x="335" y="264" text-anchor="middle">boot-counter</text><text class="s-sm" x="335" y="286" text-anchor="middle">讀次數檔</text><text class="s-sm" x="335" y="304" text-anchor="middle">換了開機編號就加一</text><text class="s-sm" x="335" y="322" text-anchor="middle">存好，再登記名稱</text>
+<a href="#s6"><rect x="470" y="236" width="150" height="104" rx="10" class="s-box b-linux"/><text class="s-lbl" x="545" y="264" text-anchor="middle" font-weight="700">system bus</text><text class="s-sm" x="545" y="286" text-anchor="middle">先看設定准不准</text><text class="s-sm" x="545" y="304" text-anchor="middle">它登記這個名稱</text></a>
+<a href="#s7"><rect x="700" y="236" width="170" height="104" rx="10" class="s-box b-linux"/><text class="s-lbl" x="785" y="264" text-anchor="middle" font-weight="700">次數檔</text><text class="s-sm" x="785" y="286" text-anchor="middle">在 flash 可以寫的</text><text class="s-sm" x="785" y="304" text-anchor="middle">那 4 MiB 裡，</text><text class="s-sm" x="785" y="322" text-anchor="middle">重開機後還在</text></a>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="182" y1="92" x2="212" y2="92" marker-end="url(#g1)"/><line x1="414" y1="92" x2="444" y2="92" marker-end="url(#g1)"/><line x1="646" y1="92" x2="676" y2="92" marker-end="url(#g1)"/><path d="M775,136 V176 H115 V232" marker-end="url(#g1)"/><line x1="202" y1="288" x2="246" y2="288" marker-end="url(#g1)"/><line x1="422" y1="288" x2="466" y2="288" marker-end="url(#g1)"/><path d="M335,342 V350 H785 V344" marker-end="url(#g1)"/></g>
+</svg>
+<figcaption>圖 7.1 — 上排只在編 image 時做一次，下排每次開機都走一遍。上排沒有任何地方寫「啟動它」，只留下檔案；真的去啟動的是 BMC 上的 systemd。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<p>recipe、<code>.bbappend</code>、layer 在 <a href="step06.html#s4">Step 6 的 6.4</a> 講過，boot ID 和 <code>fsync()</code> 在 <a href="step05.html#s1">Step 5</a>。這一章多了這些：</p>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>systemd unit</td><td>一個文字檔，告訴 systemd 一支服務怎麼啟動、什麼時候啟動</td><td><code>boot-counter.service</code></td></tr>
+<tr><td>target</td><td>一群 unit 的集合點。<code>multi-user.target</code> 大致就是「該啟動的都啟動了」</td><td>計數器掛在它下面，所以開機時會被帶起來</td></tr>
+<tr><td><code>SRCREV</code></td><td>食譜裡的變數，要編原始碼的哪一個 commit</td><td>改了程式卻忘了換它，編出來的還是舊的</td></tr>
+<tr><td>sysroot</td><td>編譯時假裝成 BMC 根目錄的資料夾，標頭檔和函式庫從那裡找</td><td>BitBake 替每份食譜各準備一份</td></tr>
+<tr><td>policy</td><td>system bus 的規則：誰可以登記哪個名稱，誰可以跟誰說話</td><td>寫在 <code>/usr/share/dbus-1/system.d/</code></td></tr>
+<tr><td>overlay</td><td>把一個唯讀的目錄和一個可寫的疊在一起，看起來像一個</td><td>BMC 的 <code>/</code> 就是，見 <a href="#s7">7.7</a></td></tr>
+<tr><td>JFFS2</td><td>直接寫在 flash 晶片上的檔案系統，只往後面加，不改舊的</td><td>次數檔最後落在這裡</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">7.2 先編出來，看它自己跑起來</h2>
+<h3>先跑一次：編進 image，開機，問它次數</h3>
+<p>和 Step 6 一樣，有兩個地方可以編：</p>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，跳過下面第一塊指令。要重編就到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step07-build.yml">Step 7 build</a> 按 <strong>Run workflow</strong>。</li>
+<li><strong>自己編：</strong>照 <a href="step06.html#s2">6.2</a> 選好做法。Step 6 編過的話，這次只要幾分鐘。</li>
+</ul>
+<p>指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>scripts/build-image.sh -L ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上，已經有快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: Intel(R) Xeon(R) 6973P-C，4 核心
+時間: 5 分鐘
+磁碟: 最多比開始前多用了 4 GB
+沿用的快取: 3467 項，總共需要 3507 項
+image: ~/openbmc-lab/build/romulus-learn.static.mtd
+SHA-256: 91ca63b03ca75c520b4df2130c396f0b760d8126ae3171446a328552784a7e77</pre></div>
+<p>複製一份再開機。<code>-k</code> 讓 BMC 寫進 flash 的東西留在這個檔案裡，<strong>後面要重開機、要斷電，都用同一塊 flash</strong>：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass
+cp ~/openbmc-lab/build/romulus-learn.static.mtd ~/openbmc-lab/flash.mtd
+scripts/boot-bmc.sh -k ~/openbmc-lab/flash.mtd -- bash</pre></div>
+<p>等一分多鐘，它會給你一個 shell。<strong>到 7.8 斷電為止，標著綠線的都在這個 shell 裡執行：</strong></p>
+<div class="cmd in"><pre>bmc() {
+  sshpass -p 0penBmc ssh -n -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+N=io.github.poyilee1030.BootCounter
+O=/io/github/poyilee1030/boot_counter
+bmc busctl get-property $N $O $N Count
+bmc systemctl status boot-counter --no-pager</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>t 1 <b class="n">1</b>
+* boot-counter.service - Counts how many times this BMC has booted
+     Loaded: loaded (/usr/lib/systemd/system/boot-counter.service; enabled; preset: enabled) <b class="n">2</b>
+     Active: active (running) since Wed 2026-12-23 16:49:02 UTC; 28s ago <b class="n">3</b>
+ Invocation: c7f87392c27e4cc9a2e861bcd96f2017
+   Main PID: 205 (boot-counter)
+        CPU: 413ms
+     CGroup: /system.slice/boot-counter.service
+             `-205 /usr/bin/boot-counter /var/lib/boot-counter/count <b class="n">4</b>
+
+Dec 23 16:48:47 romulus systemd[1]: Starting Counts how many times this BMC has booted...
+Dec 23 16:49:02 romulus systemd[1]: Started Counts how many times this BMC has booted. <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span class="good"><strong>沒有人手動啟動它，它已經在數了。</strong></span></li>
+<li><b class="n">2</b><span><code>enabled</code>：開機時會啟動。這是編 image 的時候設好的。</span></li>
+<li><b class="n">3</b><span><code>active</code> 是「名稱已經在 D-Bus 上」，不只是「程式在跑」，見 <a href="#s5">7.5</a>。</span></li>
+<li><b class="n">4</b><span>次數檔的路徑是 unit 給的參數。Step 5 的程式不知道自己在 BMC 上。</span></li>
+<li><b class="n">5</b><span>這兩行差了 15 秒。開機時每支服務都在搶同一顆 CPU，同樣的事在 7.5 只要一秒。</span></li>
+</ol>
+
+<h2 id="s3">7.3 自己的 layer：不改別人的檔案，也能改 image</h2>
+<h3>先跑一次：請工具產生一個空的 layer</h3>
+<p>另外開一個終端機，進到編譯環境。這裡產生的只是給你看，放在 <code>/tmp</code>：</p>
+<div class="cmd oe"><pre>REPO=$PWD
+cd ~/openbmc-lab/build/openbmc
+. setup romulus
+bitbake-layers create-layer /tmp/meta-try
+find /tmp/meta-try -type f
+bitbake-layers show-layers</pre></div>
+<div class="out"><span class="cap">輸出（節錄：路徑開頭縮成 ...）</span><pre>Add your new layer with 'bitbake-layers add-layer /tmp/meta-try'
+/tmp/meta-try/conf/layer.conf <b class="n">1</b>
+/tmp/meta-try/COPYING.MIT
+/tmp/meta-try/README
+/tmp/meta-try/recipes-example/example/example_0.1.bb
+layer                 path                                      priority
+========================================================================
+core                  .../meta                                  5
+openembedded-layer    .../meta-openembedded/meta-oe             5
+networking-layer      .../meta-openembedded/meta-networking     5
+perl-layer            .../meta-openembedded/meta-perl           5
+meta-python           .../meta-openembedded/meta-python         5
+meta-phosphor         .../meta-phosphor                         6
+meta-aspeed           .../meta-aspeed                           6
+openpower-layer       .../meta-openpower                        7
+romulus-layer         .../meta-ibm/meta-romulus                 6
+meta-learn            ~/learn-openbmc/meta-learn                6 <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>layer 就是一個目錄，讓它成為 layer 的是 <code>conf/layer.conf</code>。</span></li>
+<li><b class="n">2</b><span>從下往上疊的樣子見<a href="step06.html#s4">圖 6.2</a>。自己的在最後一行，<code>-L</code> 把它加進 <code>bblayers.conf</code>。</span></li>
+</ol>
+<p>repo 裡的 <code>meta-learn</code> 就是這樣開始的，再刪掉範例，加上自己的。整個 layer 只有五個有用的檔案：</p>
+<table class="nw">
+<thead><tr><th>檔案</th><th>它回答什麼</th></tr></thead>
+<tbody>
+<tr><td><code>conf/layer.conf</code></td><td>食譜放在哪些目錄、要先有哪些 layer、對應哪一版的 Yocto</td></tr>
+<tr><td><code>recipes-learn/boot-counter/boot-counter_git.bb</code></td><td>這支程式怎麼編、裝什麼</td></tr>
+<tr><td><code>recipes-learn/boot-counter/files/</code> 的兩個</td><td>怎麼啟動、准它做什麼</td></tr>
+<tr><td><code>recipes-learn/images/obmc-phosphor-image.bbappend</code></td><td>要不要放進 image</td></tr>
+</tbody></table>
+<figure class="code"><div class="cap"><code>meta-learn/conf/layer.conf:15–17</code> — 產生的只有 core，meta-phosphor 是自己加的</div><pre data-src="meta-learn/conf/layer.conf" data-a="15" data-b="17"><span class="l hl" data-n="15">LAYERDEPENDS_meta-learn = "core meta-phosphor"</span><span class="l" data-n="16"><span class="c"># 對應的 Yocto 版本。換了 openbmc 的 commit 後，bitbake 說不相容，就是要回來確認這裡</span></span><span class="l hl" data-n="17">LAYERSERIES_COMPAT_meta-learn = "blacksail"</span></pre></figure>
+<h3>有食譜不等於在 image 裡</h3>
+<p>光有食譜，<code>bitbake boot-counter</code> 編得出來，image 裡卻不會有它。image 本身也是一份食譜，它有一張清單，寫著要裝哪些套件。<code>meta-phosphor</code> 留了一個空的變數，讓別人往清單裡加：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-learn/images/obmc-phosphor-image.bbappend:1–2</code> — 整個檔案</div><pre data-src="meta-learn/recipes-learn/images/obmc-phosphor-image.bbappend" data-a="1" data-b="2"><span class="l" data-n="1"><span class="c"># 只要加上這個 layer，image 裡就有它。拿掉 layer，image 就回到原來的樣子</span></span><span class="l hl" data-n="2">OBMC_IMAGE_EXTRA_INSTALL:append = " boot-counter"</span></pre></figure>
+<ul>
+<li><strong><code>:append</code> 後面的空白要自己寫：</strong>它是直接接上去的。少了空白，前一個套件的名稱會和它黏在一起。</li>
+<li><strong>開關只有一個：</strong>加上 layer 就有，拿掉就沒有。拿掉之後重編，image 和 Step 6 的每個 byte 都相同，驗收時真的比過。</li>
+</ul>
+<table>
+<thead><tr><th>你可能會問</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>為什麼不直接改 <code>meta-phosphor</code>，還更短</td><td>那是別人的 repo。改了之後，每次更新 OpenBMC 都要重新套一次、處理衝突，別人也不知道你改過</td></tr>
+<tr><td>可以在自己的 layer 放 patch，去改別人的程式嗎</td><td>技術上可以，OpenBMC 的<a href="https://github.com/openbmc/docs/blob/master/meta-layer-guidelines.md">守則</a>說不要：維護那支程式的人看不到這個 patch，哪天壞了也不知道為什麼。要改就送回上游，做成選項</td></tr>
+<tr><td>這個 layer 送得進 OpenBMC 嗎</td><td>不行。同一份守則說，只給 OpenBMC 用的程式要放在 <code>github.com/openbmc</code> 底下，才有人一起維護。這裡是自己的練習，所以放自己的 repo</td></tr>
+</tbody></table>
+
+<h2 id="s4">7.4 食譜：程式怎麼變成一包</h2>
+<h3>先跑一次：看它裝了什麼</h3>
+<p>在同一個編譯環境：</p>
+<div class="cmd oe"><pre>oe-pkgdata-util list-pkg-files -l boot-counter
+oe-pkgdata-util read-value RDEPENDS boot-counter</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>boot-counter:
+    /usr/bin/boot-counter   38376 <b class="n">1</b>
+    /usr/lib/systemd/system-preset/98-boot-counter.preset   28 <b class="n">2</b>
+    /usr/lib/systemd/system/boot-counter.service    610
+    /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf   456
+glibc (&gt;= 2.44+git0+34106fee69) libgcc (&gt;= 16.2.0) libstdc++ (&gt;= 16.2.0) libsystemd (&gt;= 262) sdbusplus (&gt;= git) <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>38 KB。Step 5 在 x86-64 上是 72 KB。</span></li>
+<li><b class="n">2</b><span>不是自己寫的。<code>inherit systemd</code> 產生的，內容只有一行：預設要啟用這支服務。</span></li>
+<li><b class="n">3</b><span>執行時需要的函式庫也不是自己列的，打包時會去看執行檔連結了誰。BMC 上本來就有這些，所以 image 只多了這幾個小檔案。</span></li>
+</ol>
+<h3>食譜的每一段在說什麼</h3>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-learn/boot-counter/boot-counter_git.bb:7–23</code> — 從哪裡拿、需要什麼、怎麼編</div><pre data-src="meta-learn/recipes-learn/boot-counter/boot-counter_git.bb" data-a="7" data-b="23"><span class="l" data-n="7"><span class="c"># sdbusplus 是連結用的函式庫，在 BMC 上跑；sdbus++ 產生程式碼，在編譯的這台電腦上跑，所以是 -native</span></span><span class="l hl" data-n="8">DEPENDS = "sdbusplus ${PYTHON_PN}-sdbus++-native"</span><span class="l" data-n="9"></span><span class="l" data-n="10"><span class="c"># 程式在 git，不放進 layer。subpath：只要 repo 裡的這個目錄。</span></span><span class="l" data-n="11"><span class="c"># nobranch=1：不檢查 commit 在哪個分支上。合併之前它只在 step-7 上，還不在 main</span></span><span class="l" data-n="12">SRC_URI = "git://github.com/poyilee1030/learn-openbmc.git;protocol=https;nobranch=1;subpath=boot-counter;destsuffix=${BP} \</span><span class="l" data-n="13">           file://boot-counter.service \</span><span class="l" data-n="14">           file://io.github.poyilee1030.BootCounter.conf \</span><span class="l" data-n="15">           "</span><span class="l" data-n="16"><span class="c"># 改了 boot-counter 之後，要先 commit、push，再把這裡換成新的 commit。</span></span><span class="l" data-n="17"><span class="c"># 忘了換不會有錯誤，只會編到舊的程式，tests/test_meta_learn.py 會抓出來</span></span><span class="l hl" data-n="18">SRCREV = "774178bd1d1da0200ca970b852226a3ca2bcda48"</span><span class="l" data-n="19">PV = "1.0+git"</span><span class="l" data-n="20"></span><span class="l hl" data-n="21">inherit meson pkgconfig python3native systemd</span><span class="l" data-n="22"></span><span class="l" data-n="23">EXTRA_OEMESON = "-Dtests=disabled"</span></pre></figure>
+<figure class="fig">
+<svg viewBox="0 0 900 236" role="img" aria-label="編 boot-counter 時用到兩種東西：sdbus++ 在你的電腦上執行，產生 C++；sdbusplus 函式庫是 ARM 的，和產生的程式一起連結成 ARM 執行檔">
+<defs><marker id="g2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="20" y="20" width="170" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="105" y="48" text-anchor="middle">BootCounter.yaml</text><text class="s-sm" x="105" y="72" text-anchor="middle">介面</text>
+<rect x="240" y="20" width="200" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="340" y="48" text-anchor="middle">sdbus++-native</text><text class="s-sm" x="340" y="72" text-anchor="middle">在 x86 上執行</text>
+<rect x="490" y="20" width="170" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="575" y="48" text-anchor="middle">server.cpp</text><text class="s-sm" x="575" y="72" text-anchor="middle">產生的 C++</text>
+<rect x="20" y="140" width="170" height="76" rx="10" class="s-box b-pc"/><text class="s-key" x="105" y="168" text-anchor="middle">src/*.cpp</text><text class="s-sm" x="105" y="192" text-anchor="middle">自己寫的</text>
+<rect x="240" y="140" width="200" height="76" rx="10" class="s-box b-obmc"/><text class="s-key" x="340" y="168" text-anchor="middle">sdbusplus</text><text class="s-sm" x="340" y="192" text-anchor="middle">ARM 的函式庫</text>
+<rect x="710" y="80" width="170" height="76" rx="10" class="s-box b-obmc"/><text class="s-key" x="795" y="108" text-anchor="middle">boot-counter</text><text class="s-sm" x="795" y="132" text-anchor="middle">ARM 執行檔</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="192" y1="58" x2="236" y2="58" marker-end="url(#g2)"/><line x1="442" y1="58" x2="486" y2="58" marker-end="url(#g2)"/><path d="M662,58 H686 V104 H706" marker-end="url(#g2)"/><path d="M442,178 H686 V132 H706" marker-end="url(#g2)"/><path d="M192,196 H214 V228 H698 V146" stroke-dasharray="4 3"/></g>
+<text class="s-sm" x="464" y="170">連結</text>
+</svg>
+<figcaption>圖 7.2 — 同一個專案的東西，一個給電腦用、一個給 BMC 用。<code>DEPENDS</code> 要把兩個都寫上：少了 <code>-native</code> 那個，Meson 會說找不到 <code>sdbus++</code>。</figcaption>
+</figure>
+<table>
+<thead><tr><th>行</th><th>為什麼這樣寫</th></tr></thead>
+<tbody>
+<tr><td><code>SRC_URI</code> 指到 git，不是這個目錄</td><td>守則說 layer 只放「怎麼編」，程式放在自己的 repo，才有自己的測試和審查。這裡兩個剛好在同一個 repo，照樣分開</td></tr>
+<tr><td><code>SRCREV</code> 是完整的 commit</td><td>寫分支名稱的話，今天和明天可能編到不同的程式，Step 6 做的比對就不成立了</td></tr>
+<tr><td><code>inherit meson pkgconfig python3native systemd</code></td><td>四套現成的做法。<code>systemd</code> 那一套負責在組 image 時執行 <code>systemctl enable</code></td></tr>
+<tr><td><code>-Dtests=disabled</code></td><td>測試在電腦上跑過了。留著的話，Meson 會停在找不到 GoogleTest。選項的寫法照 sdbusplus 的</td></tr>
+</tbody></table>
+<p>Step 5 的 <code>dependency('sdbusplus')</code> 沒有改。在電腦上找不到，就照 wrap 下載；在這裡，<code>DEPENDS</code> 已經把它放進 sysroot，直接就找到了。</p>
+<h3>改了程式之後，怎麼重編</h3>
+<table>
+<thead><tr><th style="white-space:nowrap">情況</th><th>怎麼做</th></tr></thead>
+<tbody>
+<tr><td><strong>還在改，想馬上試</strong></td><td><code>devtool modify boot-counter</code>，改 <code>workspace/sources/boot-counter</code>，再 <code>bitbake obmc-phosphor-image</code>。和 Step 6 改 Hello World 相同</td></tr>
+<tr><td><strong>改好了</strong></td><td>commit、push，把 <code>SRCREV</code> 換成新的 commit，再用腳本編</td></tr>
+</tbody></table>
+<p>第二種忘了換 <code>SRCREV</code> 的話，<strong class="warn">不會有任何錯誤，編出來的是舊的程式</strong>。所以 <code>tests/test_meta_learn.py</code> 會拿那個 commit 和手上的比，不同就不過。自己下 <code>bitbake</code> 之前，先看有沒有第一種忘了收的：</p>
+<div class="cmd oe"><pre>devtool status 2&gt;&amp;1 | tail -n 1</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>INFO: No recipes currently in your workspace - you can use "devtool modify" to work on an existing recipe or "devtool add" to add a new one</pre></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">要把一支自己寫的 C++ 服務放進 Yocto 的 image，要做哪些事？</p>
+<p>四件。在自己的 layer 寫一份 recipe，用 <code>SRCREV</code> 固定 commit，<code>DEPENDS</code> 分清楚哪些是在編譯的電腦上跑的 native 工具，哪些是要連結的函式庫。寫 systemd unit，用 <code>inherit systemd</code> 讓它開機啟動。用 D-Bus 的話，附上准它登記名稱的 policy。最後用 <code>.bbappend</code> 把套件加進 image 的清單，不改上游的檔案。我做的時候確認過，加了之後 image 只多五個檔案，其他 2,658 個每個 byte 都相同，拿掉 layer 就完全回到原來的樣子。最容易漏的是改了程式卻沒換 <code>SRCREV</code>，編得過也開得了機，所以我用測試擋。</p></div>
+
+<h2 id="s5">7.5 systemd unit：啟動、算不算啟動好、當掉怎麼辦</h2>
+<h3>先跑一次：砍掉它，看它回來</h3>
+<p>回到 <code>boot-bmc.sh</code> 給的那個 shell：</p>
+<div class="cmd in"><pre>show() { bmc systemctl show boot-counter -p MainPID -p NRestarts -p ActiveState; }
+show
+bmc 'kill -9 $(systemctl show boot-counter -p MainPID --value)'
+sleep 3
+show
+bmc busctl get-property $N $O $N Count</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ActiveState=active
+MainPID=205
+NRestarts=0
+ActiveState=active
+MainPID=467 <b class="n">1</b>
+NRestarts=1 <b class="n">2</b>
+t 1 <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>換了一個 PID，是新的 process。</span></li>
+<li><b class="n">2</b><span>systemd 重新啟動它的次數。</span></li>
+<li><b class="n">3</b><span class="good"><strong>次數沒有變。</strong>開機編號還是同一個，所以 Step 5 的規則說「這不是新的一次開機」。</span></li>
+</ol>
+<h3>unit 的每一行</h3>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-learn/boot-counter/files/boot-counter.service:1–16</code> — 整個檔案</div><pre data-src="meta-learn/recipes-learn/boot-counter/files/boot-counter.service" data-a="1" data-b="16"><span class="l" data-n="1">[Unit]</span><span class="l" data-n="2">Description=Counts how many times this BMC has booted</span><span class="l" data-n="3"></span><span class="l" data-n="4">[Service]</span><span class="l" data-n="5"><span class="c"># D-Bus 上出現 BusName 才算啟動完成。程式是準備好次數之後才登記名稱，</span></span><span class="l" data-n="6"><span class="c"># 所以排在它後面的服務，一定讀得到 Count</span></span><span class="l hl" data-n="7">Type=dbus</span><span class="l" data-n="8">BusName=io.github.poyilee1030.BootCounter</span><span class="l" data-n="9"><span class="c"># 啟動之前先建好 /var/lib/boot-counter，程式自己不會建。%S 就是 /var/lib</span></span><span class="l hl" data-n="10">StateDirectory=boot-counter</span><span class="l" data-n="11">ExecStart=/usr/bin/boot-counter %S/boot-counter/count</span><span class="l" data-n="12"><span class="c"># 不管怎麼結束的都再啟動。OpenBMC 的設定是等 1 秒，30 秒內啟動超過 2 次就放棄</span></span><span class="l hl" data-n="13">Restart=always</span><span class="l" data-n="14"></span><span class="l" data-n="15">[Install]</span><span class="l" data-n="16">WantedBy=multi-user.target</span></pre></figure>
+<table class="nw">
+<thead><tr><th>設定</th><th>沒有它會怎樣</th></tr></thead>
+<tbody>
+<tr><td><code>Type=dbus</code>、<code>BusName=</code></td><td>systemd 一啟動程式就當作好了。排在它後面的服務馬上來問，名稱卻還沒登記，就會失敗</td></tr>
+<tr><td><code>StateDirectory=</code></td><td>沒有人建 <code>/var/lib/boot-counter</code>。程式照樣服務，但次數存不進去，每次開機都是 1</td></tr>
+<tr><td><code>Restart=always</code></td><td>當掉一次，就要等到下次開機</td></tr>
+<tr><td><code>WantedBy=</code></td><td><code>systemctl enable</code> 不知道要把它掛在哪裡，開機時沒有人會叫它</td></tr>
+</tbody></table>
+<h3>30 秒內只救兩次</h3>
+<p>同一個指令連續砍三次，第三次之後它就不回來了：</p>
+<div class="out"><span class="cap">journal（節錄，另外錄的，不用執行）</span><pre>17:25:16 romulus systemd[1]: boot-counter.service: Main process exited, code=killed, status=9/KILL
+17:25:17 romulus systemd[1]: boot-counter.service: Scheduled restart job, restart counter is at 1.
+17:25:21 romulus systemd[1]: boot-counter.service: Main process exited, code=killed, status=9/KILL
+17:25:22 romulus systemd[1]: boot-counter.service: Scheduled restart job, restart counter is at 2.
+17:25:26 romulus systemd[1]: boot-counter.service: Main process exited, code=killed, status=9/KILL
+17:25:27 romulus systemd[1]: boot-counter.service: Scheduled restart job, restart counter is at 3.
+17:25:27 romulus systemd[1]: boot-counter.service: Start request repeated too quickly. <b class="n">1</b>
+17:25:27 romulus systemd[1]: boot-counter.service: Failed with result 'start-limit-hit'.</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>「太常重來了」，不再試。</span></li>
+</ol>
+<p>systemd 預設是 10 秒內 5 次，OpenBMC 改成 <strong>30 秒內 2 次，每次之間等 1 秒</strong>。理由寫在它自己的設定檔：BMC 的 CPU 很慢，一直重來、一直產生 core dump，會把整台拖垮；而且一次救不回來的，再試幾次通常也一樣。</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/openbmc/blob/851a1c4d5605b765f46a49ae054e1ff898a803fe/meta-phosphor/recipes-core/systemd/phosphor-systemd-policy/service-restart-policy.conf"><code>meta-phosphor/recipes-core/systemd/phosphor-systemd-policy/service-restart-policy.conf:28–31</code></a> — 每一支服務的預設值（openbmc <code>851a1c4</code>）</div><pre data-ext="openbmc"><span class="l" data-n="28">[Manager]</span><span class="l" data-n="29">DefaultRestartSec=1s</span><span class="l hl" data-n="30">DefaultStartLimitBurst=2</span><span class="l" data-n="31">DefaultStartLimitIntervalSec=30s</span></pre></figure>
+<p>修好之後，要先讓 systemd 忘記失敗過，才能再啟動：<code>systemctl reset-failed boot-counter</code>。</p>
+<h3>名稱被別人搶走，systemd 看不出來</h3>
+<p>Step 5 發現，第二支程式用同一個名稱啟動，會把名稱從第一支手上搶走，兩支都不報錯。那時沒有 systemd。現在有了，它會發現嗎？手動再開一支，給它另一個次數檔：</p>
+<div class="cmd in"><pre>bmc 'nohup boot-counter /tmp/other &gt; /tmp/log 2&gt;&amp;1 &amp; sleep 2'
+show
+bmc busctl status $N | grep CommandLine
+bmc busctl call $N $O $N Reset
+bmc head -n 1 /tmp/other /var/lib/boot-counter/count</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ActiveState=active <b class="n">1</b>
+MainPID=467
+NRestarts=1
+CommandLine=boot-counter /tmp/other <b class="n">2</b>
+==&gt; /tmp/other &lt;==
+0 bb9e5e65-198b-4bf7-9cd3-4a46e26c7718 <b class="n">3</b>
+==&gt; /var/lib/boot-counter/count &lt;==
+1 bb9e5e65-198b-4bf7-9cd3-4a46e26c7718 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong class="warn">systemd 說一切正常。</strong>它只確認「這個名稱有人用」，沒有確認是誰。</span></li>
+<li><b class="n">2</b><span>名稱其實在另一支手上。</span></li>
+<li><b class="n">3</b><span>所以 <code>Reset</code> 歸零的是別人的檔案。</span></li>
+<li><b class="n">4</b><span>自己的還是 1，沒有人碰。</span></li>
+</ol>
+<p>把搶名稱的那支關掉，名稱就沒有人用了。這時 systemd 才發現，把原本的服務停掉，再啟動一次：</p>
+<div class="cmd in"><pre>bmc 'kill $(pgrep -f /tmp/other)'
+sleep 5
+show
+bmc busctl get-property $N $O $N Count</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ActiveState=active
+MainPID=523
+NRestarts=2
+t 1</pre></div>
+<figure class="fig">
+<svg viewBox="0 0 900 214" role="img" aria-label="三段時間。第一段：名稱在 systemd 啟動的那支手上，systemd 說 active。第二段：名稱被另一支搶走，systemd 還是說 active。第三段：另一支結束，名稱沒有人用，systemd 重新啟動服務，名稱回來">
+<text class="s-sm" x="20" y="34">時間</text><line x1="130" y1="30" x2="880" y2="30" stroke="#33466e" stroke-width="2"/>
+<text class="s-lbl" x="20" y="76">名稱在誰手上</text><rect x="130" y="54" width="230" height="36" rx="8" class="s-box b-obmc"/><text class="s-sm" x="245" y="77" text-anchor="middle">systemd 啟動的那支</text><rect x="360" y="54" width="250" height="36" rx="8" class="s-box b-bad"/><text class="s-sm" x="485" y="77" text-anchor="middle">手動開的那支</text><rect x="650" y="54" width="230" height="36" rx="8" class="s-box b-obmc"/><text class="s-sm" x="765" y="77" text-anchor="middle">重新啟動後的那支</text><text class="s-sm" x="630" y="77" text-anchor="middle">空</text>
+<text class="s-lbl" x="20" y="130">systemd 說</text><rect x="130" y="108" width="480" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="370" y="131" text-anchor="middle">active (running)</text><rect x="650" y="108" width="230" height="36" rx="8" class="s-box b-linux"/><text class="s-key" x="765" y="131" text-anchor="middle">active (running)</text><text class="s-sm" x="630" y="131" text-anchor="middle">停</text>
+<g stroke="#ff8f8f" stroke-width="1.5" stroke-dasharray="4 3"><line x1="360" y1="24" x2="360" y2="164"/><line x1="610" y1="24" x2="610" y2="164"/></g>
+<text class="s-sm" x="360" y="184" text-anchor="middle">第二支啟動，搶走名稱</text><text class="s-sm" x="610" y="184" text-anchor="middle">第二支結束，名稱沒人用</text><text class="s-sm" x="485" y="204" text-anchor="middle">這一段問到的次數都是錯的，沒有任何警告</text>
+</svg>
+<figcaption>圖 7.3 — systemd 等的是「名稱沒有人用」，不是「換人用」。中間那一段，<code>systemctl status</code> 是綠的，資料卻是別人的。</figcaption>
+</figure>
+<p>要查名稱在誰手上，用 <code>busctl status 名稱</code> 看 PID，再和 <code>systemctl show -p MainPID</code> 比。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你怎麼確定一支 daemon 真的「活著」？<code>systemctl status</code> 是綠的就夠了嗎？</p>
+<p>不夠。<code>Type=dbus</code> 比預設好，它會等程式登記好 D-Bus 名稱才算啟動，程式結束或名稱不見時會重新啟動。但它只看名稱有沒有人用。我試過手動再開一支去搶同一個名稱，systemd 還是說 <code>active</code>，客戶端卻已經在跟另一支說話。另外，重新啟動有次數限制，OpenBMC 是 30 秒內 2 次，超過就停在 failed。所以監控要從使用者那一端問，真的去讀一個 property，不是只看 process 在不在。</p></div>
+
+<h2 id="s6">7.6 誰准它在 system bus 上登記名稱</h2>
+<p>Step 5 用的是自己的 session bus，想叫什麼名稱都可以。system bus 是整台共用的，如果誰都能說「我是電源管理」，就能騙別人把指令送過來，所以<strong>預設誰都不准登記</strong>，要有設定檔開放。這是自己附的那一份：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-learn/boot-counter/files/io.github.poyilee1030.BootCounter.conf:3–9</code> — own 是登記名稱，send_destination 是送訊息給它</div><pre data-src="meta-learn/recipes-learn/boot-counter/files/io.github.poyilee1030.BootCounter.conf" data-a="3" data-b="9"><span class="l" data-n="3">&lt;!-- system bus 預設不准任何人登記名稱，要在這裡開。只有 root 可以登記，也只有 root 可以呼叫它 --&gt;</span><span class="l" data-n="4">&lt;busconfig&gt;</span><span class="l" data-n="5">  &lt;policy user="root"&gt;</span><span class="l hl" data-n="6">    &lt;allow own="io.github.poyilee1030.BootCounter"/&gt;</span><span class="l hl" data-n="7">    &lt;allow send_destination="io.github.poyilee1030.BootCounter"/&gt;</span><span class="l" data-n="8">  &lt;/policy&gt;</span><span class="l" data-n="9">&lt;/busconfig&gt;</span></pre></figure>
+<h3>先跑一次：看 BMC 上原本的設定</h3>
+<div class="cmd in"><pre>bmc cat /usr/share/dbus-1/system.d/org.openbmc.conf</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>&lt;!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"&gt;
+&lt;busconfig&gt;
+  &lt;policy context="default"&gt;
+    &lt;allow own="*"/&gt;
+    &lt;allow send_destination="*"/&gt;
+  &lt;/policy&gt;
+&lt;/busconfig&gt;</pre></div>
+<p><code>own="*"</code> 那一行說：<strong class="warn">任何人都可以登記任何名稱。</strong>它來自 <code>meta-phosphor</code> 的 <code>dbus-perms</code>，Romulus 的 image 裡有很多套件需要它。所以就算不附自己的那一份，計數器也跑得起來。逐一拿掉試過：</p>
+<table>
+<thead><tr><th>BMC 上有哪一份</th><th>計數器</th></tr></thead>
+<tbody>
+<tr><td>兩份都有</td><td class="good">正常</td></tr>
+<tr><td>只有自己的</td><td class="good">正常</td></tr>
+<tr><td>只有 <code>org.openbmc.conf</code></td><td class="good">正常（沒附自己的那份時就是這樣）</td></tr>
+<tr><td>都沒有</td><td class="warn">啟動失敗，見下面</td></tr>
+</tbody></table>
+<div class="out"><span class="cap">兩份都拿掉之後的 journal（另外錄的，不用執行）</span><pre>16:34:45 romulus boot-counter[757]: boot-counter: sd_bus_request_name: org.freedesktop.DBus.Error.AccessDenied: Permission denied
+16:34:45 romulus systemd[1]: boot-counter.service: Main process exited, code=exited, status=1/FAILURE
+16:34:46 romulus systemd[1]: boot-counter.service: Start request repeated too quickly.</pre></div>
+<p>還是附上自己的，因為那份「全部都准」是別人的決定。哪天 OpenBMC 收緊它，或這個 layer 用在沒有它的 image，計數器不該跟著壞掉。</p>
+
+<h2 id="s7">7.7 次數存在哪裡，重開機才還在</h2>
+<h3>先跑一次：重開機兩次</h3>
+<p>第一行先確認現在是多少。<code>sleep</code> 是等它真的關掉，不然會問到還沒關的那一次：</p>
+<div class="cmd in"><pre>bmc cat /var/lib/boot-counter/count
+for i in 1 2; do
+  bmc reboot
+  sleep 40
+  until bmc obmcutil state 2&gt; /dev/null | grep -q BMCState.Ready; do sleep 3; done
+  bmc cat /var/lib/boot-counter/count
+done</pre></div>
+<div class="out"><span class="cap">輸出（約三到四分鐘）</span><pre>1 bb9e5e65-198b-4bf7-9cd3-4a46e26c7718
+Connection to 127.0.0.1 closed by remote host.
+2 38e9a03f-e351-4237-ba96-a10055d69751
+Connection to 127.0.0.1 closed by remote host.
+3 307a4fa2-2599-493f-a427-e1b84509b89e</pre></div>
+<p><strong class="good">重開機兩次，剛好加二。</strong>第二欄是 boot ID，每次開機都換新的。</p>
+<h3>BMC 的根目錄是兩層疊起來的</h3>
+<div class="cmd in"><pre>bmc "mount | grep -E ' / |initramfs/r'"
+bmc ls -l /run/initramfs/rw/cow/var/lib/boot-counter</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/dev/mtdblock4 on /run/initramfs/ro type squashfs (ro,relatime,errors=continue)
+/dev/mtdblock5 on /run/initramfs/rw type jffs2 (rw,relatime)
+cow on / type overlay (rw,relatime,lowerdir=run/initramfs/ro,upperdir=run/initramfs/rw/cow,workdir=run/initramfs/rw/work)
+-rw-r--r--    1 root     root            39 Dec 23 16:52 count</pre></div>
+<figure class="fig">
+<svg viewBox="0 0 900 290" role="img" aria-label="根目錄是 overlay。上層是 rwfs，JFFS2，4 MiB 可寫；下層是 rofs，squashfs 唯讀。程式寫 /var/lib/boot-counter/count，實際落在上層。/run 和 /tmp 在記憶體裡，重開機就沒有了">
+<defs><marker id="g4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-sm" x="20" y="28">程式看到的</text>
+<rect x="20" y="40" width="560" height="50" rx="10" class="s-box b-linux"/><text class="s-key" x="40" y="70">/</text><text class="s-sm" x="70" y="70">overlay：先找上層，沒有才找下層；寫的時候一律寫到上層</text>
+<rect x="620" y="40" width="260" height="50" rx="10" class="s-box"/><text class="s-key" x="640" y="70">/run、/tmp</text><text class="s-sm" x="740" y="70">另外掛的，在記憶體</text>
+<text class="s-sm" x="20" y="130">實際在哪裡</text>
+<rect x="20" y="142" width="560" height="54" rx="10" class="s-box b-ok"/><text class="s-key" x="40" y="166">rwfs，JFFS2，4 MiB</text><text class="s-sm" x="40" y="184">你改過的、程式存的，都在這裡</text><text class="s-key" x="564" y="174" text-anchor="end">var/lib/boot-counter/count</text>
+<rect x="20" y="208" width="560" height="54" rx="10" class="s-box b-obmc"/><text class="s-key" x="40" y="232">rofs，squashfs，唯讀</text><text class="s-sm" x="40" y="250">編 image 時的樣子，改不了</text><text class="s-key" x="564" y="240" text-anchor="end">usr/bin/boot-counter</text>
+<rect x="620" y="142" width="260" height="120" rx="10" class="s-box b-bad"/><text class="s-lbl" x="750" y="186" text-anchor="middle" font-weight="700">重開機就沒有了</text><text class="s-sm" x="750" y="210" text-anchor="middle">適合 PID、socket 這種</text><text class="s-sm" x="750" y="228" text-anchor="middle">只在這次開機有意義的東西</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="300" y1="92" x2="300" y2="138" marker-end="url(#g4)"/><line x1="750" y1="92" x2="750" y2="138" marker-end="url(#g4)"/></g>
+</svg>
+<figcaption>圖 7.4 — 左邊兩層都在 flash 上，就是 Step 6 <a href="step06.html#s5">拆開 image</a> 時的 <code>rofs</code> 和 <code>rwfs</code>。寫檔案時，只有綠色那一層會變。</figcaption>
+</figure>
+<h3>為什麼選 /var/lib/boot-counter</h3>
+<table>
+<thead><tr><th>位置</th><th>重開機後</th><th>更新韌體、清掉可寫區後</th><th>結論</th></tr></thead>
+<tbody>
+<tr><td><code>/run</code>、<code>/tmp</code></td><td class="warn">不見了，在記憶體裡</td><td>—</td><td>不能用</td></tr>
+<tr><td><code>/usr/…</code></td><td>還在，可寫層會蓋住唯讀層</td><td class="warn">蓋住的那份擋住新版的檔案，或一起被清掉</td><td>那是放程式的地方，不放資料</td></tr>
+<tr><td><code>/etc</code></td><td>還在</td><td>清掉，除了名單上的</td><td>放人改的設定，不是程式自己記的</td></tr>
+<tr><td><strong><code>/var/lib/boot-counter</code></strong></td><td class="good">還在</td><td>清掉</td><td>程式自己的狀態照慣例放這裡，<code>StateDirectory=</code> 會建好</td></tr>
+<tr><td><code>/var/lib/obmc</code></td><td class="good">還在</td><td class="good">留著，在名單上</td><td>更新後也一定要留的才放。每多留一份，就多一個「舊資料配新程式」的機會</td></tr>
+</tbody></table>
+<p>「名單」是 image 裡的一個檔案。照 <code>obmc-init.sh</code> 的寫法，要求清掉可寫區時，只有名單上的路徑會先留下來（讀原始碼得到的，沒有真的更新過韌體）：</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/openbmc/blob/851a1c4d5605b765f46a49ae054e1ff898a803fe/meta-phosphor/recipes-phosphor/initrdscripts/files/whitelist"><code>meta-phosphor/recipes-phosphor/initrdscripts/files/whitelist:10–14</code></a> — 節錄：和 /var 有關的部分（openbmc <code>851a1c4</code>）</div><pre data-ext="openbmc"><span class="l" data-n="10">/var/cache/obmc</span><span class="l hl" data-n="11">/var/lib/obmc</span><span class="l" data-n="12">/var/lib/phosphor-inventory-manager</span><span class="l" data-n="13">/var/lib/phosphor-settings-manager</span><span class="l" data-n="14">/var/lib/phosphor-state-manager</span></pre></figure>
+<p>計數器選了不在名單上的位置：可寫區都清掉重來了，從 1 開始數才說得通。</p>
+
+<h2 id="s8">7.8 真的斷電：把 QEMU 砍掉</h2>
+<p>Step 5 用 <code>kill -9</code> 試過存檔，也說了那證明不了斷電：程式死掉時 kernel 還活著，會把資料寫完。現在整台 BMC 都在 QEMU 裡，把 QEMU 砍掉，BMC 記憶體裡的東西就全部消失，只剩已經寫進 flash 的。</p>
+<h3>先跑一次：歸零，馬上斷電</h3>
+<div class="cmd in"><pre>bmc busctl get-property $N $O $N Count
+bmc busctl call $N $O $N Reset
+pkill -9 -f '^qemu-system-arm'
+exit</pre></div>
+<p>用同一塊 flash 再開機，看它記得什麼：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh -k ~/openbmc-lab/flash.mtd -- bash</pre></div>
+<div class="cmd in"><pre>sshpass -p 0penBmc ssh -n -p 2222 -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 \
+  'ls /var/lib/boot-counter; cat /var/lib/boot-counter/count'
+exit</pre></div>
+<div class="out"><span class="cap">兩次的輸出接在一起</span><pre>t 3 <b class="n">1</b>
+...
+count
+1 3b14c184-eee5-4fd6-9d62-bcbf4eb830d2 <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>斷電前。</span></li>
+<li><b class="n">2</b><span><strong class="good">歸零有留下來，再加上這次開機，所以是 1。</strong>沒有留下來的話會是 4。目錄裡也沒有 <code>count.corrupt</code>，所以不是檔案壞了從頭數。</span></li>
+</ol>
+<h3>Reset 途中斷電：在每一筆寫入之間都試一次</h3>
+<p>上面是 <code>Reset</code> 說成功之後才斷電。真正危險的是寫到一半，靠手速碰不到那個時間點，所以換一個方法：</p>
+<ol>
+<li>請 QEMU 把<strong>每一筆寫進 flash 的資料</strong>都另外記下來。它有現成的功能，叫 <code>blklogwrites</code>。</li>
+<li>從開機前的 flash 開始，只重做前 N 筆，得到「寫到第 N 筆時斷電」的 flash。這是 <code>tools/flash-replay</code> 做的事。</li>
+<li>拿它開機，看 <code>Count</code>。每一個 N 都做一次。</li>
+</ol>
+<p>每次 <code>Reset</code> 期間會寫 14 到 19 筆，不一定一樣多，因為 BMC 自己也在寫登入的 log。拆開來看，屬於次數檔的是這五段：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 316" role="img" aria-label="Reset 依序寫五段：建立檔案、名稱 count.tmp 指到它、寫內容、名稱 count 指到它、刪掉名稱 count.tmp。前三段寫完之前斷電，次數是舊的；第四段寫完就是新的">
+<defs><marker id="g5" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-sm" x="20" y="26">flash 上，由左往右加</text>
+<rect x="20" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="98" y="66" text-anchor="middle" font-weight="700">① 新檔案</text><text class="s-sm" x="98" y="90" text-anchor="middle">編號 104，空的</text><text class="s-key" x="98" y="114" text-anchor="middle">open()</text>
+<rect x="196" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="274" y="66" text-anchor="middle" font-weight="700">② 名稱</text><text class="s-sm" x="274" y="90" text-anchor="middle">count.tmp → 104</text><text class="s-key" x="274" y="114" text-anchor="middle">open()</text>
+<rect x="372" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="450" y="66" text-anchor="middle" font-weight="700">③ 內容</text><text class="s-sm" x="450" y="90" text-anchor="middle">104：0 0acfb0bd-…</text><text class="s-key" x="450" y="114" text-anchor="middle">write()</text>
+<rect x="548" y="40" width="156" height="92" rx="10" class="s-box b-ok"/><text class="s-lbl" x="626" y="66" text-anchor="middle" font-weight="700">④ 名稱</text><text class="s-sm" x="626" y="90" text-anchor="middle">count → 104</text><text class="s-key" x="626" y="114" text-anchor="middle">rename()</text>
+<rect x="724" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="802" y="66" text-anchor="middle" font-weight="700">⑤ 名稱</text><text class="s-sm" x="802" y="90" text-anchor="middle">count.tmp → 沒有了</text><text class="s-key" x="802" y="114" text-anchor="middle">rename()</text>
+<line x1="704" y1="150" x2="704" y2="252" stroke="#9be15d" stroke-width="2" stroke-dasharray="5 4"/>
+<rect x="20" y="164" width="676" height="44" rx="8" class="s-box"/><text class="s-lbl" x="358" y="191" text-anchor="middle">在這之前斷電：count 還是指到舊的檔案，再開機是 3 + 1 = 4</text>
+<rect x="712" y="164" width="168" height="44" rx="8" class="s-box b-ok"/><text class="s-lbl" x="796" y="191" text-anchor="middle">0 + 1 = 1</text>
+<text class="s-sm" x="704" y="272" text-anchor="middle">④ 完整寫完的那一刻，舊的變成新的</text>
+<text class="s-sm" x="20" y="302">每一段都有檢查碼。寫到一半就斷電的那一段，檢查碼不對，JFFS2 開機時會當它不存在。</text>
+</svg>
+<figcaption>圖 7.5 — JFFS2 不改舊的東西，只往後面加。「先寫暫存檔再改名」在 flash 上就是這五段，換掉次數的只有第 ④ 段，所以不會有「一半新、一半舊」。</figcaption>
+</figure>
+<p>驗收時每一個位置都真的開過機，結果只有兩種，而且只換一次：前面全部是 4，之後全部是 1，沒有一次檔案損壞（<a href="#s9">7.9</a> 的 ⑥）。</p>
+<table>
+<thead><tr><th>這個實驗能說什麼</th><th>不能說什麼</th></tr></thead>
+<tbody>
+<tr><td>寫進 flash 的順序是對的，在任何兩筆之間斷電都不會壞</td><td>真的晶片在寫某一筆的途中斷電，那幾個 byte 可能是半新半舊。QEMU 的一筆不是全有就是全無</td></tr>
+<tr><td><code>Reset</code> 回報成功時，資料已經在 flash 裡</td><td>這是 <code>fsync()</code> 的功勞。<strong>這台拿掉它可能也看不出來：</strong>JFFS2 在這種 flash 上，<code>write()</code> 當下就寫進去了，用 shell 試過一個沒有 <code>sync</code> 的檔案，斷電後也還在。換成 ext4 或 UBIFS 就不一定</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你怎麼測試斷電時資料不會壞？</p>
+<p>先分清楚兩件事：<code>kill -9</code> 只測到程式當掉，kernel 還會把資料寫完；斷電是連 kernel 的記憶體都不見。我在 QEMU 裡用 <code>blklogwrites</code> 記下每一筆寫進 flash 的資料，再還原成「只寫了前 N 筆」的樣子，每個 N 都開機一次。我那支服務一次存檔期間有十幾筆寫入，全部試過，次數不是舊的就是新的，切換點剛好在 <code>rename()</code> 的那一筆。隨機砍很難碰到那個時間點，這樣每個位置都試得到，也能重現。限制是模擬器的一筆不是全有就是全無，真的晶片寫到一半的情況，要用實體的板子測。</p></div>
+
+<h2 id="s9">7.9 驗收：多了一支服務，其他都不變</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>要有兩個 image：加了 layer 的和沒加的。在 GitHub 下載的話兩個都有了，從第二行開始。每個斷電的位置都要開一次機，全部約一小時，用 <code>-c 5</code> 只試五個位置會快很多：</p>
+<div class="cmd"><pre>scripts/build-image.sh ~/openbmc-lab/build &gt; /dev/null
+sudo apt install ipmitool curl squashfs-tools
+scripts/accept-step07.sh -c 5 qemu-system-arm \
+  ~/openbmc-lab/build/romulus.static.mtd \
+  ~/openbmc-lab/build/romulus-learn.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: Intel(R) Xeon(R) 6973P-C
+QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 沒有它 23a6b7fcf720，有它 91ca63b03ca7
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 多了哪些檔案 | /etc/systemd/system/multi-user.target.wants/boot-counter.service <b class="n">1</b>
+      /usr/bin/boot-counter
+      /usr/lib/systemd/system-preset/98-boot-counter.preset
+      /usr/lib/systemd/system/boot-counter.service
+      /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf | ✅ |
+| image 大了多少 | 根目錄從 24135750 變成 24151734 byte，多 15984 | ✅ | <b class="n">2</b>
+| 開機時間 | 登入提示：沒有它 66.4 67.4，有它 67.4 68.4 <b class="n">3</b>
+      Ready：沒有它 73.5 82.5，有它 79.5 81.3 | ✅ |
+| 它自己花的時間 | 第 31.9 秒啟動，14.74 秒後登記好名稱； <b class="n">4</b>
+      第 32.3 秒啟動，14.30 秒後登記好名稱；
+      第 33.0 秒啟動，14.32 秒後登記好名稱 | ✅ |
+| 第一次開機 | Count 是 1、1、1 | ✅ |
+| 重開機兩次 | Count 是 1、2、3 | ✅ |
+| kill -9 之後 | Count 和 systemd 重新啟動它的次數：3 1 | ✅ | <b class="n">5</b>
+| Reset 之後馬上斷電 | 再開機，Count 是 1 | ✅ |
+| 在 Reset 的每一筆寫入之間斷電 | 寫了 19 筆，斷在 5 個位置再開機，Count 是 4、4、4、1、1 | ✅ | <b class="n">6</b>
+| Step 3 的驗收 | 5 項符合，0 項不符合 | ✅ |
+| Step 4 的驗收 | 12 項符合，0 項不符合 | ✅ |</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>用 Step 6 的 <code>image-diff</code> 比。<strong class="good">剛好多這五個，別的一個 byte 都沒變。</strong></span></li>
+<li><b class="n">2</b><span>唯讀的根目錄壓縮之後大了多少。整個 image 永遠是 32 MiB，看檔案大小看不出來。</span></li>
+<li><b class="n">3</b><span>輪流各開三次，由快到慢列出來，比中間那一次。不比最慢的，因為同一個 image 偶爾就會慢十幾秒。另外各開 40 次比過：登入提示平均晚 0.5 秒，<code>Ready</code> 平均晚 1.4 秒。</span></li>
+<li><b class="n">4</b><span>計數器自己從被啟動到登記好名稱花的時間。它和別人同時啟動，所以沒有讓整台變慢這麼多。</span></li>
+<li><b class="n">5</b><span>第二個數字是 systemd 救了幾次。</span></li>
+<li><b class="n">6</b><span>只換一次，換了就不會變回來。在 GitHub 上<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">完整跑的那次</a>，兩種 QEMU 都是 〔CUTS〕 個位置全試。</span></li>
+</ol>
+
+<h2 id="s10">7.10 常見錯誤</h2>
+<div class="traps">
+<section><h4>改了程式，忘了換 <code>SRCREV</code></h4><dl><dt>症狀</dt><dd>編得過，開得了機，行為和以前一樣</dd><dt>後果</dt><dd>以為自己的修改沒有用，或把舊的當成新的測過了</dd><dt>正解</dt><dd>先 push，再換 <code>SRCREV</code>。用測試比對，不要靠記性</dd></dl></section>
+<section><h4>commit 還沒合併進 <code>main</code></h4><dl><dt>症狀</dt><dd><code>Unable to find revision … in branch main even from upstream</code></dd><dt>後果</dt><dd>BitBake 預設會檢查 commit 在不在你寫的分支上</dd><dt>正解</dt><dd>合併前用 <code>nobranch=1</code>。這份食譜就是，因為改程式和換 <code>SRCREV</code> 在同一個 PR</dd></dl></section>
+<section><h4>裝了檔案，沒寫進 <code>FILES</code></h4><dl><dt>症狀</dt><dd><code>QA Issue: boot-counter: Files/directories were installed but not shipped in any package</code>，下面列出那個檔案</dd><dt>後果</dt><dd>檔案不屬於任何套件，BitBake 直接當成錯誤</dd><dt>正解</dt><dd><code>FILES:${PN} += "…"</code>。<code>/usr/bin</code> 這些常見的位置預設就有</dd></dl></section>
+<section><h4>在 30 秒內重新啟動太多次</h4><dl><dt>症狀</dt><dd><code>start of the service was attempted too often</code></dd><dt>後果</dt><dd>明明修好了，還是啟動不了，以為沒修好</dd><dt>正解</dt><dd><code>systemctl reset-failed</code> 再 <code>start</code></dd></dl></section>
+<section><h4>用「次數是 1」證明歸零有存進去</h4><dl><dt>症狀</dt><dd>驗收全過</dd><dt>後果</dt><dd>全新的 flash 是 1，檔案壞掉從頭數也是 1，兩種都會被當成成功。寫驗收腳本時差點放過</dd><dt>正解</dt><dd>另外確認是同一塊 flash（比 <code>/etc/machine-id</code>），而且沒有 <code>count.corrupt</code></dd></dl></section>
+<section><h4><code>paste -sd'、'</code></h4><dl><dt>症狀</dt><dd>結果裡出現亂碼</dd><dt>後果</dt><dd><code>paste</code> 一次只拿一個 byte 當分隔，中文的符號是三個 byte，被拆開了</dd><dt>正解</dt><dd>用 <code>awk</code> 接。寫驗收腳本時踩到的</dd></dl></section>
+</div>
+
+<h2 id="s11">7.11 小結與下一步</h2>
+<ul>
+<li>recipe 說怎麼編，<code>.bbappend</code> 說要不要放進 image，兩件事分開。</li>
+<li><code>Type=dbus</code> 讓「啟動完成」等於「問得到了」。但名稱被搶走時，systemd 不會說。</li>
+<li>BMC 的 <code>/</code> 是唯讀的 squashfs 疊上可寫的 JFFS2。自己的狀態放 <code>/var/lib</code>，用 <code>StateDirectory=</code> 建。</li>
+<li>斷電要在每一筆寫入之間都試，不是多砍幾次。</li>
+</ul>
+<p><strong>目前的限制：</strong>都在 QEMU 裡，沒有真的板子。沒有更新過韌體，所以「清掉可寫區之後次數從頭數」只是讀原始碼的結論。計數器只有 <code>busctl</code> 看得到，Redfish 還不知道它，那是 Step 11。Step 8 會換一台有溫度感測器的板子，讓硬體的值一路走到 Redfish。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary><code>bitbake boot-counter</code> 成功了，開機後卻找不到它，可能少了什麼？</summary><p>少了把它加進 image 的那一行。食譜編得出來，只代表有這個套件，image 的清單裡沒有它就不會裝。這裡用 <code>.bbappend</code> 加進 <code>OBMC_IMAGE_EXTRA_INSTALL</code>。</p></details>
+<details><summary>把 <code>Type=dbus</code> 改成 <code>Type=simple</code>，計數器還能用嗎？那為什麼不這樣寫？</summary><p>能用。差別在別人什麼時候可以開始問它：<code>simple</code> 一啟動就算完成，排在後面的服務可能問得太早。這台開機時，從啟動到登記好名稱要 15 秒左右，這段時間問都會失敗。</p></details>
+<details><summary>在 <code>Reset</code> 寫完暫存檔、還沒改名時斷電，再開機 <code>Count</code> 是多少？目錄裡會有什麼？</summary><p>舊的次數加一。<code>count</code> 還是舊的那份，旁邊多一個沒人用的 <code>count.tmp</code>，下次存檔就會被蓋掉。</p></details>
+<details><summary><code>systemctl status</code> 說 <code>active (running)</code>，<code>busctl</code> 讀到的次數卻不對。你會先看什麼？</summary><p>名稱在誰手上。用 <code>busctl status</code> 看 PID，和 systemd 的 <code>MainPID</code> 比。不同的話，是另一支程式搶走了名稱。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><span class="off">Step 8 →</span></nav>
+</div>
+</body>
+</html>
