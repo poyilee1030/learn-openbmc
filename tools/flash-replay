@@ -32,8 +32,6 @@ def writes(log):
     at = size
     while at + size <= len(log):
         sector, count, flags, _ = struct.unpack_from("<QQQQ", log, at)
-        if count == 0 and flags == 0:
-            return  # 後面都是還沒用到的 0
         if flags & ~(FLUSH | FUA):
             raise BadInput(f"看不懂的寫入，種類是 {flags}")
         at += size

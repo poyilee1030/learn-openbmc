@@ -1,10 +1,11 @@
 #!/bin/bash
 # Step 7 的驗收：image 裡的開機計數器會不會自己啟動、重開機記不記得、當掉和斷電時對不對，
-# 再和沒有它的 image 比內容、大小和開機時間。約四十分鐘。結果是 Markdown 表格，印在 stdout。
+# 再和沒有它的 image 比內容、大小和開機時間。約五十分鐘。結果是 Markdown 表格，印在 stdout。
 #
-#   scripts/accept-step07.sh [-n 次數] QEMU 沒有它的IMAGE 有它的IMAGE
+#   scripts/accept-step07.sh [-n 次數] [-c 幾處] QEMU 沒有它的IMAGE 有它的IMAGE
 #
 #   -n 次數   比開機時間時，兩個各開機幾次，預設 3
+#   -c 幾處   Reset 途中的斷電要試幾個位置，最少 2。預設每一筆寫入前後都試，約二十處，一處要開機一次
 #
 # 兩個 image 都用 scripts/build-image.sh 編，有它的加 -L。QEMU 要有 blklogwrites，Ubuntu 的和 Jenkins 的都有。
 # 需要：sudo apt install qemu-system-arm sshpass ipmitool curl squashfs-tools
@@ -20,9 +21,11 @@ SIZE_LIMIT=65536 # 服務最多讓唯讀的根目錄大多少 byte，見 docs/ba
 SERVICE=boot-counter
 NAME=io.github.poyilee1030.BootCounter
 OBJECT=/io/github/poyilee1030/boot_counter
-# 加了 layer 之後，應該剛好多這幾個檔案，照名稱排
+# 加了 layer 之後，應該剛好多這幾個檔案，照名稱排。第一個是 systemctl enable 建的連結，
+# preset 是 systemd.bbclass 產生的，內容是「預設要啟用這支服務」
 ADDED="/etc/systemd/system/multi-user.target.wants/$SERVICE.service
 /usr/bin/$SERVICE
+/usr/lib/systemd/system-preset/98-$SERVICE.preset
 /usr/lib/systemd/system/$SERVICE.service
 /usr/share/dbus-1/system.d/$NAME.conf"
 
@@ -66,6 +69,10 @@ in_the_bmc() {
     echo "count: $(count)"
     # systemd 從 kernel 啟動算起的時間，單位是微秒
     echo "started: $(unit ExecMainStartTimestampMonotonic) $(unit ActiveEnterTimestampMonotonic)"
+    # 次數是 1 有三種可能：歸零之後的第一次、全新的 flash、檔案壞了從頭數。用這兩個分辨：
+    # machine-id 在第一次開機時產生，存在 flash；檔案壞了會留下 count.corrupt
+    echo "flash: $(bmc cat /etc/machine-id)"
+    echo "files: $(bmc ls /var/lib/$SERVICE | paste -sd' ')"
     [ "$1" = session ] || return 0
 
     for _ in 1 2; do
@@ -95,14 +102,16 @@ fi
 # 第一部分
 # ---------------------------------------------------------------------------
 RUNS=3
-while getopts n: opt; do
+CUTS=999
+while getopts n:c: opt; do
     case $opt in
         n) RUNS=$OPTARG ;;
+        c) CUTS=$OPTARG ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-[[ $# -eq 3 && $RUNS =~ ^[1-9][0-9]*$ ]] || usage
+[[ $# -eq 3 && $RUNS =~ ^[1-9][0-9]*$ && $CUTS =~ ^[1-9][0-9]*$ && $CUTS -ge 2 ]] || usage
 QEMU=$1
 PLAIN=$2
 LEARN=$3
@@ -148,7 +157,7 @@ within() { # within <欄位> <容差>：有它的每一次，都落在沒有它�
 # 1. 內容先比，只要幾秒。少了工具或拿錯檔案，不用等開完機才知道
 "$HERE/../tools/image-diff" "$PLAIN" "$LEARN" | tee "$DIR/diff" >&2
 [ "${PIPESTATUS[0]}" -ne 2 ] || exit 2
-more=$(sed -n 's/^只在後者  \([^ ]*\).*/\1/p' "$DIR/diff" | sort)
+more=$(sed -n 's/^只在後者  \([^ ]*\).*/\1/p' "$DIR/diff" | LC_ALL=C sort)
 other=$(sed -n 's/^\(不同\|只在前者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' ')
 [ "$more" = "$ADDED" ] && [ -z "$other" ]
 ok=$?
@@ -196,7 +205,6 @@ chmod +x "$DIR/qemu" || exit 2
 cp "$LEARN" "$FLASH" || exit 2
 : > "$WRITE_LOG"
 boot session -k -q "$DIR/qemu" "$FLASH" -- "$HERE/accept-step07.sh" -x session
-session=$?
 [ "$(said session count)" = 1、2、3 ]
 ok=$?
 row "重開機兩次" "Count 是 $(said session count)" $ok
@@ -206,21 +214,24 @@ row "kill -9 之後" "Count 和 systemd 重新啟動它的次數：$(said sessio
 
 before=$(said session before)
 after=$(said session after)
-if [ $session -eq 0 ] && [ -n "$before" ] && [ -n "$after" ]; then
+# 一筆都沒寫就說成功了，也算沒有做到
+if [ "${after:-0}" -gt "${before:-0}" ]; then
     # Reset 說成功了，就要已經在 flash 裡：從 0 開始，這次開機是 1
     boot again -k -q "$QEMU" "$FLASH" -- "$HERE/accept-step07.sh" -x look
-    [ "$(said again count)" = 1 ]
+    [ "$(said again count)" = 1 ] && [ "$(said again flash)" = "$(said session flash)" ] && ! grep -q '^files:.*corrupt' "$DIR/again"
     ok=$?
     row "Reset 之後馬上斷電" "再開機，Count 是 $(said again count)" $ok
 
     # 4. 把 flash 還原成寫到第幾筆時的樣子，各開一次機。舊的是 3，再開機是 4；新的是 0，再開機是 1
-    for ((n = before; n <= after; n++)); do
-        "$REPLAY" "$WRITE_LOG" "$LEARN" "$n" "$DIR/cut.mtd" || exit 2
+    writes=$((after - before))
+    [ $CUTS -le $((writes + 1)) ] || CUTS=$((writes + 1))
+    for ((i = 0; i < CUTS; i++)); do
+        "$REPLAY" "$WRITE_LOG" "$LEARN" $((before + i * writes / (CUTS - 1))) "$DIR/cut.mtd" || exit 2
         boot cut -q "$QEMU" "$DIR/cut.mtd" -- "$HERE/accept-step07.sh" -x look
     done
-    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq $((after - before + 1)) ]
+    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq $CUTS ] && ! grep -q '^files:.*corrupt' "$DIR/cut"
     ok=$?
-    row "在 Reset 的每一筆寫入之間斷電" "寫了 $((after - before)) 筆，斷在各個位置再開機，Count 是 $(said cut count)" $ok
+    row "在 Reset 的每一筆寫入之間斷電" "寫了 $writes 筆，斷在 $CUTS 個位置再開機，Count 是 $(said cut count)" $ok
 else
     row "Reset 之後馬上斷電" "沒有做到這裡" 1
 fi
