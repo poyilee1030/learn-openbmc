@@ -17,7 +17,7 @@ for i in range(3):
         before=get(2)
         p=subprocess.Popen([*SSH,f"read -r u i < /proc/uptime; read -r a < /proc/stat; systemctl stop {name}; read -r v i < /proc/uptime; read -r b < /proc/stat; echo $u $v $a $b; for f in /proc/[0-9]*/stat; do read -r l < $f && echo \"$l\"; done 2>/dev/null | grep kworker | head -0"],stdout=subprocess.PIPE,text=True)
         after=get(8); f=p.communicate()[0].split()
-        cpu=[int(f[13+k])-int(f[2+1+k]) for k in range(4)] if len(f)>17 else f
+        cpu=[int(f[14+k])-int(f[3+k]) for k in range(4)] if len(f)>17 else f
         print(f"@G {name:18} before max {max(before):.2f}  after max {max(after):.2f}  stop took {float(f[1])-float(f[0]):.2f}  user/nice/sys/idle {cpu}",flush=True)
 P
 python3 stop.py; bmc "systemctl cat systemd-hostnamed | grep -E 'Private|Protect|Restrict|Namespace'; systemctl cat boot-counter | grep -E 'Private|Protect'; journalctl -b --no-pager -o short-monotonic | grep -E 'hostnamed|timedated' | tail -30"
