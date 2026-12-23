@@ -389,15 +389,29 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 **內容**
 
-- [ ] 在 Step 8 的 JSON 加上 `Thresholds`（warning 和 critical）
-- [ ] 餵一段溫度曲線，錄下每個警告出現和解除的時間點
-- [ ] 同一段曲線餵給 Step 2 的函式庫，比較兩邊的判斷
+- [x] 在 Step 8 的 JSON 加上 `Thresholds`（warning 和 critical）：[`qemu-ast2600-evb.json`](meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json)，80 度和 90 度，退 2 度才解除
+- [x] 餵一段溫度曲線，錄下每個警告出現和解除的時間點：[`tools/alarm-trace`](tools/alarm-trace)
+- [x] 同一段曲線餵給 Step 2 的函式庫，比較兩邊的判斷：`threshold-replay` 現在可以給好幾個門檻，寫法和 JSON 相同
 
 **驗收標準**
 
-- [ ] 量測端是 D-Bus：`WarningAlarmHigh` 和 `CriticalAlarmHigh` 在該變的時候變
-- [ ] 量測端是 Redfish：感測器的 `Status` 跟著改變
-- [ ] 和 Step 2 函式庫的每一筆差異都說得出原因
+- [x] 量測端是 D-Bus：`WarningAlarmHigh` 和 `CriticalAlarmHigh` 在該變的時候變
+- [x] 量測端是 Redfish：感測器的 `Status` 跟著改變
+- [x] 和 Step 2 函式庫的每一筆差異都說得出原因
+
+**先跑一次**（✅ 實測）
+
+```bash
+[ -d build ] || meson setup build threshold
+meson compile -C build threshold-replay
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/alarm-trace 79.5 80 78 77.5 95 87.5 70
+```
+
+**結果：** 固定的一段和 60 個隨機的溫度，兩種 QEMU 上每一個都和函式庫相同，Redfish 的 `Health` 也都跟著變。數據在 [docs/baseline.md](docs/baseline.md#step-9溫度門檻與事件)，教學頁是 [docs/step09.html](docs/step09.html)。
+
+- 差異只在設定有缺或寫錯時出現。沒寫 `Hysteresis` 時它用 2.55 度，補給函式庫之後就完全相同。
+- 同一個警告設兩次，讀溫度的那支服務會當掉，所有溫度感測器都從 Redfish 消失。
+- 警告沒有存成 Redfish 的事件紀錄，因為這個 image 裡沒有服務在聽那個 signal。
 
 ---
 
@@ -653,7 +667,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 9 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 10 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -704,6 +718,12 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-24 | 簽章用的私鑰，檔名帶公鑰的 SHA-256 | BitBake 用檔名判斷是不是同一把。名稱固定的話，換了私鑰會沿用快取裡舊的公鑰 |
 | 2026-12-24 | 比溫度時要剛好等於算出來的那一格，不用「誤差在 0.5 度內」 | 差一格就是有一層算錯，用誤差比會放過去 |
 | 2026-12-24 | `boot-bmc.sh` 一律開 QMP，路徑用環境變數 `BMC_QMP` 給 `--` 後面的指令 | 之後的 step 也要改模擬的硬體。socket 在暫存目錄裡，只有自己連得到 |
+| 2026-12-24 | 門檻的設定由工具去問 entity-manager，不寫在工具裡，也不讀 repo 的 JSON | 兩邊吃同一份，比的才是判斷。換了設定，工具不用跟著改 |
+| 2026-12-24 | 逐筆比事件，不比最後的狀態 | 一次跳過兩個門檻、中間開了又關，最後的狀態都看不出來 |
+| 2026-12-24 | 給函式庫的是 kernel 讀到的溫度（0.5 度一格），不是設定的溫度 | 它代替的是 dbus-sensors，要在同一個位置比。捨去是 Step 8 量過的事，混進來會變成假的差異 |
+| 2026-12-24 | JSON 的 `Hysteresis` 一律寫出來 | 不寫的話是量程的 1%，數字藏在上游的程式裡 |
+| 2026-12-24 | 驗收也檢查「同一個警告設兩次，服務會當掉」 | 教學頁寫了這件事。上游修好時，驗收會紅，才知道文件過時 |
+| 2026-12-24 | 改溫度到 Redfish 的 `Health` 改變，中位數 1.5 秒以內。ROADMAP 沒有定，是量了才定的 | 量到的中位數是 0.5 到 0.6 秒，裡面有等滿一輪的 0.5 秒，再加問一次 Redfish。留兩倍多，給慢的機器 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -722,7 +742,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
-- [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
+- [x] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）。**結果：** 都實測了，1% 是 2.55 度。另外有兩種設定會讓它當掉，見 `docs/baseline.md`
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
 - [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
 - [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
@@ -733,11 +753,15 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
-- [ ] Step 9、10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）
-- [ ] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）
+- [ ] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）
+- [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
 - [ ] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
+- [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
+- [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
+- [ ] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現）
+- [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要約四十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

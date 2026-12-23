@@ -132,12 +132,12 @@ scripts/accept-step02.sh
 
 ### 給 Step 9 的已知差異
 
-讀 `Thresholds.cpp` 和 `sensor.hpp` 得到的，還沒在 BMC 上實測：
+讀 `Thresholds.cpp` 和 `sensor.hpp` 得到的。Step 9 都在 BMC 上試過了，第二列當時判斷錯：
 
 | 情況 | 這個函式庫 | dbus-sensors |
 | --- | --- | --- |
 | 沒寫 `Hysteresis` | 0 | 感測器量程的 1% |
-| 同一個警告設了兩個門檻 | 拒絕 | 兩個都收 |
+| 同一個警告設了兩個門檻 | 拒絕 | ~~兩個都收~~ 整支服務當掉（[Step 9](#step-9溫度門檻與事件) 實測） |
 | 其中一份設定看不懂 | 全部拒絕 | 等級或方向不認得就跳過那一份；缺欄位就停止，回傳 `false` |
 
 ### 還沒量
@@ -734,7 +734,7 @@ device tree 寫的是 `national,lm75`，驅動只取最高的 9 個 bit，往下
 - 在自己的筆電上編和驗收。
 - 真的感測器。真的晶片有轉換時間和雜訊，I2C 也可能出錯，QEMU 都沒有。
 - 主機開著的時候。這塊板子 `obmcutil poweron` 會失敗。
-- 為什麼偶爾有一次要 3 到 6 秒。
+- 為什麼偶爾有一次要 3 到 6 秒。[Step 9](#redfish-偶爾要好幾秒的原因) 查到了：和感測器無關。
 
 ### 踩到的坑
 
@@ -749,3 +749,99 @@ device tree 寫的是 `national,lm75`，驅動只取最高的 9 個 bit，往下
 | 改溫度就一定有新的值可以等 | 亂數剛好選到和上一次同一格時，沒有東西會變，那一次沒有秒數。改成整數和 .5 輪流 |
 | 換一把簽章的私鑰，重編就會用新的 | BitBake 只看檔名。名稱相同時，它會沿用快取裡舊的公鑰（讀原始碼，沒有實測），所以檔名帶公鑰的 SHA-256 |
 | 在 BMC 上改 JSON，重啟 entity-manager 就會生效 | 它先用 `/var/configuration/system.json` 存的那份，要刪掉才會重讀。第一次試時沒注意到，差點寫下「位址寫錯也讀得到」 |
+
+## Step 9：溫度門檻與事件
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 8 相同。dbus-sensors 是 `9cbe163`，bmcweb 是 `7a92009` |
+| machine | `evb-ast2600`，和 Step 8 相同 |
+| 門檻 | 警告 80 度、嚴重 90 度，hysteresis 都是 2 度 |
+| image | SHA-256 `f8abfc42811feaa4b4e93b28c80ed1c14982c67b297a71f1e56eba07866de557` |
+
+留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51454090469)，到 2027-03-23。這個分支第一次編花了 43 分鐘，之後重編 5 分鐘，兩次的 SHA-256 相同。同一次執行裡重編的 `romulus-learn`，SHA-256 和 Step 7 的 `91ca63b0…` 相同。
+
+### 驗收
+
+`scripts/accept-step09.sh` 在兩種 QEMU 上各跑一次：
+
+| 檢查 | 官方 QEMU 11.0.2，EPYC 9V74 | Ubuntu QEMU 8.2.2，Xeon 8573C |
+| --- | --- | --- |
+| 門檻從 JSON 走到 D-Bus 和 Redfish | ✅ 80 和 90 | ✅ 同左 |
+| 固定的 12 個溫度，警告和 `Health` 在該變的時候變 | ✅ 10 個事件，和函式庫每一個都相同 | ✅ 同左 |
+| 60 個隨機的溫度 | ✅ 48 個事件，每一個都相同 | ✅ 44 個事件，每一個都相同 |
+| 改溫度到 D-Bus 送出警告（最快／中位數／最慢） | 0.22／0.29／0.64 秒 | 0.11／0.24／1.26 秒 |
+| 改溫度到 Redfish 的 `Health` 改變 | ✅ 0.45／0.55／7.90 秒 | ✅ 0.36／0.52／8.33 秒 |
+| 沒寫 `Hysteresis` | ✅ 只差在 79.5、77、89.5、87 度 | ✅ 同左 |
+| 把 2.55 給函式庫 | ✅ 每一個都相同 | ✅ 同左 |
+| 有一個 `Severity` 看不懂 | ✅ 函式庫不收，90 度的照樣警告 | ✅ 同左 |
+| 同一個警告設兩次 | ✅ 函式庫不收，hwmontempsensor 當掉 2 次，Redfish 回 404 | ✅ 同左，Redfish 回 500 |
+
+同一個 image 也再跑了 `scripts/accept-step08.sh`，兩種 QEMU 都全部符合。Redfish 的中位數是 0.41 秒和 0.56 秒，最慢 0.65 秒和 9.45 秒。
+
+- **容差：** 事件和 `Health` 沒有容差，每一個溫度都要剛好相同。時間看 Redfish 的中位數，1.5 秒以內。不看最慢的：剛開機的頭一分鐘會有一兩次要好幾秒，見下面[Redfish 偶爾要好幾秒的原因](#redfish-偶爾要好幾秒的原因)。
+- **秒數不要和 Step 8 比。** 工具看到新的值、問完 Redfish 才改下一個，每次都接在 dbus-sensors 讀完之後差不多的時間。Step 8 是在隨機的時間點改。
+- **隨機的那段每次都不同，** 所以事件的個數也不同。60 個溫度大約有 35 到 50 個事件。
+
+### 設定寫錯時，兩邊各怎麼做
+
+都在 BMC 上實測，JSON 一次改一個地方（[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51444615720)、[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51447964550)、[第三次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51454733481)）：
+
+| JSON | Step 2 的函式庫 | dbus-sensors |
+| --- | --- | --- |
+| 沒寫 `Hysteresis` | 當成 0 | 當成量程的 1%，2.55 度。80 度的警告在 77.5 還在，77 解除 |
+| `Hysteresis` 是 −2 | 整份不收 | 收下，不報錯 |
+| `Severity` 是 7，或 `Direction` 是 `above` | 整份不收 | 跳過那一個，90 度的照樣警告 |
+| 少了 `Value`，寫在第一個 | 整份不收 | 一個門檻都沒有，95 度也是 `OK`。log 有 `Malformed threshold` |
+| 少了 `Value`，寫在最後 | 整份不收 | 前面的還在 |
+| `Value` 是 `"hot"` | 整份不收 | hwmontempsensor 當掉：`Cannot translate type … to double` |
+| 同一個警告設兩次 | 整份不收 | hwmontempsensor 當掉：`sd_bus_add_object_vtable: … File exists`。重新啟動之後又當掉。較快的 QEMU 上 systemd 約 17 秒後放棄（`start-limit-hit`），Redfish 先回 500，之後是 404；Ubuntu 的 QEMU 上它一直重試，一分鐘內 Redfish 都是 500 |
+
+當掉的是讀**所有**溫度感測器的那支服務，不是只有設錯的那一顆。
+
+### 其他行為
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 85 度時拿掉 kernel 驅動 | `Reading` 是 `null`，警告留著，`Health` 還是 `Warning` |
+| 85 度降到 79 度，重新啟動 hwmontempsensor | 警告不見，`Health` 變成 `OK`。它只把狀態記在記憶體裡 |
+| 85 度時重新啟動 hwmontempsensor | 第一次讀就再警告 |
+| 95 度只停一下子，隨機的時間點，兩種 QEMU 各 20 次 | 0.1 秒看到 9 次，0.25 秒 15 次，0.5 秒 34 次，0.75 秒和 1 秒 40 次都看到 |
+| 門檻的 `Severity` 設成 4 | D-Bus 有 `HardShutdownAlarmHigh`，85 度時 Redfish 還是 `OK`，bmcweb 只看 warning 和 critical |
+| 找事件紀錄 | Redfish 的 `EventLog` 是空的，這個 image 裡沒有服務聽 `ThresholdAsserted`。log 只印前 9 次「超過」，不是狀態改變才印，解除時不印 |
+| 看 `Chassis` 那一頁 | `Status` 只有 `State`，沒有 `Health`，不會反映底下的感測器 |
+
+### Redfish 偶爾要好幾秒的原因
+
+Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bus 上的對話，八台機器（[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51446212615)、[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51446654877)）：
+
+- **八台都有，** 超過 1 秒的每台 1 到 4 次，共 18 次，每台最慢的是 3.7 到 7.6 秒。都在量測開始後 36 秒內，之後的兩分多鐘，最慢的一次 0.65 秒。
+- **18 次都發生在 `systemd-hostnamed` 或 `systemd-timedated` 結束的前後，** 最早早 2 秒，最晚晚 7 秒。這兩支有人問才啟動，閒置一陣子就自己結束。
+- **慢的不是 D-Bus，也不是感測器。** 那幾次 bmcweb 都是過了 1.2 到 7.4 秒才送出第一個 D-Bus 問題，送出之後每一個都在 0.6 秒內有回答。那幾秒兩顆 CPU 幾乎都在 kernel 裡忙。
+- **故意停掉它們，就會慢。** [另外一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51449037290)，兩種 QEMU 各一台，每支各停 3 次：這 12 次，停掉之後最慢的那次 Redfish 都要 3.5 到 6.9 秒，停之前最慢 0.5 秒。停別的服務（`boot-counter`，和三支臨時的 `sleep`）24 次，最慢 0.6 秒。停它們要 2.6 到 6.6 秒，CPU 沒有閒置，約七成在 kernel。
+- **沒有往下查** kernel 那幾秒在收拾什麼。只給一支臨時服務加上它們的 `PrivateNetwork` 或 `ProtectSystem`、`PrivateTmp`，不會慢。
+
+所以 BMC 剛到 `Ready` 的頭一分鐘，量到的最慢時間不算數。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 太冷的警告（下限），只在假的 BMC 上測過。
+- 真的感測器。在門檻附近會有雜訊，QEMU 沒有。
+- `PollRate` 改短之後，能不能看到更短的高溫。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 同一個警告設兩次，dbus-sensors 兩個都收，會來回跳 | 讀原始碼的結論，錯了。它替每個門檻登記一個 property，名稱重複，sdbusplus 丟例外，服務當掉。驗收腳本第一版等著看它來回跳，跑了才知道 |
+| 一直當掉的服務，systemd 很快就會放棄 | 30 秒內啟動第三次才會被拒絕。每次要等 5 秒才重新啟動，QEMU 慢的時候湊不到，會一直重試。驗收改成數它當掉幾次 |
+| 只熱一下子的試驗，次數可以用「輸出不是 0 個事件」來數 | 連線斷掉時輸出也不是「0 個」，全部算成看到。第一次的結果丟掉，改成直接數收到的事件重量 |
+| entity-manager 給的 `Severity` 是整數 | 清單裡的數字一律是小數，`Severity` 是 0.0。工具拿它當編號，一碰到真的 BMC 就會停。先錄了一份真的回答，再照著改假資料，測試才紅 |
+| SSH 斷線，BMC 上的 `busctl monitor` 就會結束 | 不會，它要等到下一次有東西要印才發現沒有人聽。跑六十幾次工具之後，BMC 就不收新的連線。現在斷線時會把它關掉 |
+| D-Bus 的 `Value` 變了，警告可能還沒變 | 同一次處理裡先改 `Value` 再比門檻，做完才回答別人。一次拿全部的 property，兩個一定一致 |
+| 兩邊都沒有事件，算相同 | 門檻寫錯、兩邊都不警告，也會通過。驗收要求事件要夠多，另外有一段固定的溫度，答案寫死在腳本裡 |
