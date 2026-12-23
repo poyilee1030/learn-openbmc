@@ -1,0 +1,14 @@
+# extra checks for the Step 10 page; run inside boot-bmc.sh -e none
+eval "$(sed -n '/^BMC="sshpass/,/^}/p' ~/demo/v/inner1.sh)"; eval "$(sed -n '/^burn() {/,/^}/p' ~/demo/v/inner1.sh)"; eval "$(sed -n '/^configure() {/,/^}/p' ~/demo/v/inner1.sh)"; eval "$(sed -n '/^raw() {/,/^}/p' ~/demo/v/inner1.sh)"
+FILE=/usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json; bmc "cp $FILE /tmp/original.json"
+tools/fru -o ~/openbmc-lab/board.bin; tools/fru -o /tmp/p.bin PRODUCT_PRODUCT_NAME=Other; tools/fru -o /tmp/b2.bin BOARD_PRODUCT_NAME='QEMU Learn Board 2'; tools/fru -o /tmp/b3.bin BOARD_PRODUCT_NAME='QEMU Learn Board 3'; tools/fru -o /tmp/o.bin BOARD_PRODUCT_NAME='Other Board'
+tools/fru -o /tmp/nb.bin BOARD_PRODUCT_NAME=
+echo "@@K product renamed"; burn /tmp/p.bin; look
+echo "@@K no board name"; burn /tmp/nb.bin; look
+echo "@@K regex ( 2)?"; configure 's/Board\$/Board( 2)?$/'; for f in ~/openbmc-lab/board.bin /tmp/b2.bin /tmp/b3.bin; do burn $f; look; done
+echo "@@K OR"; configure "s/\"Probe\": \"\\(.*\\)\",/\"Probe\": [\"\\1\", \"OR\", \"xyz.openbmc_project.FruDevice({'\\''BOARD_PRODUCT_NAME'\\'': '\\''^QEMU Learn Board 2$'\\''})\"],/"; for f in ~/openbmc-lab/board.bin /tmp/b2.bin /tmp/b3.bin; do burn $f; look; done
+configure ''; burn /tmp/o.bin
+H="busctl tree --list xyz.openbmc_project.HwmonTempSensor"
+w() { t=$EPOCHREALTIME; $1 $2 0 > /dev/null 2>&1 & until bmc "$H" | grep -c temperature | grep -q $3; do :; done; echo "@@T $3 $(python3 -c "print(round($EPOCHREALTIME-$t,2))")"; wait; }
+for i in $(seq 12); do w burn ~/openbmc-lab/board.bin 1; w burn /tmp/o.bin 0; done
+echo "@@K one letter in the EEPROM"; python3 demo/mk.py /tmp/one.bin "QEMU Learn Board" oneletter; tools/fru /tmp/one.bin; raw /tmp/one.bin; look; bmc 'journalctl -b -o cat -u xyz.openbmc_project.FruDevice | tail -4'
