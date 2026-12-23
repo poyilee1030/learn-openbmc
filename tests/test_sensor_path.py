@@ -83,6 +83,8 @@ class Web(Bmc):
         if self.path != SENSOR or broken == "missing":
             return self.answer(404)
         value = None if broken == "null" else self.server.degrees("redfish") + (broken if isinstance(broken, float) else 0)
+        if broken == "list":
+            return self.answer(200, b"[]")
         self.answer(200, json.dumps({"Id": "temperature_QEMU_Temp", "Reading": value, "ReadingUnits": "Cel"}).encode())
 
 
@@ -91,7 +93,7 @@ class Qemu(threading.Thread):
 
     def __init__(self, test):
         super().__init__(daemon=True)
-        self.test, self.sensors = test, ["device[19]"]
+        self.test, self.sensors, self.nonsense = test, ["device[19]"], False
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(test.dir / "qmp"))
         self.listener.listen()
@@ -133,7 +135,7 @@ class Qemu(threading.Thread):
                     *({"name": name, "type": "child<tmp105>"} for name in self.sensors)]
         assert path == "/machine/unattached/device[19]" and property == "temperature", (path, property)
         if command == "qom-get":
-            return int(scene["new"] * 1000 / 256)
+            return "hot" if self.nonsense else int(scene["new"] * 1000 / 256)
         assert command == "qom-set" and isinstance(value, int)
         if not -128000 <= value < 128000:
             raise ValueError(f"value {value // 1000}.000 C is out of range")
@@ -186,8 +188,11 @@ class SensorPath(unittest.TestCase):
                               env=env, text=True, capture_output=True, timeout=30)
         self.seconds = time.monotonic() - began
         self.out, self.err = done.stdout, done.stderr
-        self.assertNotIn("Traceback", self.err)
+        if not self.crash:
+            self.assertNotIn("Traceback", self.err)
         return done.returncode
+
+    crash = False  # 這個測試就是要看工具自己壞掉時會怎樣
 
     def rows(self):
         """每一列輸出：{層: (值, 秒數)}。改好幾次溫度時，一次一個 dict。"""
@@ -280,6 +285,7 @@ class SensorPath(unittest.TestCase):
     def test_missing_layers(self):
         for layer, how, words in (("sysfs", "missing", "No such file"), ("dbus", "missing", "Unknown object"),
                                   ("dbus", "nan", "nan"), ("redfish", "missing", "404"), ("redfish", "null", "null"),
+                                  ("redfish", "list", "Redfish"),
                                   ("ssh", "refused", "Connection refused")):
             for args in ((), (42,)):
                 with self.subTest(layer=layer, how=how, args=args):
@@ -321,6 +327,12 @@ class SensorPath(unittest.TestCase):
             self.qemu.sensors = sensors
             self.assertEqual(self.ask(42), 2)
             self.assertIn(f"{len(sensors)} 顆", self.err)
+
+    def test_broken_tool_is_not_a_wrong_value(self):
+        # Python 自己出錯時結束碼是 1，和「值不對」一樣，會被當成感測器的問題
+        self.crash = self.qemu.nonsense = True
+        self.assertEqual(self.ask(), 2)
+        self.assertIn("Traceback", self.err)
 
     def test_usage(self):
         for args in (["hot"], ["nan"], ["inf"], ["-t", "0"], ["--wat"]):

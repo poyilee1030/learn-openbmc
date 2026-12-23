@@ -164,6 +164,8 @@ class Watch(threading.Thread):
                 time.sleep(PAUSE)
         except NoAnswer as error:
             self.error = str(error)
+        except Exception as error:  # 沒料到的回答。留著上一次讀到的值，會變成「值不對」
+            self.error = repr(error)
 
     def correct(self):
         # 只容許浮點數的誤差。差一格就是不對
