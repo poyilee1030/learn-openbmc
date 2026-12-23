@@ -31,6 +31,9 @@ python3 tests/test_redfish_trace.py                  # Step 4 的工具，用錄
 python3 tests/test_accept_step04.py                  # Step 4 驗收腳本自己的測試，約半分鐘
 tools/redfish-trace -v                               # 比對追蹤表。給一個 /redfish 路徑，就列出那一頁問了誰
 scripts/accept-step04.sh qemu-system-arm IMAGE       # Step 4 驗收，約四分鐘
+meson setup build-counter boot-counter && meson test -C build-counter boot-counter   # Step 5 的服務
+scripts/accept-step05.sh                             # Step 5 驗收，約一分鐘。給一個目錄就留著編譯結果，下次約十秒
+python3 tests/test_accept_step05.py                  # 它自己的測試，約五分鐘
 ```
 
 ## 慣例
@@ -42,6 +45,9 @@ scripts/accept-step04.sh qemu-system-arm IMAGE       # Step 4 驗收，約四分
 - 測試 C++ 時也開 ASan 和 UBSan 跑一次，並設 `UBSAN_OPTIONS=halt_on_error=1`，不然 UBSan 只印訊息，結束碼還是 0。
 - Romulus 在 QEMU 裡開不了主機（少了電壓調節器），`obmcutil poweron` 最後停在 `Off` 或 `Quiesced` 都是正常的，機殼偶爾會卡在 `TransitioningToOff`。不要寫死其中一種。
 - `docs/redfish-dbus.md` 的第一張表由 `tools/redfish-trace --table` 產生。改了工具裡的 `FIELDS`，兩邊要一起更新，測試會比對。
+- D-Bus 服務用 sdbusplus，介面寫成 YAML 再產生。認得 D-Bus 的程式只留在最外面一層，規則和存檔要能單獨測。method 丟出沒列在 YAML 的例外，整支服務會結束。
+- 測 D-Bus 時用 `dbus-run-session` 開一條臨時的，並在裡面設 `DBUS_STARTER_BUS_TYPE=session`，不要碰桌面的。
+- `boot-counter/subprojects/*.wrap` 釘的 commit 要和 ROADMAP 對照的那版 openbmc 相同。
 - BMC 上沒有 Python、`timeout` 和 `jq`，`head` 也只收 `-n 1`，不收 `-1`。程式跑在電腦上，BMC 上只用 `busctl` 這類本來就有的指令。
 - image 和 QEMU 執行檔不進 repo。
 - `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。

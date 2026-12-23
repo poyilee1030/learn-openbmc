@@ -15,7 +15,8 @@
 | 2 現代 C++ 的門檻判斷函式庫 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，還沒在別的電腦上跑過 |
 | 3 用 Redfish 和 IPMI 問同一件事 | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。只測過主機關著和開機失敗，沒有主機真的開著的情況 |
 | 4 從 Redfish 追到 D-Bus | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。追蹤表的行號是 bmcweb `7a92009` 的 |
-| 5 到 18 | 還沒開始 |
+| 5 第一個 D-Bus 服務 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，只在電腦的 session bus 上跑過，還沒放進 BMC（Step 7），也沒有真的斷電試過 |
+| 6 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -74,4 +75,32 @@ sudo apt install g++ meson libgtest-dev
 meson setup build threshold && meson compile -C build
 printf '%s\n' 79 81 79 77 | build/threshold-replay 80 2   # 門檻 80 度，低於 78 度才解除
 scripts/accept-step02.sh                                  # 完整驗收，約半分鐘
+```
+
+## 跑開機計數器
+
+自己寫的第一支 D-Bus 服務，不需要 BMC。在 repo 的根目錄執行，第一次會從 GitHub 下載 sdbusplus：
+
+```bash
+sudo apt install git g++ meson pkg-config libsystemd-dev libgtest-dev \
+    nlohmann-json3-dev python3-yaml python3-mako python3-inflection \
+    python3-jsonschema dbus strace
+meson setup build-counter boot-counter && meson compile -C build-counter
+dbus-run-session -- bash          # 一條臨時的 D-Bus，和桌面的分開，用 exit 離開
+```
+
+在那個 shell 裡：
+
+```bash
+export DBUS_STARTER_BUS_TYPE=session
+build-counter/boot-counter /tmp/count & sleep 1
+N=io.github.poyilee1030.BootCounter
+busctl --user introspect $N /io/github/poyilee1030/boot_counter $N
+busctl --user call $N /io/github/poyilee1030/boot_counter $N Reset
+```
+
+完整驗收約一分鐘，在外面的 shell 執行：
+
+```bash
+scripts/accept-step05.sh
 ```

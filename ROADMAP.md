@@ -239,15 +239,17 @@ busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc
 
 **內容**
 
-- [ ] YAML 介面：property `Count`、method `Reset`、signal `Cleared`
-- [ ] 計數邏輯和 D-Bus 分開，邏輯能單獨測試
-- [ ] 測試先寫：次數檔不存在、內容損壞、無法寫入時各該怎麼做
-- [ ] 寫檔用「先寫暫存檔再改名」，斷電時不會留下半個檔案
+- [x] YAML 介面：property `Count`、method `Reset`、signal `Cleared`：[`boot-counter/yaml/`](boot-counter/yaml/io/github/poyilee1030)
+- [x] 計數邏輯和 D-Bus 分開，邏輯能單獨測試：[`boot-counter/src/`](boot-counter/src)，只有 `main.cpp` 認得 D-Bus
+- [x] 測試先寫：次數檔不存在、內容損壞、無法寫入時各該怎麼做。多加一種：檔案在，卻讀不到
+- [x] 寫檔用「先寫暫存檔再改名」，斷電時不會留下半個檔案。改名前後各有一次 `fsync`
 
 **驗收標準**
 
-- [ ] 量測端是 `busctl --user`：讀得到 `Count`，呼叫 `Reset` 後變成 0，而且 `monitor` 看得到 `Cleared`
-- [ ] 在 BMC 上的行為留到 Step 7 驗收
+- [x] 量測端是 `busctl --user`：讀得到 `Count`，呼叫 `Reset` 後變成 0，而且 `monitor` 看得到 `Cleared`
+- [x] 在 BMC 上的行為留到 Step 7 驗收。先在電腦上做到的：重開機才加一，服務當掉再啟動不加
+
+**結果：** 編法是 `meson setup build-counter boot-counter`，sdbusplus 會自動下載，不用裝 Boost。數據在 [docs/baseline.md](docs/baseline.md#step-5第一個-d-bus-服務)，教學頁是 [docs/step05.html](docs/step05.html)。
 
 ---
 
@@ -675,6 +677,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 用 `curl https://<bmc>/xyz/openbmc_project/...` 查資料 | bmcweb 的 [`rest` 選項](https://github.com/openbmc/bmcweb/blob/master/meson.options)預設關閉，改用 Redfish |
 | [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md) 用 `_prepend_` 語法和 4.13 kernel | 語法是 `:prepend:`，kernel 是 [6.18](https://github.com/openbmc/openbmc/blob/master/meta-aspeed/recipes-kernel/linux/linux-aspeed_git.bb) |
 | [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md) 只提到要裝 Docker | 還需要 Python 的 `sh` 套件 |
+| [sdbusplus README](https://github.com/openbmc/sdbusplus/blob/master/README.md) 列了 Ubuntu 要裝的套件 | 還要 `python3-jsonschema`，少了它 `sdbus++` 會停在 `No module named 'jsonschema'`（2026-12-23 實測） |
 
 ## 決策記錄
 
@@ -692,12 +695,21 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | `redfish-trace` 除了比值，也錄 D-Bus 上的對話，確認 bmcweb 真的問過那個 property | 主機和機殼平常都是 `Off`，只比值的話，追蹤表寫反了也看不出來 |
 | 2026-12-23 | D-Bus 那一邊的值，用 bmcweb 剛才聽到的回答，不自己再讀一次 | 兩次讀取之間值可能剛好變了，例如開機失敗的那十幾秒，會把正常的變化誤報成不同 |
 | 2026-12-23 | 追蹤表寫死 OpenBMC 的路徑，不像 `bmc-status` 從首頁走 | 它講的就是 OpenBMC 內部的名稱，換一家的 BMC 本來就不能用。只有韌體編號每個 image 不同，用問的 |
+| 2026-12-23 | 開機計數器用 boot ID 判斷重開機，同一次開機只加一次 | 每次啟動就加一的話，服務當掉、被 systemd 重新啟動也會多算。Step 7 要求 `kill -9` 之後 `Count` 不變 |
+| 2026-12-23 | 次數檔讀不到時不啟動，寫不進去時照樣服務 | 讀不到代表好的次數可能還在，不能蓋掉，也不能說一個假的數字。寫不進去時次數是對的，只是沒存成 |
+| 2026-12-23 | 介面名稱用 `io.github.poyilee1030.BootCounter`，不放進 `xyz.openbmc_project` | 那是上游專案的名稱，要經過審查。ObjectMapper 只跳過 `org.freedesktop` 開頭的，所以 Step 11 一樣找得到（讀原始碼） |
+| 2026-12-23 | `Count` 用 `uint64`，不照上游守則用 `size` | `size` 在 64 位元的電腦上和 32 位元的 BMC 上是不同的 D-Bus 型別，電腦上測過的不算數 |
+| 2026-12-23 | sdbusplus 和 stdexec 用 Meson 的 wrap 下載，釘在 openbmc `6a1fa23` 用的 commit | Ubuntu 沒有套件；之後放進 image 時，兩邊是同一版 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
 
 做某個 step 時發現、但不屬於那個 step 的事，先記在這裡。
 
+- [ ] Step 7：`boot-counter` 要從 system bus 登記名稱，session bus 不管權限，所以還沒碰過這一關。先確認 OpenBMC 的 D-Bus 設定准不准，或要不要自己附一份（Step 5 發現）
+- [ ] Step 7：次數檔的目錄要先存在，服務不會自己建。可以用 systemd 的 `StateDirectory=`（Step 5 發現）
+- [ ] Step 7：斷電只推論過，沒有實測。放進 image 之後，可以在呼叫 `Reset` 的途中直接關掉 QEMU，再開機看次數檔（Step 5 發現）
+- [ ] Step 7：sdbusplus 的 `request_name()` 會把名稱從舊的那一支搶過來，兩支都不會報錯。`Type=dbus` 的服務被搶走名稱時，systemd 會怎麼做要看一次（Step 5 實測到兩支都還活著）
 - [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
 - [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
