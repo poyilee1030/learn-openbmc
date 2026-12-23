@@ -161,15 +161,17 @@ ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status
 
 **內容**
 
-- [ ] `tools/bmc-status`：用 Redfish 和 IPMI 各問一次電源狀態，兩邊不同就回傳非零
-- [ ] 只從 `/redfish/v1` 開始，靠回應裡的 `@odata.id` 走，不寫死路徑
-- [ ] 測試用錄下來的 JSON 當假資料，包括逾時、401 和缺欄位
-- [ ] 表格：同一個概念在 Redfish 和 IPMI 各叫什麼
+- [x] [`tools/bmc-status`](tools/bmc-status)：用 Redfish 和 IPMI 各問一次電源狀態，兩邊不同就回傳非零
+- [x] 只從 `/redfish/v1` 開始，靠回應裡的 `@odata.id` 走，不寫死路徑
+- [x] 測試用錄下來的 JSON 當假資料，包括逾時、401 和缺欄位：[`tests/recorded/`](tests/recorded)
+- [x] 表格：同一個概念在 Redfish 和 IPMI 各叫什麼。在教學頁的 3.7
 
 **驗收標準**
 
-- [ ] 量測端是工具的輸出：對 Step 1 的 BMC 執行，兩邊都是關機
-- [ ] 用 `obmcutil` 改變電源狀態後再量一次，記下 Romulus 在 QEMU 裡的實際行為
+- [x] 量測端是工具的輸出：對 Step 1 的 BMC 執行，兩邊都是關機
+- [x] 用 `obmcutil` 改變電源狀態後再量一次，記下 Romulus 在 QEMU 裡的實際行為
+
+**結果：** Romulus 在 QEMU 裡開不了主機，因為少了板子上的電壓調節器。最後停在哪裡看電腦快慢：兩邊都是關機，或 Redfish 說主機 `On`、IPMI 說 `off`。數據在 [docs/baseline.md](docs/baseline.md#step-3用-redfish-和-ipmi-問同一件事)，教學頁是 [docs/step03.html](docs/step03.html)。
 
 ---
 
@@ -683,6 +685,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | 開機時間記兩個：從外面量的 Ready，和 systemd 自己記的 multi-user | 從外面量的包含一次 SSH，開機途中要 8 秒多；兩個一起看才分得出慢在哪裡 |
 | 2026-12-23 | 門檻的比法照 dbus-sensors，設定有問題時比它嚴格：缺欄位、看不懂、同一個警告設兩次，都整份拒絕 | 比法一樣，Step 9 才能逐筆對照；設定寫錯時早點知道，比默默少一個警告好 |
 | 2026-12-23 | 兩個版本用同一份測試，中間隔一層 adapter | 測試不碰任何一版的寫法，才能證明重寫沒有改變行為 |
+| 2026-12-23 | `bmc-status` 的結束碼分成三種：一致 0、不一致 1、問不到 2 | 問不到不代表電源有問題，混在一起會變成假警報 |
+| 2026-12-23 | 比三個說法：Redfish 的主機、Redfish 的機殼、IPMI | IPMI 和 Redfish 的機殼讀同一個 D-Bus 屬性，只比這兩個幾乎永遠一致；Redfish 的主機讀另一個，不同時要看得出是誰 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -692,6 +696,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
 - [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
+- [ ] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）
+- [ ] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）

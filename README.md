@@ -12,7 +12,8 @@
 | --- | --- |
 | 1 開一台 BMC，建立基線 | 完成。數據來自 GitHub Actions，自己的電腦要另外量 |
 | 2 現代 C++ 的門檻判斷函式庫 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，還沒在別的電腦上跑過 |
-| 3 到 18 | 還沒開始 |
+| 3 用 Redfish 和 IPMI 問同一件事 | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。只測過主機關著和開機失敗，沒有主機真的開著的情況 |
+| 4 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -30,6 +31,21 @@ scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
 
 ```bash
 scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash
+```
+
+## 問 BMC 電源狀態
+
+BMC 開著的時候（例如上面那個 shell 裡），用 Redfish 和 IPMI 各問一次，比對說法：
+
+```bash
+sudo apt install ipmitool
+tools/bmc-status -v        # 結束碼 0 是一致，1 是不一致，2 是問不到
+```
+
+完整驗收會自己開一台 BMC，約三到五分鐘，所以要先離開那個 shell：
+
+```bash
+scripts/accept-step03.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
 ```
 
 ## 試試門檻判斷函式庫
