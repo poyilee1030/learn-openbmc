@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 6：自己編出 image</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.oe::before{content:"在編譯環境執行"}.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}.cmd.undo::before{content:"要還原時才執行";color:var(--mute)}.cmd.undo{border-left-color:var(--line)}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step05.html">← Step 5</a><span class="off">Step 7 →</span></nav>
+
+<header>
+<span class="badge">Step 6</span>
+<h1>從原始碼編出整台 BMC，再證明它和官方的一樣</h1>
+<p class="lead">到上一章為止，開的都是別人編好的 image。這一章自己編：從 bootloader、kernel 到每一支 D-Bus 服務，全部從原始碼開始。編得出來只是一半，另一半是證明它沒有編壞：拆開來一個檔案一個檔案比，再把前幾步的驗收原封不動跑一次。最後改一行程式，看它出現在 BMC 的 log 裡。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">6.2</a></td><td><code>image/bitbake.apparmor</code><span class="new">新增</span></td><td>讓 Ubuntu 24.04 只放行 bitbake，不用關掉整台電腦的防護</td></tr>
+<tr><td><a href="#s3">6.3</a></td><td><code>image/openbmc.commit</code><span class="new">新增</span></td><td>固定用哪一版的 OpenBMC</td></tr>
+<tr><td><a href="#s3">6.3</a></td><td><code>scripts/build-image.sh</code><span class="new">新增</span></td><td>下載、設定、編譯，記下時間和磁碟</td></tr>
+<tr><td><a href="#s5">6.5</a></td><td><code>tools/image-diff</code>、<code>image/known-differences</code><span class="new">新增</span></td><td>拆開兩個 image，比每一個檔案；已知的差異和原因寫成名單</td></tr>
+<tr><td><a href="#s6">6.6</a></td><td><code>image/hello.patch</code><span class="new">新增</span></td><td>Hello World 的那一行</td></tr>
+<tr><td><a href="#s7">6.7</a></td><td><code>scripts/accept-step06.sh</code><span class="new">新增</span></td><td>驗收：輪流開機比時間、比內容、跑 Step 3 和 Step 4 的驗收</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step06-build.yml</code>、<code>step06.yml</code>、三個 <code>tests/test_*.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和三支程式自己的測試</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>image 是一份食譜清單照著做出來的結果。食譜和材料的版本都固定，誰來做都該一樣。<br>
+<strong>誰和誰互動：</strong>BitBake 讀 OpenBMC 的食譜，在你的電腦上編出給 ARM 用的程式，拼成一個 32 MiB 的檔案，再交給 QEMU 開機。<br>
+<strong>這一步不做：</strong>不加自己的東西進去。把 Step 5 的服務放進 image 是 Step 7。</div>
+</header>
+
+<h2 id="s1">6.1 從原始碼到一個檔案，中間經過什麼</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 318" role="img" aria-label="BitBake 照食譜下載原始碼、交叉編譯、打包、組成根目錄，最後拼成 static.mtd。每一步的結果都存進 shared state 快取">
+<defs><marker id="f1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker><marker id="f1g" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#9be15d"/></marker></defs>
+<rect x="12" y="12" width="726" height="292" rx="12" fill="none" stroke="#6db8ff" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="30" y="34">你的電腦，全部由 bitbake 安排順序</text>
+<a href="#s4"><rect x="30" y="52" width="140" height="84" rx="10" class="s-box b-pc"/><text class="s-lbl" x="100" y="80" text-anchor="middle" font-weight="700">食譜（recipe）</text><text class="s-sm" x="100" y="102" text-anchor="middle">程式在哪裡下載</text><text class="s-sm" x="100" y="120" text-anchor="middle">怎麼編、裝哪些檔案</text></a>
+<rect x="206" y="52" width="120" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="266" y="80" text-anchor="middle">do_fetch</text><text class="s-sm" x="266" y="102" text-anchor="middle">下載原始碼</text><text class="s-sm" x="266" y="120" text-anchor="middle">只有這裡能上網</text>
+<rect x="362" y="52" width="150" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="437" y="80" text-anchor="middle">do_compile</text><text class="s-sm" x="437" y="102" text-anchor="middle">在 x86 上編出</text><text class="s-sm" x="437" y="120" text-anchor="middle">給 ARM 跑的程式</text>
+<rect x="548" y="52" width="172" height="84" rx="10" class="s-box b-pc"/><text class="s-key" x="634" y="80" text-anchor="middle">do_package</text><text class="s-sm" x="634" y="102" text-anchor="middle">切成一包一包</text><text class="s-sm" x="634" y="120" text-anchor="middle">除錯資訊另外放</text>
+<rect x="362" y="190" width="150" height="50" rx="10" fill="#17233f" stroke="#6db8ff" stroke-width="1.5" stroke-dasharray="4 3"/><text class="s-lbl" x="437" y="212" text-anchor="middle" font-weight="700">編譯用的工具</text><text class="s-sm" x="437" y="230" text-anchor="middle">連 GCC 都自己編</text>
+<rect x="548" y="180" width="172" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="634" y="206" text-anchor="middle">do_rootfs</text><text class="s-sm" x="634" y="228" text-anchor="middle">把選到的套件裝成根目錄</text>
+<a href="#s5"><rect x="768" y="180" width="120" height="70" rx="10" class="s-box b-qemu"/><text class="s-key" x="828" y="206" text-anchor="middle">.static.mtd</text><text class="s-sm" x="828" y="228" text-anchor="middle">32 MiB，給 QEMU</text></a>
+<rect x="30" y="180" width="296" height="70" rx="10" fill="#1b2f2a" stroke="#9be15d" stroke-width="1.5"/><text class="s-lbl" x="178" y="206" text-anchor="middle" font-weight="700">shared state 快取</text><text class="s-sm" x="178" y="228" text-anchor="middle">每一步的結果都存一份，材料沒變就直接拿</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="172" y1="94" x2="202" y2="94" marker-end="url(#f1)"/><line x1="328" y1="94" x2="358" y2="94" marker-end="url(#f1)"/><line x1="514" y1="94" x2="544" y2="94" marker-end="url(#f1)"/><line x1="634" y1="138" x2="634" y2="176" marker-end="url(#f1)"/><line x1="722" y1="215" x2="764" y2="215" marker-end="url(#f1)"/><line x1="437" y1="188" x2="437" y2="140" marker-end="url(#f1)"/></g>
+<g stroke="#9be15d" stroke-width="2" fill="none"><path d="M634,252 V282 H178 V254" marker-end="url(#f1g)"/><path d="M394,138 V164 H290 V176" marker-end="url(#f1g)"/></g>
+</svg>
+<figcaption>圖 6.1 — 上排每個程式都走一次，根目錄和最後的檔案只做一次。綠線是存進快取：第二次再編時，沒變的步驟直接跳過，所以第一次要幾小時，改一行只要幾分鐘。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>Yocto Project</td><td>一套「自己組一個 Linux 發行版」的工具和食譜</td><td>OpenBMC 就是用它做出來的</td></tr>
+<tr><td>BitBake</td><td>Yocto 的執行引擎。讀食譜、排順序、同時做很多件，地位像 <code>make</code></td><td><code>bitbake obmc-phosphor-image</code></td></tr>
+<tr><td>recipe、<code>.bbappend</code>、layer、machine</td><td>食譜、別人對食譜的補充、放食譜的目錄、一塊板子的設定</td><td><a href="#s4">6.4</a> 用一支真的服務說明</td></tr>
+<tr><td>task</td><td>一份食譜裡的一個步驟，名稱都是 <code>do_</code> 開頭</td><td>編一次 Romulus 有 6,708 個</td></tr>
+<tr><td>交叉編譯</td><td>在一種 CPU 上，編出給另一種 CPU 跑的程式</td><td>你的電腦是 x86-64，BMC 是 32 位元的 ARM</td></tr>
+<tr><td>native</td><td>食譜名稱結尾有它的，是編來在你的電腦上用的工具</td><td><code>quilt-native</code>、<code>ninja-native</code></td></tr>
+<tr><td>rootfs</td><td>root filesystem，BMC 開機後看到的 <code>/</code></td><td>壓成 squashfs，一種唯讀的檔案系統</td></tr>
+<tr><td>devtool</td><td>Yocto 附的工具，把一支程式的原始碼拿出來給你改</td><td><a href="#s6">6.6</a> 用它加 Hello World</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">6.2 先決定在哪裡編</h2>
+<h3>先跑一次：看你的電腦擋不擋</h3>
+<div class="cmd"><pre>unshare --user --map-root-user true; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出（Ubuntu 24.04 的預設狀態）</span><pre>unshare: write failed /proc/self/uid_map: Operation not permitted
+結束碼 1</pre></div>
+<p>印出 <code>Operation not permitted</code>，就是被擋住了，BitBake 也會停在同一個地方。<strong>這是 Ubuntu 24.04 的預設防護，不是電腦壞掉。</strong>印出「結束碼 0」的話，跳到 <a href="#s3">6.3</a>。</p>
+<div class="box"><h4>被擋住的是什麼：user namespace</h4>
+<p>Linux 可以給一個程式一份「自己的世界」：自己的網路、自己的使用者編號，和外面分開，container 就是這樣做的。建立它本來要 <code>root</code>，user namespace 讓一般使用者也能建。</p>
+<p>BitBake 用它讓每個編譯步驟<strong>碰不到網路</strong>。食譜偷偷在編譯時下載東西的話，會馬上失敗，而不是每次編出來都不一樣。</p>
+<p>壞處是，攻擊者常拿它當跳板去碰 kernel 裡平常碰不到的程式碼。所以 Ubuntu 24.04 用 AppArmor（管每支程式能做什麼的安全機制）把它關起來，只准清單上的程式用。BitBake 不在清單上。</p></div>
+<h3>四種做法，前兩種不會動到整台電腦的防護</h3>
+<p>這台電腦如果由公司管理，<strong>要不要改安全設定不是只有你能決定，先問管理單位</strong>。第一種做法完全不碰它：</p>
+<table>
+<thead><tr><th style="white-space:nowrap">做法</th><th>你的電腦會變什麼</th><th>代價</th><th>試過嗎</th></tr></thead>
+<tbody>
+<tr><td><strong>在 GitHub 上編</strong></td><td class="good">什麼都不變</td><td>改一次等一次，不能邊改邊看</td><td>這一章的 image 就是這樣編的</td></tr>
+<tr><td><strong>只放行 BitBake</strong></td><td>多一份 AppArmor 設定，只管一個目錄裡的工具</td><td>要 <code>sudo</code> 一次</td><td>從快取組出完整的 image，也用 devtool 改過程式</td></tr>
+<tr><td><strong>放在 Docker 裡</strong></td><td>限制不變，但要裝 Docker</td><td>能用 Docker 的人，實際上就有 <code>root</code> 的權限</td><td>只編過一個小工具</td></tr>
+<tr><td><strong>整台關掉</strong></td><td class="warn">每支程式都能建 user namespace</td><td>官方文件寫的做法，最簡單，防護也少最多</td><td>完整編過，158 分鐘</td></tr>
+</tbody></table>
+<h3>做法一：在 GitHub 上編，把 image 拿回來</h3>
+<ol>
+<li>打開 repo 的 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step06-build.yml">Actions 頁，<strong>Step 6 build</strong></a>，按 <strong>Run workflow</strong>。</li>
+<li>跑完後，那一頁最下面的 Artifacts 有 <code>romulus-own</code>，下載下來解壓縮。</li>
+<li>裡面有 <code>romulus.static.mtd</code> 和 <code>romulus-hello.static.mtd</code>，放到 <code>~/openbmc-lab/build/</code>，就能從 <a href="#s5">6.5</a> 接著做。</li>
+</ol>
+<p>不想等的話，<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51364178313">這一章用的那次執行</a>也有，保留到 2027 年 3 月。</p>
+<h3>做法二：只放行 BitBake</h3>
+<p>AppArmor 的設定是「哪個路徑的程式，可以做什麼」。這一份只有一條規則：</p>
+<figure class="code"><div class="cap"><code>image/bitbake.apparmor:8–10</code> — 只放行一份 openbmc 裡的工具</div><pre data-src="image/bitbake.apparmor" data-a="8" data-b="10"><span class="l hl" data-n="8">profile openbmc-bitbake @OPENBMC@/upstream-layers/{openembedded-core/scripts,bitbake/bin}/* flags=(unconfined) {</span><span class="l hl" data-n="9">  userns,</span><span class="l" data-n="10">}</span></pre></figure>
+<p>把路徑換成你要放 OpenBMC 的地方，再載入：</p>
+<div class="cmd"><pre>sed "s|@OPENBMC@|$HOME/openbmc-lab/build/openbmc|" image/bitbake.apparmor \
+  | sudo tee /etc/apparmor.d/openbmc-bitbake &gt; /dev/null
+sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake</pre></div>
+<p>再跑一次上面的 <code>unshare</code>，還是會被擋，因為放行的只有 BitBake。以後不編了，這樣還原：</p>
+<div class="cmd undo"><pre>sudo apparmor_parser -R /etc/apparmor.d/openbmc-bitbake
+sudo rm /etc/apparmor.d/openbmc-bitbake</pre></div>
+<h3>做法三和做法四</h3>
+<ul>
+<li><strong>Docker：</strong>啟動 container 時加 <code>--security-opt seccomp=unconfined</code>。不加也編得過，但 BitBake 建不了自己的網路，會安靜地放棄隔離。<strong class="warn">不要用 <code>--privileged</code></strong>，權限給得最多，反而又會被 AppArmor 擋住。</li>
+<li><strong>整台關掉：</strong>指令在 ROADMAP 的 Step 6，記得編完還原。</li>
+</ul>
+
+<h2 id="s3">6.3 編出來</h2>
+<h3>先跑一次：一支腳本從下載做到完</h3>
+<p>安裝官方 README 列的工具，再執行腳本。後面的目錄用來放所有東西，第一次編最多會用到約 30 GB，留 50 GB 比較安心。指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>sudo apt install git gcc g++ make file wget gawk diffstat bzip2 \
+  cpio chrpath zstd lz4</pre></div>
+<div class="cmd"><pre>scripts/build-image.sh ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上，已經有快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56 <b class="n">1</b>
+CPU: Intel(R) Xeon(R) 6975P-C，4 核心
+時間: 4 分鐘 <b class="n">2</b>
+磁碟: 最多比開始前多用了 4 GB
+沿用的快取: 3470 項，總共需要 3496 項 <b class="n">3</b>
+image: /home/runner/openbmc-lab/build/romulus.static.mtd
+SHA-256: 23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>官方那個 image 的 <code>VERSION_ID</code> 也是它，因為是同一個 commit。</span></li>
+<li><b class="n">2</b><span>有快取才這麼快。<strong class="warn">第一次要好幾個小時</strong>，見下面的表。</span></li>
+<li><b class="n">3</b><span>沿用快取的比例。改的東西越底層，這個數字越小。</span></li>
+</ol>
+<h3>第一次要多久、多大</h3>
+<table>
+<thead><tr><th>情況</th><th>沿用快取</th><th class="num">時間</th></tr></thead>
+<tbody>
+<tr><td>第一次編 Romulus，手上只有另一塊板子 <code>evb-ast2600</code> 的快取</td><td>3,496 項裡的 1,548 項</td><td class="num">158 分鐘</td></tr>
+<tr><td>什麼都沒改，在另一台機器上重編</td><td>3,496 項裡的 3,470 項</td><td class="num">4 分鐘</td></tr>
+<tr><td>接著改一支服務的一行（<a href="#s6">6.6</a>）</td><td>只重做變了的</td><td class="num">6 到 8 分鐘</td></tr>
+</tbody></table>
+<p>都是 GitHub 的 4 核心、16 GB 記憶體的機器。完全沒有快取的 Romulus 沒有量過，會比 158 分鐘久：之前從零開始編 <code>evb-ast2600</code>，320 分鐘還沒編完。磁碟最多多用 27 GB，結束時下載的原始碼佔 12 GB，快取 3.8 GB。</p>
+<p>時間大多花在幾個大的 C++ 專案上。最久的一步是 <code>phosphor-dbus-interfaces</code> 的 <code>do_compile</code>，34 分鐘。它就是 Step 5 說的那種 YAML，整個 OpenBMC 的介面都在裡面，全部產生成 C++ 再編。</p>
+<p>途中可以按 Ctrl+C。它會等手上的步驟做完再停，下次執行同一行就從那裡接著做。</p>
+<h3>腳本做的三件事</h3>
+<table>
+<thead><tr><th>你可能以為要自己做</th><th>實際上</th></tr></thead>
+<tbody>
+<tr><td>挑一版 OpenBMC</td><td><code>image/openbmc.commit</code> 寫好了。那是 Step 3 和 Step 4 用的官方 image 的 commit，所以兩邊有差異的話，不會是原始碼不同造成的</td></tr>
+<tr><td>改 <code>local.conf</code></td><td>不用。腳本寫在 <code>auto.conf</code>，BitBake 會自動讀，你自己的設定不會被動到</td></tr>
+<tr><td>清掉中間檔案</td><td><code>rm_work</code> 會做：編完一支就刪掉它的中間檔案</td></tr>
+</tbody></table>
+<figure class="code"><div class="cap"><code>scripts/build-image.sh:69–77</code> — 每次都重寫的設定</div><pre data-src="scripts/build-image.sh" data-a="69" data-b="77"><span class="l" data-n="69">cat &gt; "$BUILD/conf/auto.conf" &lt;&lt; END || exit 2</span><span class="l" data-n="70"><span class="c"># 由 scripts/build-image.sh 產生，每次都會重寫</span></span><span class="l" data-n="71"><span class="c"># 編完一個 recipe 就刪掉它的中間檔案，不然磁碟要多好幾倍</span></span><span class="l hl" data-n="72">INHERIT += "rm_work"</span><span class="l" data-n="73">DL_DIR = "$WORK/downloads"</span><span class="l hl" data-n="74">SSTATE_DIR = "$WORK/sstate"</span><span class="l" data-n="75"><span class="c"># 記錄「內容相同、可以沿用」的資料庫，要和快取放在一起，搬到別台時才有用</span></span><span class="l" data-n="76">BB_HASHSERVE_DB_DIR = "$WORK/sstate"</span><span class="l" data-n="77">END</span></pre></figure>
+<p>不想用腳本，核心就是官方 README 的這幾行：</p>
+<div class="out"><span class="cap">對照用，不用執行</span><pre>git clone https://github.com/openbmc/openbmc.git &amp;&amp; cd openbmc
+. setup romulus
+bitbake obmc-phosphor-image</pre></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">Yocto 第一次編很久，你怎麼讓後面的人不用等？</p>
+<p>靠 shared state 快取。BitBake 替每個步驟算一個簽章，材料是食譜內容、原始碼版本、設定，和它依賴的步驟的簽章。簽章一樣，就直接拿存好的結果。我把快取目錄放在編譯目錄外面，在 CI 上存起來給下一次用：我這裡第一次要 158 分鐘，有快取的機器是 4 分鐘。代價是改到底層的東西，例如編譯器或 C 函式庫，上面全部要重來。</p></div>
+
+<h2 id="s4">6.4 一支服務的設定，分散在四個地方</h2>
+<h3>先跑一次：問 BitBake，這個值是誰設的</h3>
+<p>拿 Step 1 就見過的 <code>phosphor-state-manager</code> 當例子，<code>obmcutil state</code> 背後就是它。進到編譯環境，<strong>到 6.6 為止，標著「在編譯環境執行」的都在這個 shell 裡</strong>：</p>
+<div class="cmd oe"><pre>REPO=$PWD
+cd ~/openbmc-lab/build/openbmc
+. setup romulus
+bitbake-layers show-appends phosphor-state-manager
+bitbake-getvar -r phosphor-state-manager EXTRA_OEMESON</pre></div>
+<div class="out"><span class="cap">輸出（節錄：路徑開頭縮成 ...）</span><pre>=== Matched appended recipes ===
+phosphor-state-manager_git.bb:
+  .../meta-ibm/meta-romulus/recipes-phosphor/state/phosphor-state-manager_%.bbappend
+# $EXTRA_OEMESON [4 operations]
+#   :append[class-target] .../meta-phosphor/conf/distro/include/phosphor-defaults.inc:150 <b class="n">1</b>
+#     " -Db_lto=true"
+#   :append .../meta/classes-recipe/meson.bbclass:48 <b class="n">2</b>
+#     " ${PACKAGECONFIG_CONFARGS}"
+#   :append .../meta-phosphor/recipes-phosphor/state/phosphor-state-manager_git.bb:117 <b class="n">3</b>
+#     " -Dtests=disabled"
+#   override[romulus]:append .../meta-ibm/meta-romulus/recipes-phosphor/state/phosphor-state-manager_%.bbappend:3 <b class="n">4</b>
+#     "-Dwarm-reboot=disabled"
+# pre-expansion value:
+#   " -Dwarm-reboot=disabled -Db_lto=true ${PACKAGECONFIG_CONFARGS} -Dtests=disabled"
+EXTRA_OEMESON=" -Dwarm-reboot=disabled -Db_lto=true  -Dauto-reboot-on-bmc-quiesce=disabled -Dcheck-fwupdate-before-do- ... <b class="n">5</b></pre></div>
+<p>傳給 Meson 的這串參數，被四個檔案各加過一次，來自三個 layer：</p>
+<ol class="read">
+<li><b class="n">1</b><span><code>meta-phosphor</code> 的共同設定：OpenBMC 的程式都開 LTO，也就是連結時再最佳化一次。</span></li>
+<li><b class="n">2</b><span><code>meta</code> 裡的 <code>meson.bbclass</code>。食譜寫一行 <code>inherit meson</code>，就得到「怎麼用 Meson 編」的整套做法。</span></li>
+<li><b class="n">3</b><span>食譜自己：image 裡不需要單元測試。</span></li>
+<li><b class="n">4</b><span><strong>Romulus 加的：</strong>這塊板子關掉 warm reboot，也就是不斷電重開主機的功能。<code>override[romulus]</code> 代表只有 machine 是 Romulus 時才算。</span></li>
+<li><b class="n">5</b><span>最後真正傳出去的。</span></li>
+</ol>
+<h3>誰負責什麼</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="七個 layer 疊在一起，最下面是 openembedded-core，最上面是 meta-romulus。phosphor-state-manager 的食譜在 meta-phosphor，補充在 meta-romulus，CPU 種類在 meta-aspeed，怎麼跑 meson 在 openembedded-core">
+<text class="s-sm" x="20" y="22">layer，越上面越靠近這塊板子</text><text class="s-sm" x="470" y="22">它替 phosphor-state-manager 決定的事</text>
+<rect x="20" y="34" width="400" height="50" rx="8" class="s-box b-ok"/><text class="s-key" x="36" y="56">meta-ibm/meta-romulus</text><text class="s-sm" x="36" y="74">Romulus 這塊板子</text>
+<rect x="20" y="92" width="400" height="34" rx="8" class="s-box"/><text class="s-key" x="36" y="114">meta-openpower</text><text class="s-sm" x="180" y="114">用 POWER 處理器的伺服器</text>
+<rect x="20" y="134" width="400" height="50" rx="8" class="s-box b-pc"/><text class="s-key" x="36" y="156">meta-aspeed</text><text class="s-sm" x="36" y="174">BMC 晶片的廠商</text>
+<rect x="20" y="192" width="400" height="50" rx="8" class="s-box b-obmc"/><text class="s-key" x="36" y="214">meta-phosphor</text><text class="s-sm" x="36" y="232">OpenBMC 自己的服務，每塊板子都用</text>
+<rect x="20" y="250" width="400" height="28" rx="8" class="s-box"/><text class="s-key" x="36" y="269">meta-openembedded（四個）</text><text class="s-sm" x="250" y="269">常用的函式庫</text>
+<rect x="20" y="286" width="400" height="34" rx="8" class="s-box"/><text class="s-key" x="36" y="308">meta</text><text class="s-sm" x="90" y="308">openembedded-core：GCC、systemd、編譯的共同做法</text>
+<text class="s-lbl" x="470" y="54">machine：這塊板子有哪些功能，用哪份 device tree</text><text class="s-lbl" x="470" y="74">.bbappend：關掉「不斷電重開主機」</text>
+<text class="s-lbl" x="470" y="164">CPU 是 ARM1176，編譯器要用的參數</text>
+<text class="s-lbl" x="470" y="214">recipe：從哪裡下載、哪個 commit、</text><text class="s-lbl" x="470" y="232">切成哪幾包、每包裝什麼</text>
+<text class="s-lbl" x="470" y="308">inherit meson：怎麼呼叫 meson 和 ninja</text>
+<g stroke="#33466e" stroke-width="1.5"><line x1="424" y1="59" x2="462" y2="59"/><line x1="424" y1="159" x2="462" y2="159"/><line x1="424" y1="217" x2="462" y2="217"/><line x1="424" y1="303" x2="462" y2="303"/></g>
+</svg>
+<figcaption>圖 6.2 — 同一份食譜，每塊板子共用。Romulus 想要不同的地方，寫在自己的 layer，不去改別人的檔案。</figcaption>
+</figure>
+<table>
+<thead><tr><th style="white-space:nowrap">名稱</th><th>負責什麼</th><th>這裡的例子</th><th>像 Qt 專案的</th></tr></thead>
+<tbody>
+<tr><td><strong>recipe</strong><br><code>.bb</code></td><td>一支程式怎麼拿到、怎麼編、裝哪些檔案</td><td><code>phosphor-state-manager_git.bb</code></td><td><code>.pro</code>，再加上「去哪裡下載」和「裝到哪裡」</td></tr>
+<tr><td><strong><code>.bbappend</code></strong></td><td>補充或改掉同名食譜的一部分，原本的檔案不用動</td><td>全部只有兩行，見下面</td><td>沒有對應的。像 <code>include()</code> 反過來：由別人把自己加進來</td></tr>
+<tr><td><strong>layer</strong></td><td>一個目錄，放同一個來源的食譜和設定。要哪些 layer，寫在 <code>bblayers.conf</code></td><td><code>meta-phosphor</code>、<code>meta-romulus</code></td><td><code>subdirs</code> 專案裡的一個子專案</td></tr>
+<tr><td><strong>machine</strong></td><td>一塊板子：CPU、kernel 用哪份 device tree、flash 多大、要哪些功能</td><td><code>romulus.conf</code></td><td><code>mkspecs</code>，但管的是整台機器</td></tr>
+</tbody></table>
+<p>Romulus 對這支服務的全部意見，就是下面兩行。第一行說「我這裡也有要用的檔案，先來這裡找」：</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/openbmc/blob/851a1c4d5605b765f46a49ae054e1ff898a803fe/meta-ibm/meta-romulus/recipes-phosphor/state/phosphor-state-manager_%.bbappend"><code>meta-ibm/meta-romulus/recipes-phosphor/state/phosphor-state-manager_%.bbappend:1–3</code></a> — 整個檔案（openbmc <code>851a1c4</code>）</div><pre data-ext="openbmc"><span class="l" data-n="1">FILESEXTRAPATHS:prepend:romulus := "${THISDIR}/${BPN}:"</span><span class="l" data-n="2"></span><span class="l hl" data-n="3">EXTRA_OEMESON:romulus += "-Dwarm-reboot=disabled"</span></pre></figure>
+<ul>
+<li><strong>檔名 <code>phosphor-state-manager_%.bbappend</code> 的 <code>%</code>：</strong>版本是什麼都套用。</li>
+<li><strong><code>:romulus</code>：</strong>machine 是 Romulus 才算數。layer 被別塊板子拿去用時，不會影響到它。</li>
+<li><strong><code>+=</code> 不是 <code>=</code>：</strong>加在後面，食譜原本的參數還在。</li>
+</ul>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">recipe、<code>.bbappend</code>、layer、machine 各自負責什麼？</p>
+<p>recipe 說一支程式怎麼拿到、怎麼編、裝什麼。layer 是放食譜的目錄，照來源分：共用的一層、晶片廠商一層、板子一層。machine 說這塊板子的 CPU、device tree 和功能。板子想改共用食譜的行為時，在自己的 layer 寫 <code>.bbappend</code>，不改別人的檔案，上游更新時才不會衝突。例如 <code>phosphor-state-manager</code> 的食譜在 <code>meta-phosphor</code>，Romulus 只用一行 <code>EXTRA_OEMESON:romulus</code> 關掉 warm reboot。代價是一個值可能被好幾個地方改過，查的時候我用 <code>bitbake-getvar</code>，它會列出每一次是哪個檔案的哪一行。</p></div>
+
+<h2 id="s5">6.5 不開機，先拆開來比</h2>
+<p>開得了機，只代表最重要的幾支沒壞。少了一個檔案、權限錯了，可能要幾個月後才有人碰到。同一個 commit 編兩次，內容本來就該一樣，所以直接比內容最徹底。</p>
+<h3>先跑一次：比官方的和自己編的</h3>
+<p>官方那一份要和自己編的是同一個 commit。Jenkins 每天會換，所以用這個 repo 留下的：<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51301568621">這一頁</a>最下面的 <code>romulus-image</code>，要登入 GitHub 才能下載，保留到 2027 年 3 月。解壓縮後存成 <code>~/openbmc-lab/official.static.mtd</code>：</p>
+<div class="cmd oe"><pre>sudo apt install squashfs-tools
+"$REPO/tools/image-diff" ~/openbmc-lab/official.static.mtd \
+  ~/openbmc-lab/build/romulus.static.mtd</pre></div>
+<div class="out"><span class="cap">輸出（節錄：「只差編號」有 40 行，只留第一行）</span><pre>不同  kernel/kernel-1  內容，大小都是 11942216，有 24 個 byte 不同 <b class="n">1</b>
+不同  /usr/bin/bmcweb  內容，大小都是 3618332，有 44 個 byte 不同
+只差編號  /usr/bin/buttons  程式碼相同，只有除錯用的編號不同 <b class="n">2</b>
+不同  /usr/bin/phosphor-inventory  內容，大小都是 1161836，有 987436 個 byte 不同
+不同  /usr/lib/libstdc++.so.6.0.36  內容，大小都是 2217792，有 8 個 byte 不同
+已知  /usr/lib/os-release  內容，大小都是 437，有 6 個 byte 不同（BUILD_ID 是編譯的時間）
+不同  /usr/libexec/phosphor-logging/phosphor-log-manager  內容，大小都是 416024，有 321388 個 byte 不同
+每個 byte 都相同的區塊：u-boot、u-boot-env、rwfs <b class="n">3</b>
+檔案系統：總共 2658 個，2613 個相同，40 個只差編號，5 個不同 <b class="n">4</b>
+名單以外的不同：5 個 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>已知名單上的，後面是原因。kernel 是解開之後才比的。</span></li>
+<li><b class="n">2</b><span>除錯資訊打包時拿掉了，只留下「它是哪一份」的編號（build ID）。程式碼每個 byte 都相同，執行起來沒有差別。</span></li>
+<li><b class="n">3</b><span>開機程式、它的設定，和空的可寫區。</span></li>
+<li><b class="n">4</b><span><strong class="good">2,658 個檔案和目錄，2,613 個連一個 byte 都沒差，</strong>一個都沒有少，權限和擁有者也都相同。</span></li>
+<li><b class="n">5</b><span>工具的結束碼看這一行：名單以外有任何不同，就不是 0。</span></li>
+</ol>
+<h3>一個 32 MiB 的檔案，裡面有五塊</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 214" role="img" aria-label="32 MiB 的 flash 依序是 u-boot、環境變數、kernel、唯讀的根目錄 rofs、可寫的 rwfs">
+<rect x="20" y="40" width="96" height="84" class="s-box b-linux"/><text class="s-key" x="68" y="70" text-anchor="middle">u-boot</text><text class="s-sm" x="68" y="92" text-anchor="middle">開機程式</text><text class="s-sm" x="68" y="110" text-anchor="middle">384 KiB</text>
+<rect x="116" y="40" width="70" height="84" class="s-box"/><text class="s-key" x="151" y="70" text-anchor="middle">env</text><text class="s-sm" x="151" y="92" text-anchor="middle">它的設定</text><text class="s-sm" x="151" y="110" text-anchor="middle">128 KiB</text>
+<rect x="186" y="40" width="190" height="84" class="s-box b-linux"/><text class="s-key" x="281" y="70" text-anchor="middle">kernel</text><text class="s-sm" x="281" y="92" text-anchor="middle">kernel、device tree、</text><text class="s-sm" x="281" y="110" text-anchor="middle">先跑的小根目錄</text>
+<rect x="376" y="40" width="364" height="84" class="s-box b-obmc"/><text class="s-key" x="558" y="70" text-anchor="middle">rofs</text><text class="s-sm" x="558" y="92" text-anchor="middle">唯讀的根目錄，squashfs</text><text class="s-sm" x="558" y="110" text-anchor="middle">所有的服務都在這裡</text>
+<rect x="740" y="40" width="140" height="84" class="s-box"/><text class="s-key" x="810" y="70" text-anchor="middle">rwfs</text><text class="s-sm" x="810" y="92" text-anchor="middle">可以寫的部分</text><text class="s-sm" x="810" y="110" text-anchor="middle">剛編好時是空的</text>
+<g fill="#a9b7d6"><text class="s-mono" x="20" y="30">0</text><text class="s-mono" x="116" y="30" text-anchor="middle">384</text><text class="s-mono" x="186" y="30" text-anchor="middle">512</text><text class="s-mono" x="376" y="30" text-anchor="middle">4864</text><text class="s-mono" x="740" y="30" text-anchor="middle">28672</text><text class="s-mono" x="880" y="30" text-anchor="end">32768 KiB</text></g>
+<text class="s-lbl" x="20" y="164">u-boot、env、rwfs：每個 byte 比</text><text class="s-sm" x="20" y="186">kernel：拆成裡面的三個檔案，解開再比</text><text class="s-lbl" x="376" y="164">rofs：先拆開，再一個檔案一個檔案比</text>
+<text class="s-sm" x="376" y="186">整塊比只會得到「不同」。拆開才知道是哪個檔案，才查得出原因</text>
+</svg>
+<figcaption>圖 6.3 — 一個 <code>.static.mtd</code> 的內容，沒有照比例畫。每一塊從哪裡開始是寫死的，所以不用開機也切得開。</figcaption>
+</figure>
+<p>kernel 那一塊是壓縮過的。直接比，445 萬個 byte 裡有 411 萬個不同；解開再比，1,194 萬個裡只差 24 個。執行檔也一樣，要先把編號遮掉，剩下的才是程式碼：</p>
+<figure class="code"><div class="cap"><code>tools/image-diff:220–236</code> — 把 ELF 裡的編號清成 0，再拿去比</div><pre data-src="tools/image-diff" data-a="220" data-b="236"><span class="l" data-n="220">def without_numbers(data):</span><span class="l" data-n="221">    """把 ELF 裡的那兩塊清成 0。不是 32 位元 little-endian 的 ELF，或看不懂，就原封不動"""</span><span class="l" data-n="222">    if data[:6] != b"\x7fELF\1\1":</span><span class="l" data-n="223">        return data</span><span class="l" data-n="224">    result = bytearray(data)</span><span class="l" data-n="225">    try:</span><span class="l" data-n="226">        table, = struct.unpack_from("&lt;I", data, 32)</span><span class="l" data-n="227">        size, total, names = struct.unpack_from("&lt;HHH", data, 46)</span><span class="l" data-n="228">        <span class="c"># 每一筆的前六個數字：名稱、種類、旗標、位址、在檔案的哪裡、多長</span></span><span class="l" data-n="229">        sections = [struct.unpack_from("&lt;6I", data, table + i * size) for i in range(total)]</span><span class="l" data-n="230">        for name, _, _, _, offset, length in sections:</span><span class="l" data-n="231">            start = sections[names][4] + name</span><span class="l hl" data-n="232">            if data[start:data.index(b"\0", start)] in NUMBERS and offset + length &lt;= len(data):</span><span class="l hl" data-n="233">                result[offset:offset + length] = bytes(length)</span><span class="l" data-n="234">    except (struct.error, IndexError, ValueError):</span><span class="l" data-n="235">        return data</span><span class="l" data-n="236">    return bytes(result)</span></pre></figure>
+<p>ELF 是 Linux 執行檔的格式，裡面分成一段一段，叫 section：<code>.text</code> 放程式碼，<code>.note.gnu.build-id</code> 放編號。檔案後面有一張表，寫著每一段叫什麼、從哪裡開始、多長。</p>
+<h3>不同的每一個，都要說得出原因</h3>
+<table>
+<thead><tr><th>不同的</th><th>差多少</th><th>原因</th><th>怎麼知道的</th></tr></thead>
+<tbody>
+<tr><td><code>os-release</code></td><td>6 個 byte</td><td><code>BUILD_ID</code> 是編譯的時間</td><td>打開來看</td></tr>
+<tr><td><code>phosphor-log-manager</code>、<code>phosphor-inventory</code></td><td>大部分的 byte</td><td>產生程式碼的 Python 用 <code>os.walk()</code> 找 YAML，沒有排序。順序跟著那台機器的檔案系統走，同樣的函式就排成不同的順序</td><td>讀原始碼，再換一台機器重編，順序又變了</td></tr>
+<tr><td>40 支「只差編號」的</td><td>各 23 或 24 個 byte</td><td>同一個原因的連鎖反應：它們都引用那支 Python 產生的標頭檔。內容排序不同，行號就不同，除錯資訊和編號跟著變</td><td>挑三支重編：用原本的標頭檔，每個 byte 都相同；換成重新產生的，就只差編號</td></tr>
+<tr><td><code>bmcweb</code>、<code>libstdc++</code>、kernel</td><td>程式碼 44、8、4 個 byte</td><td>編譯器排指令的順序、選的暫存器或 stack 上的位置不同</td><td>看那幾個 byte。在另一台 GitHub 的機器重編 <code>bmcweb</code>，每個 byte 都相同，所以推論和官方的編譯環境有關，沒有再往下查</td></tr>
+<tr><td>kernel 外面那層解壓縮的程式</td><td>60 個 byte</td><td>kernel 差了幾個 byte，壓縮後的長度就不同。排在它後面的東西跟著移，程式裡記的位址也要改</td><td>每個不同的數字，都剛好多 1,320 或 1,324，和多出來的長度一樣</td></tr>
+</tbody></table>
+<p>前三列加起來，45 個檔案裡解釋了 43 個，<strong>其中 42 個只是因為兩支腳本少寫了 <code>sorted()</code></strong>（40 支裡只試了三支，其他的推論相同）。這種「誰來編都一樣」的性質叫 reproducible build：做得到的話，任何人都能重編一次，確認拿到的韌體沒有被動過手腳。這個發現記在 ROADMAP 的後續清單，Step 18 可以拿去送上游。</p>
+<p>查清楚的寫進名單，並限制最多可以差幾個 byte，下次多差一點就會跳出來：</p>
+<figure class="code"><div class="cap"><code>image/known-differences:4–15</code> — 路徑、上限、原因。- 是不限</div><pre data-src="image/known-differences" data-a="4" data-b="15"><span class="l" data-n="4">/usr/lib/os-release 14 BUILD_ID 是編譯的時間</span><span class="l" data-n="5"></span><span class="l" data-n="6"><span class="c"># 指令相同，只是編譯器排的順序、選的暫存器或放在 stack 的位置不同。</span></span><span class="l" data-n="7"><span class="c"># 在兩台 GitHub 的機器上各編一次 bmcweb，每個 byte 都一樣，所以和官方的編譯環境有關</span></span><span class="l" data-n="8">kernel/kernel-1 32 編譯器的選擇不同，其中 20 個 byte 是 build ID</span><span class="l" data-n="9">kernel/kernel-1/解壓縮程式 80 壓縮後的長度不同，寫在裡面的位址跟著移</span><span class="l" data-n="10">/usr/bin/bmcweb 64 編譯器的選擇不同</span><span class="l" data-n="11">/usr/lib/libstdc++.so.6.* 16 編譯器的選擇不同</span><span class="l" data-n="12"></span><span class="l" data-n="13"><span class="c"># 產生程式碼的工具用 os.walk() 找 YAML，沒有排序，順序跟著那台機器的檔案系統走</span></span><span class="l" data-n="14">/usr/libexec/phosphor-logging/phosphor-log-manager - elog-gen.py 產生的順序不固定</span><span class="l" data-n="15">/usr/bin/phosphor-inventory - pimgen.py 產生的順序不固定</span></pre></figure>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">怎麼證明你編出來的韌體，和正式版的行為一樣？</p>
+<p>分三層。先用同一個 commit 編，排除原始碼的差異。再拆開來比每一個檔案，2,658 個裡 2,613 個完全相同，剩下的每一個都查出原因，或至少看清楚差在哪裡。最後開機：輪流各開三次比時間，把原本的功能測試原封不動跑一次。只開機不夠，因為少一個檔案不一定馬上看得出來。過程中查到，大部分差異來自兩支產生程式碼的腳本沒有排序，每台機器的順序就不同。邊界是：我沒有查出編譯器為什麼在三個檔案上做了不同的選擇，只確認了差的是幾個指令。</p></div>
+<h2 id="s6">6.6 改一行，看它出現在 BMC 上</h2>
+<h3>先跑一次：拿出原始碼，改完再編</h3>
+<p>還是在 6.4 的那個 shell 裡，用 devtool 把原始碼拿出來。改的是 Step 1 就在等的那支服務，讓它登記好名稱之後說一句話。拿出來的是一個普通的 git repo，用什麼編輯器改都行，這裡直接套上改好的：</p>
+<div class="cmd oe"><pre>devtool modify phosphor-state-manager
+git -C workspace/sources/phosphor-state-manager apply "$REPO/image/hello.patch"
+git -C workspace/sources/phosphor-state-manager diff</pre></div>
+<div class="out"><span class="cap">最後一行指令的輸出</span><pre>diff --git a/bmc_state_manager_main.cpp b/bmc_state_manager_main.cpp
+index a0afe87..bba0ed6 100644
+--- a/bmc_state_manager_main.cpp
++++ b/bmc_state_manager_main.cpp
+@&#64; -2,6 +2,7 @&#64;
+ 
+ #include "bmc_state_manager.hpp"
+ 
++#include &lt;phosphor-logging/lg2.hpp&gt; <b class="n">1</b>
+ #include &lt;sdbusplus/bus.hpp&gt;
+ 
+ using BMCState = sdbusplus::server::xyz::openbmc_project::state::BMC;
+@&#64; -23,6 +24,8 @&#64; int main()
+ 
+     bus.request_name(BMCState::interface);
+ 
++    lg2::info("Hello World"); <b class="n">2</b>
++
+     while (true)
+     {
+         bus.process_discard();</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>lg2</code> 是 OpenBMC 記 log 的函式庫，寫進 systemd 的 journal，地位像 <code>qInfo()</code>。</span></li>
+<li><b class="n">2</b><span>放在 <code>request_name()</code> 後面。印得出來，就代表它已經在 D-Bus 上登記好名稱。</span></li>
+</ol>
+<p>再編一次。只有這支服務和裝著它的 image 要重做：</p>
+<div class="cmd oe"><pre>time bitbake obmc-phosphor-image</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留統計）</span><pre>Sstate summary: Wanted 642 Local 581 Mirrors 0 Missed 61 Current 2854 (90% match, 98% complete) <b class="n">1</b>
+NOTE: Tasks Summary: Attempted 6705 tasks of which 6573 didn't need to be rerun and all succeeded. <b class="n">2</b>
+real	5m57.545s <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>要重新準備的有 642 項，581 項在快取裡。真的要重做的只有 61 項。</span></li>
+<li><b class="n">2</b><span>6,705 個 task 裡，132 個真的跑了。</span></li>
+<li><b class="n">3</b><span>大多花在重編這支服務，和重新組根目錄、壓縮。</span></li>
+</ol>
+<p>開機，在它給的 shell 裡看 journal，看完離開：</p>
+<div class="cmd oe"><pre>"$REPO/scripts/boot-bmc.sh" \
+  tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd -- bash</pre></div>
+<div class="cmd in"><pre>bmc() {
+  sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+bmc journalctl --no-pager -u xyz.openbmc_project.State.BMC.service</pre></div>
+<div class="out"><span class="cap">輸出（節錄：拿掉 JSON 那幾行，太長的一行縮成 ...）</span><pre>Dec 23 14:31:52 romulus systemd[1]: Starting Phosphor BMC State Manager...
+Dec 23 14:31:53 romulus phosphor-bmc-state-manager[328]: Setting the BMCState field to xyz.openbmc_project.State.BMC.BMCState.No ...
+Dec 23 14:31:54 romulus phosphor-bmc-state-manager[328]: Hello World <b class="n">1</b>
+Dec 23 14:31:54 romulus systemd[1]: Started Phosphor BMC State Manager.
+Dec 23 14:31:59 romulus phosphor-bmc-state-manager[328]: BMC_READY <b class="n">2</b>
+Dec 23 14:31:59 romulus phosphor-bmc-state-manager[328]: Setting the BMCState field to xyz.openbmc_project.State.BMC.BMCState.Re ...</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span class="good"><strong>你改的那一行，在 BMC 上執行了。</strong></span></li>
+<li><b class="n">2</b><span>幾秒後，同一支服務說 BMC 準備好了。Step 1 的腳本等的就是這一刻。</span></li>
+</ol>
+<div class="cmd in"><pre>exit</pre></div>
+<div class="box"><h4>devtool 做了什麼：又是一個 .bbappend</h4>
+<p>它建了一個叫 <code>workspace</code> 的 layer，在裡面替這支服務寫了一份 <a href="#s4"><code>.bbappend</code></a>，只說一件事：原始碼不用下載，用這個目錄的。</p>
+<div class="cmd oe"><pre>grep EXTERNALSRC workspace/appends/phosphor-state-manager_git.bbappend</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>EXTERNALSRC:pn-phosphor-state-manager = ".../build/romulus/workspace/sources/phosphor-state-manager"</pre></div>
+<p>所以要還原，只要收掉那份 <code>.bbappend</code>。<strong class="warn">忘了收的話，之後編的都是你改過的版本。</strong><code>scripts/build-image.sh</code> 會檢查，有沒收掉的就不編。</p>
+<div class="cmd oe"><pre>devtool reset phosphor-state-manager</pre></div>
+<p>你的修改還在，搬到 <code>workspace/attic/sources/</code>。</p></div>
+<p>以上這些，<code>scripts/build-image.sh -H ~/openbmc-lab/build</code> 會一次做完，產生 <code>romulus-hello.static.mtd</code>。</p>
+
+<h2 id="s7">6.7 驗收：前幾步的檢查，一個字都不改</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>在同一個 shell 回到 repo。先編 Hello World 版，再比三個 image，驗收約 17 分鐘。在 GitHub 上編的話，三個 image 都有了，在 repo 的根目錄從第三行開始：</p>
+<div class="cmd"><pre>cd "$REPO"
+scripts/build-image.sh -H ~/openbmc-lab/build &gt; /dev/null
+sudo apt install qemu-system-arm sshpass ipmitool curl
+scripts/accept-step06.sh qemu-system-arm ~/openbmc-lab/official.static.mtd \
+  ~/openbmc-lab/build/romulus.static.mtd \
+  ~/openbmc-lab/build/romulus-hello.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（等驗收）</pre></div>
+<ul class="notes">
+<li><b class="n">1</b><span>Step 1 的 <code>boot-bmc.sh</code> 沒改，只換 image。</span></li>
+<li><b class="n">2</b><span>前後兩個數字是三次裡最快和最慢的，單位是秒。</span></li>
+<li><b class="n">3</b><span>6.5 的比較。不同的都在名單上，才算符合。</span></li>
+<li><b class="n">4</b><span>前幾步的驗收腳本，也只換 image。</span></li>
+<li><b class="n">5</b><span>只看改過的有沒有不夠：沒改過的那份也要確認沒有。</span></li>
+<li><b class="n">6</b><span>兩個自己編的 image 互比，<strong>只有那一支服務不同</strong>。</span></li>
+</ul>
+<h3>怎麼比「一樣快」</h3>
+<p>QEMU 開機的時間跟著你的電腦走，每次也不同，所以不能拿官方文件上的數字比。這裡在同一台機器上輪流開：</p>
+<figure class="code"><div class="cap"><code>scripts/accept-step06.sh:101–104</code> — 官方一次、自己編的一次，重複三輪</div><pre data-src="scripts/accept-step06.sh" data-a="101" data-b="104"><span class="l" data-n="101">for ((i = 1; i &lt;= RUNS; i++)); do</span><span class="l hl" data-n="102">    boot official "$OFFICIAL" &amp;&amp; official=$((official + 1))</span><span class="l hl" data-n="103">    boot own "$OWN" &amp;&amp; own=$((own + 1))</span><span class="l" data-n="104">done</span></pre></figure>
+<p>自己編的每一次，都要落在官方那三次的範圍裡，前後多給一點：登入提示 2.5 秒，Ready 15 秒，數字來自 Step 1 量到的浮動。在兩台 GitHub 機器上量到的：</p>
+<table>
+<tr><th>QEMU</th><th>量到哪裡</th><th>官方</th><th>自己編的</th></tr>
+<tr><td rowspan="2">11.0.2，Jenkins 的</td><td>登入提示</td><td>70.0 到 71.5 秒</td><td>69.5 到 72.5 秒</td></tr>
+<tr><td>Ready</td><td>83.6 到 101.7 秒</td><td>84.2 到 88.2 秒</td></tr>
+<tr><td rowspan="2">8.2.2，Ubuntu 的</td><td>登入提示</td><td>60.9 到 64.9 秒</td><td>61.9 到 65.9 秒</td></tr>
+<tr><td>Ready</td><td>74.7 到 75.1 秒</td><td>73.9 到 77.2 秒</td></tr>
+</table>
+<p>101.7 秒是整輪的第一次開機。<strong>先開完三次官方的再開自己的，就會以為自己編的比較快。</strong></p>
+
+<h2 id="s8">6.8 常見錯誤</h2>
+<div class="traps">
+<section><h4>照文件關掉 AppArmor 的限制，編完就忘了</h4><dl><dt>症狀</dt><dd>沒有症狀</dd><dt>後果</dt><dd>設定寫在 <code>/etc/sysctl.d/</code>，重開機之後還在，整台電腦一直少一層防護</dd><dt>正解</dt><dd>只放行 BitBake，或不在這台編。見 <a href="#s2">6.2</a></dd></dl></section>
+<section><h4>AppArmor 設定寫了連結的路徑</h4><dl><dt>症狀</dt><dd><code>bitbake</code> 可以，<code>devtool modify</code> 說 <code>Operation not permitted</code></dd><dt>後果</dt><dd>以為 devtool 壞了</dd><dt>正解</dt><dd>最上層的 <code>scripts</code> 是連結，要寫它指到的 <code>upstream-layers/openembedded-core/scripts</code>。寫這份設定時踩到的</dd></dl></section>
+<section><h4>為了省時間，用 <code>git clone --depth 1</code></h4><dl><dt>症狀</dt><dd><code>fatal: No names found, cannot describe anything</code></dd><dt>後果</dt><dd>版本號由 <code>git describe</code> 算，少了 tag 就算不出來，和官方的對不起來</dd><dt>正解</dt><dd>完整的 clone，在 GitHub 的機器上只要 10 秒</dd></dl></section>
+<section><h4>壓縮過的東西直接比</h4><dl><dt>症狀</dt><dd>kernel 那一塊 4,456,448 個 byte，有 4,116,437 個不同</dd><dt>後果</dt><dd>以為 kernel 整個不一樣</dd><dt>正解</dt><dd>解開再比，只差 24 個。第一版的 <code>image-diff</code> 就是這樣報的</dd></dl></section>
+<section><h4>忘了 <code>devtool reset</code></h4><dl><dt>症狀</dt><dd>什麼都沒改，編出來的 image 卻有 Hello World</dd><dt>後果</dt><dd>把改過的當成原版，拿去當基線</dd><dt>正解</dt><dd><code>devtool status</code> 看還有哪些沒收</dd></dl></section>
+<section><h4>編譯的指令後面接 <code>| tee</code></h4><dl><dt>症狀</dt><dd>編譯失敗，CI 卻是綠的</dd><dt>後果</dt><dd>管線的結束碼是最後那個指令的，<code>tee</code> 永遠成功</dd><dt>正解</dt><dd><code>set -o pipefail</code>。寫這一步的 workflow 時差點漏掉</dd></dl></section>
+</div>
+
+<h2 id="s9">6.9 小結與下一步</h2>
+<ul>
+<li>recipe 說一支程式怎麼編，layer 照來源分開放，machine 說這塊板子長什麼樣子，<code>.bbappend</code> 讓你不用改別人的檔案。</li>
+<li>第一次編很久，之後靠 shared state 快取，只重做材料變了的部分。</li>
+<li>同一個 commit 編兩次，差異應該小到每一個都說得出原因。看差在哪裡，不是只看差多少。</li>
+<li>devtool 把原始碼拿出來給你改，用完要 <code>devtool reset</code>。</li>
+</ul>
+<p><strong>目前的限制：</strong>只在 QEMU 上比過，沒有真的 Romulus 可以試。自己寫的東西還沒有進到 image 裡：Hello World 是改別人的程式。Step 7 會建立自己的 layer，寫一份自己的 recipe，讓 Step 5 的開機計數器在 BMC 上自動啟動。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>。編譯在 GitHub 的機器上跑，沒有在一般的筆電上編過。之後的 step 可能會改這些腳本，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>你想讓 Romulus 的某支服務多一個編譯選項，要改 <code>meta-phosphor</code> 裡的 recipe 嗎？</summary><p>不要。在 Romulus 自己的 layer 寫一份同名的 <code>.bbappend</code>，用 <code>:romulus</code> 限定只對這塊板子有效。改共用的 recipe，會影響每一塊板子，上游更新時也會衝突。</p></details>
+<details><summary>改了 <code>phosphor-state-manager</code> 的一行，為什麼 kernel 不用重編，image 卻要重做？</summary><p>kernel 的材料沒有變，簽章一樣，直接用快取。image 的材料包含這支服務的套件，它變了，所以組根目錄和後面的步驟都要重做。</p></details>
+<details><summary>一支程式兩次編出來只差 24 個 byte，可以說它們「一樣」嗎？</summary><p>要看差在哪裡。差在 build ID 和除錯檔的檢查碼，執行起來完全相同。差在 <code>.text</code>，也就是程式碼，就算只有 8 個 byte 也要查。</p></details>
+<details><summary>為什麼兩個 image 要輪流開機，不是先開完三次官方的，再開三次自己的？</summary><p>同一台機器也會忽快忽慢。輪流開，變慢時兩邊都會碰到；分開量的話，可能剛好全算到其中一邊頭上。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step05.html">← Step 5</a><span class="off">Step 7 →</span></nav>
+</div>
+</body>
+</html>

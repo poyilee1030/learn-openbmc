@@ -303,7 +303,7 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
 - [x] Step 3 和 Step 4 的測試在這個 image 上全過
 - [x] `journalctl` 看得到 Hello World 訊息
 
-**結果：** 〔〕數據在 [docs/baseline.md](docs/baseline.md#step-6自己編出-image)，教學頁是 [docs/step06.html](docs/step06.html)。
+**結果：** 編得出來，也和官方的行為一致：開機時間在容差內，Step 3 和 Step 4 的驗收一個字不改全過。拆開來比，2,658 個檔案和目錄裡 2,613 個每個 byte 都相同，其他的都知道差在哪裡；42 個是因為兩支產生程式碼的工具沒有排序。數據在 [docs/baseline.md](docs/baseline.md#step-6自己編出-image)，教學頁是 [docs/step06.html](docs/step06.html)。
 
 ---
 
@@ -642,6 +642,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
 | Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
+| Step 6 在免費 runner 上編 Romulus，沿用 `evb-ast2600` 的快取 | ✅ 一次編成，158 分鐘。有自己的快取之後，重編只要 4 分鐘 |
 | Step 6、8 在免費 runner 上編 `evb-ast2600` | ✅ 第 4 次編成。從零開始要超過免費 runner 的時間上限，靠快取分幾次才編完，見下方說明 |
 | Step 8 用編好的 `evb-ast2600` 開機，QEMU 8.2.2 | ⚠️ 62 秒出現登入畫面，Web UI 打得開，但 800 秒內沒有到 Ready，見下方說明 |
 | Step 8 的感測器路徑 | ✅ 在 QEMU 設 42、25、61.5 度，sysfs、D-Bus、Redfish 都讀到同樣的值 |

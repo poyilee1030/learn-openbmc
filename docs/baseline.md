@@ -409,7 +409,7 @@ GitHub 的 4 核心機器：
 | 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
 | openbmc | `851a1c4d56`，寫在 [`image/openbmc.commit`](../image/openbmc.commit) |
 | 官方的 image | Jenkins 用同一個 commit 編的 `3.2.0-dev-412-g851a1c4d56`，SHA-256 `f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51301568621)，到 2027-03-23 |
-| 自己編的 image | SHA-256 `23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51325128729)，到 2027-03-23 |
+| 自己編的 image | SHA-256 `23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51364178313)，到 2027-03-23 |
 
 ### 編譯時間和磁碟
 
