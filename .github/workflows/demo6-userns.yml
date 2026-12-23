@@ -21,15 +21,18 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake; sudo aa-status | grep -A3 openbmc
           sysctl kernel.apparmor_restrict_unprivileged_userns
       - timeout-minutes: 5
+        shell: bash {0}
         run: |
           cd ~/bb/openbmc && . setup romulus > /dev/null
           bitbake quilt-native > ~/1.log 2>&1 < /dev/null; echo "rc $?"; tail -6 ~/1.log; ps axZ | grep -i bitbake | cut -c1-150 | head -5
       - timeout-minutes: 8
+        shell: bash {0}
         run: |
           cd ~/bb/openbmc && . setup romulus > /dev/null
-          (sleep 200; ps axfZ | cut -c1-170 | tail -40) &
-          timeout 300 devtool modify quilt-native > ~/2.log 2>&1 < /dev/null; echo "rc $?"; cut -c1-300 ~/2.log | tail -20
+          ls -d conf
+          timeout 300 devtool modify phosphor-state-manager > ~/2.log 2>&1 < /dev/null; echo "rc $?"; cut -c1-300 ~/2.log | tail -20
       - if: always()
+        shell: bash {0}
         run: |
           D=~/bb/openbmc
           unshare -Urn true; echo "unshare from a normal shell: $?"
