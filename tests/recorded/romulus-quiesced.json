@@ -4,7 +4,12 @@
     "sha256": "f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4",
     "qemu": "8.2.2",
     "date": "2026-12-23",
-    "when": "執行 obmcutil poweron 之後 5 分鐘"
+    "when": "執行 obmcutil poweron，等狀態 40 秒沒有再變",
+    "obmcutil state": [
+      "CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready",
+      "CurrentPowerState   : xyz.openbmc_project.State.Chassis.PowerState.Off",
+      "CurrentHostState    : xyz.openbmc_project.State.Host.HostState.Quiesced"
+    ]
   },
   "redfish": {
     "/redfish/v1": {
@@ -76,7 +81,7 @@
       "TelemetryService": {
         "@odata.id": "/redfish/v1/TelemetryService"
       },
-      "UUID": "799c8262-0a16-46fb-8e89-27103986fba6",
+      "UUID": "ed1e0200-1e0a-4a2d-b75e-4c0dd7b97e42",
       "UpdateService": {
         "@odata.id": "/redfish/v1/UpdateService"
       }
@@ -133,14 +138,21 @@
       },
       "BootProgress": {
         "LastState": "None",
-        "LastStateTime": "2026-12-23T06:54:53.542004+00:00"
+        "LastStateTime": "2026-12-23T07:18:44.146401+00:00"
       },
       "Description": "Computer System",
       "FabricAdapters": {
         "@odata.id": "/redfish/v1/Systems/system/FabricAdapters"
       },
+      "HostWatchdogTimer": {
+        "FunctionEnabled": false,
+        "Status": {
+          "State": "Enabled"
+        },
+        "TimeoutAction": "ResetSystem"
+      },
       "Id": "system",
-      "LastResetTime": "2026-12-23T06:54:07+00:00",
+      "LastResetTime": "2026-12-23T07:17:55+00:00",
       "Links": {
         "Chassis": [
           {
