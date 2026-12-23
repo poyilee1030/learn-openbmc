@@ -346,56 +346,31 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
 - [dbus-sensors README](https://github.com/openbmc/dbus-sensors/blob/master/README.md)
 - [Sensor architecture](https://github.com/openbmc/docs/blob/master/architecture/sensor-architecture.md)：講的是較早的 phosphor-hwmon，但 D-Bus 上的樣子大致相同
 
-**這一步換用 `evb-ast2600`：** QEMU 和 kernel device tree 都在它的 I2C bus 8、位址 `0x4d` 放了一顆溫度感測器，image 也包含 Web UI。官方 Jenkins 目前沒有提供這個 machine 的 image，要自己編。
+**這一步換用 `evb-ast2600`：** QEMU 和 kernel device tree 都在它的 I2C bus 8、位址 `0x4d` 放了一顆溫度感測器，image 也包含 Web UI。官方 Jenkins 目前沒有提供這個 machine 的 image，要自己編，或從 [Actions](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step08-build.yml) 下載 `evb-learn`。
 
-1. `. setup evb-ast2600` 後，在 `conf/local.conf` 加上：
+**先跑一次**（✅ 實測）
 
-   ```bash
-   VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
-   VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
-   SIGNING_KEY = "/home/<你的帳號>/openbmc-keys/evb-lab.pem"
-   ```
+```bash
+scripts/build-image.sh -E ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42 25 61.5
+```
 
-   最後一行是簽 image 用的私鑰，要先自己產生一把。沒設的話，編到最後打包時會停下來（見[實測紀錄](#實測紀錄)）。私鑰放在 repo 外面，不要 commit：
-
-   ```bash
-   mkdir -p ~/openbmc-keys
-   openssl genrsa -out ~/openbmc-keys/evb-lab.pem 2048
-   chmod 600 ~/openbmc-keys/evb-lab.pem
-   ```
-
-2. 編好後開機，`-M` 換成 `ast2600-evb`，拿掉 `-m 256`。實測時 BMC 狀態停在 `NotReady`，但不影響這一步，看到登入畫面就能往下做。
-3. 在 BMC 上建立 `/etc/entity-manager/configurations/qemu.json`，再執行 `systemctl restart xyz.openbmc_project.EntityManager.service`：
-
-   ```json
-   {
-     "Exposes": [
-       {
-         "Address": "0x4d",
-         "Bus": 8,
-         "Name": "QEMU Temp",
-         "Type": "TMP75"
-       }
-     ],
-     "Name": "QEMU Board",
-     "Probe": "TRUE",
-     "Type": "Board"
-   }
-   ```
-
-4. 按 `Ctrl+a` 再按 `c` 進 QEMU monitor，用 `info qom-tree` 找到 `tmp105` 的路徑，再執行 `qom-set <路徑> temperature 42000`（單位是千分之一度）。
+`-E` 會換成 `dbus-sensors` 和 `entity-manager`，並產生一把簽 image 用的私鑰，放在 `~/openbmc-lab/build/signing`。openbmc 附的那把是公開的，這個 machine 不准用（見[實測紀錄](#實測紀錄)）。私鑰不要 commit。
 
 **內容**
 
-- [ ] 腳本：透過 QEMU 的 QMP 介面改溫度，不靠手動輸入
-- [ ] JSON 設定檔收進自己的 layer，不只留在 BMC 上
-- [ ] 測試先寫：設定三個溫度，每一層的值都要落在感測器解析度的誤差內
+- [x] 腳本：透過 QEMU 的 QMP 介面改溫度，不靠手動輸入：[`tools/sensor-path`](tools/sensor-path)
+- [x] JSON 設定檔收進自己的 layer，不只留在 BMC 上：[`qemu-ast2600-evb.json`](meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json)
+- [x] 測試先寫：設定三個溫度，每一層的值都要落在感測器解析度的誤差內。做得比這嚴：算出 0.5 度一格往下捨去的值，每一層都要剛好是它
+- [x] 找出 `evb-ast2600` 為什麼一直 `NotReady`，並修好。在教學頁的 8.8
 
 **驗收標準**
 
-- [ ] 量測端是 Redfish：`Chassis` 底下的 `Sensors` 讀到新的溫度
-- [ ] 中間三層也各量一次：sysfs 的 `temp1_input`、D-Bus 的 `Value`、Redfish 的 `Reading`
-- [ ] 記下從改溫度到 Redfish 更新要幾秒
+- [x] 量測端是 Redfish：`Chassis` 底下的 `Sensors` 讀到新的溫度
+- [x] 中間三層也各量一次：sysfs 的 `temp1_input`、D-Bus 的 `Value`、Redfish 的 `Reading`
+- [x] 記下從改溫度到 Redfish 更新要幾秒
+
+〔結果〕
 
 ---
 
@@ -668,13 +643,13 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 
 **編好的 `evb-ast2600` 開機後**
 
-- **沒有到 Ready：** 等了 800 秒，`obmcutil state` 仍是 `NotReady`。log 裡 `Phosphor LED Group Management Daemon` 約每 110 秒啟動失敗一次，可能就是它擋住的，還沒確認。登入、Redfish、Web UI 和感測器不受影響。
+- **沒有到 Ready：** 等了 800 秒，`obmcutil state` 仍是 `NotReady`。log 裡 `Phosphor LED Group Management Daemon` 約每 110 秒啟動失敗一次，可能就是它擋住的，還沒確認。（2026-12-24 確認：是兩個原因的其中一個，見[後續清單](#後續清單)。）登入、Redfish、Web UI 和感測器不受影響。
 - **感測器：** 照 [Step 8](#step-8一顆感測器從硬體走到-redfish) 的 JSON 和 `qom-set` 做，`tmp105` 在 `/machine/unattached/device[20]`。
 - **image 在哪裡：** [第 4 次執行的頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51261520491)最下面的 Artifacts，保留到 2027-03-23，要登入 GitHub 才能下載。SHA-256 `b132f10370ccd636f8c52c97163270f9ad780bde67a1c65b90a0d0669e60f0c1`。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 7 到 16 的練習（Step 8 只測過指令，見上表）、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 9 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -719,6 +694,12 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-24 | 次數檔放 `/var/lib/boot-counter`，不放清掉可寫區時會留下來的 `/var/lib/obmc` | 可寫區清掉就是重新開始，次數也該從頭數 |
 | 2026-12-24 | 斷電用 QEMU 的 `blklogwrites` 逐筆還原，不用隨機的時間點砍 | 每個位置都試得到，也能重現。Step 5 試過，隨機砍很難碰到危險的那一刻 |
 | 2026-12-24 | Step 7 比開機時間用中位數，不比最慢的一次 | 同一個 image 每次開機本來就可以差十幾秒，第一次完整驗收碰到一次特別慢的，紅了一項。另外各開 60 次，平均只差 0.9 秒。每一次的秒數照樣印出來 |
+| 2026-12-24 | `evb-ast2600` 也用 `851a1c4d56` 編，不用之前那個 image 的 `6a1fa23` | 和 Romulus 同一個 commit，兩台的行為不同時，不會是原始碼不同造成的 |
+| 2026-12-24 | 感測器的設定和 `NotReady` 的修正都放在 `meta-learn`，用 `:evb-ast2600` 限定 | 一個 layer 就好，Romulus 的 image 每個 byte 都不變，編譯時會比 |
+| 2026-12-24 | 沒有人提供的電源控制用 mask 遮掉「等」，不寫假的來騙它 | 假的會讓後面每一支服務都以為有電源可以控制。遮掉之後，結論是「問不到，當成沒開」，和事實相符 |
+| 2026-12-24 | 簽章用的私鑰，檔名帶公鑰的 SHA-256 | BitBake 用檔名判斷是不是同一把。名稱固定的話，換了私鑰會沿用快取裡舊的公鑰 |
+| 2026-12-24 | 比溫度時要剛好等於算出來的那一格，不用「誤差在 0.5 度內」 | 差一格就是有一層算錯，用誤差比會放過去 |
+| 2026-12-24 | `boot-bmc.sh` 一律開 QMP，路徑用環境變數 `BMC_QMP` 給 `--` 後面的指令 | 之後的 step 也要改模擬的硬體。socket 在暫存目錄裡，只有自己連得到 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -730,8 +711,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [x] Step 7：斷電只推論過，沒有實測。放進 image 之後，可以在呼叫 `Reset` 的途中直接關掉 QEMU，再開機看次數檔（Step 5 發現）。**結果：** 每一筆 flash 寫入之間都試過，次數不是舊的就是新的，沒有壞過
 - [x] Step 7：sdbusplus 的 `request_name()` 會把名稱從舊的那一支搶過來，兩支都不會報錯。`Type=dbus` 的服務被搶走名稱時，systemd 會怎麼做要看一次（Step 5 實測到兩支都還活著）。**結果：** systemd 還是說 `active (running)`，客戶端卻在跟另一支說話。等搶名稱的那支結束，名稱沒有人用了，systemd 才重新啟動原本的服務
 - [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
-- [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
-- [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
+- [x] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）。**結果：** 加了 `-M`，不是 Romulus 時用 QEMU 預設的記憶體大小
+- [x] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）。**結果：** 有兩個原因。LED 服務沒有設定檔，會一直逾時、重來；另外 `phosphor-reset-chassis-running@0` 在等 D-Bus 上的 `/org/openbmc/control/power0`，這塊板子沒有人提供，也沒有時限。只修 LED 還是 `NotReady`，兩個都從 `meta-learn` 處理之後就到得了
 - [x] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）。**結果：** 事件，IPMI 讀 D-Bus 的 `Logging`，Redfish 讀 `/var/log/redfish*`，這台沒有那種檔案。感測器，IPMI 用編 image 時寫好的清單，Redfish 找掛在機殼底下的，這台的四個感測器都沒有掛上去
 - [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
 - [ ] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）
@@ -748,6 +729,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
+- [ ] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）
+- [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

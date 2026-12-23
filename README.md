@@ -18,7 +18,8 @@
 | 5 第一個 D-Bus 服務 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，只在電腦的 session bus 上跑過，放進 BMC 和斷電在 Step 7 |
 | 6 自己編出 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 和官方的 image 對照，還沒在別的電腦上編過 |
 | 7 把服務放進 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 開機驗收，斷電是把 QEMU 砍掉。沒有真的板子，也沒有更新過韌體 |
-| 8 到 18 | 還沒開始 |
+| 8 一顆感測器，從硬體走到 Redfish | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。感測器是 QEMU 模擬的，沒有真的晶片 |
+| 9 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -141,3 +142,16 @@ scripts/boot-bmc.sh -k ~/openbmc-lab/flash.mtd -- bash     # -k：寫進 flash �
 sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1 \
     busctl get-property io.github.poyilee1030.BootCounter /io/github/poyilee1030/boot_counter io.github.poyilee1030.BootCounter Count
 ```
+
+## 改感測器的溫度，看它走到 Redfish
+
+要換一塊有感測器的板子 `evb-ast2600`。不想自己編，就從 [Actions 的 Step 8 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step08-build.yml) 下載 `evb-learn`，解壓縮到 `~/openbmc-lab/build`：
+
+```bash
+scripts/build-image.sh -E ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42 25 61.5
+```
+
+它會在 QEMU 裡把溫度改成 42、25、61.5 度，每次都等 sysfs、D-Bus、Redfish 看到新的值，並印出各等了幾秒。
+
+編的時候會在 `~/openbmc-lab/build/signing` 產生一把簽 image 用的私鑰，不要給別人，也不要 commit。
