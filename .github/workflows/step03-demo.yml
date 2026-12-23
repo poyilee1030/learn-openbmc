@@ -1,0 +1,30 @@
+name: Step 3 demo
+on:
+  push:
+    branches: [step-3-demo]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: read, args: "read"}
+          - {id: poweron, args: "x 'obmcutil poweron' 'obmcutil poweroff'"}
+          - {id: chassison, args: "x 'obmcutil chassison' 'obmcutil chassisoff'"}
+          - {id: redfish, args: "x redfish:On redfish:ForceOff"}
+          - {id: ipmi, args: "x ipmi:on ipmi:off"}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool jq bc > /dev/null
+          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+          sha256sum *.mtd
+      - run: scripts/boot-bmc.sh obmc-phosphor-image-romulus.static.mtd -- demo/probe.sh ${{ matrix.args }}
