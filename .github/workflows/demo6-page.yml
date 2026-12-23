@@ -1,0 +1,27 @@
+name: page
+on:
+  push:
+    paths: [.github/workflows/demo6-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions: {actions: read, contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo}
+      - uses: actions/checkout@v5
+        with: {ref: step-6, path: repo, fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: sstate, path: /home/runner/ss, run-id: 51325128729, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-image, path: /home/runner/official, run-id: 51301568621, github-token: "${{ github.token }}"}
+      - shell: bash {0}
+        run: |
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass > /dev/null
+          mkdir -p ~/openbmc-lab/build; tar -C ~/openbmc-lab/build -xf ~/ss/sstate.tar; rm -r ~/ss; mv ~/official/*.mtd ~/openbmc-lab/official.static.mtd
+          mv demo repo ~/; mv ~/repo ~/learn-openbmc; cd ~/learn-openbmc
+          bash ~/demo/v/outer.sh > ~/log 2>&1 < /dev/null; echo "rc $?"
+          sed 's/^/@V /' ~/log
+          sysctl kernel.apparmor_restrict_unprivileged_userns; cat ~/openbmc-lab/build/*.txt; du -sh ~/openbmc-lab/build/*
