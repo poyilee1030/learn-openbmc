@@ -86,8 +86,8 @@ SENSOR=/xyz/openbmc_project/sensors/temperature/QEMU_Temp
 dbus=$(for level in Warning Critical; do
     bmc "busctl get-property xyz.openbmc_project.HwmonTempSensor $SENSOR xyz.openbmc_project.Sensor.Threshold.$level ${level}High"
 done | xargs)
-redfish=$(curl -sk -m 60 -u root:0penBmc \
-    https://127.0.0.1:2443/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp |
+REDFISH=/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp
+redfish=$(curl -sk -m 60 -u root:0penBmc "https://127.0.0.1:2443$REDFISH" |
     tr -d ' \n' | sed 's/.*"UpperCaution":{"Reading":\([0-9.]*\)},"UpperCritical":{"Reading":\([0-9.]*\)}.*/\1 \2/')
 [ "$dbus" = "d 80 d 90" ] && [ "$redfish" = "80.0 90.0" ]
 ok=$?
@@ -145,7 +145,7 @@ row "改溫度後幾秒看得到（最快／中位數／最慢）" "D-Bus 的警
 # 5. 換掉設定，看差異是不是剛好在算得出來的地方。改的是這次開機的複本，不影響 image
 FILE=/usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json
 bmc "cp $FILE /tmp/original.json"
-configure() { # configure <sed 的指令>：從原本的 JSON 改一次
+configure() { # configure <sed 的指令> [不要等感測器出現]：從原本的 JSON 改一次
     # entity-manager 會先用 /var/configuration/system.json 存的那份，要刪掉才會重讀。
     # 停掉它時 hwmontempsensor 也會停，要一起啟動。reset-failed：連續重啟太多次會被 systemd 拒絕
     bmc "sed '$1' /tmp/original.json > $FILE
@@ -153,7 +153,7 @@ configure() { # configure <sed 的指令>：從原本的 JSON 改一次
         rm -f /var/configuration/system.json
         systemctl reset-failed
         systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor"
-    wait_for_sensor
+    [ $# -gt 1 ] || wait_for_sensor
 }
 # 沒寫 Hysteresis 時，函式庫用 0，dbus-sensors 用量程 -128 到 127 的 1%，也就是 2.55：
 # 80 度的警告，函式庫 79.5 就解除，它要低於 77.45。兩個門檻各差兩次
@@ -166,13 +166,28 @@ row "沒寫 Hysteresis，差在解除的時候" "不同的溫度：$(different)"
 trace -d 2.55 "${curve[@]}"
 row "把 2.55 給函式庫，就沒有不同" "$(last)" $CODE
 
-# 同一個警告設兩次（80 和 85）：函式庫不收。dbus-sensors 收，溫度在中間時，一個說有、一個說沒有
-configure 's/"Severity": 1/"Severity": 0/; s/"Value": 90/"Value": 85/'
-trace 82:5 70
-flips=$(last | sed 's/.*D-Bus \([0-9]*\) 個事件.*/\1/')
-[ $CODE -eq 1 ] && grep -q '函式庫不收' <<< "$SAID" && [ "$flips" -ge 10 ]
+# 有一個 Severity 看不懂：函式庫整份不收，dbus-sensors 只跳過那一個，90 度的照樣警告
+configure 's/"Severity": 0/"Severity": 7/'
+trace 85 95 70
+heard=$(grep -o '[A-Za-z]*Alarm[HL][a-z]* [開解][始除]' <<< "$SAID" | xargs)
+[ $CODE -eq 1 ] && grep -q '函式庫不收' <<< "$SAID" && [ "$heard" = "CriticalAlarmHigh 開始 CriticalAlarmHigh 解除" ]
 ok=$?
-row "同一個警告設兩次" "函式庫不收；D-Bus 在 5 秒裡跳了 $flips 次" $ok
+row "看不懂的 Severity" "函式庫不收；D-Bus：$heard" $ok
+
+# 同一個警告設兩次：函式庫不收，hwmontempsensor 會當掉。systemd 試幾次就放棄，感測器整顆不見
+configure 's/"Severity": 1/"Severity": 0/' 不等
+for _ in {1..30}; do
+    state=$(bmc 'systemctl show -p ActiveState -p Result --value xyz.openbmc_project.hwmontempsensor' | xargs)
+    [[ $state != *failed* ]] || break
+    sleep 1
+done
+code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://127.0.0.1:2443$REDFISH")
+"$BUILD/threshold-replay" "Severity=0,Direction=greater than,Value=80" \
+    "Severity=0,Direction=greater than,Value=90" < /dev/null 2> /dev/null
+refused=$?
+[[ $state == *failed* ]] && [ "$code" = 404 ] && [ $refused -eq 1 ]
+ok=$?
+row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor：$state，Redfish 回 $code" $ok
 
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"

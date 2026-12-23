@@ -67,6 +67,8 @@ class Board:
         return self.value
     def poll(self):
         for entry in config:
+            if entry["Severity"] not in range(5):  # 看不懂的跳過
+                continue
             limit, away = entry["Value"] + float(os.environ.get("FAKE_OFF", 0)), entry.get("Hysteresis", float(os.environ.get("FAKE_DEFAULT", 2.55)))
             name = real.LEVELS[entry["Severity"]] + "AlarmHigh"
             on = True if self.value >= limit else False if self.value < limit - away else self.alarms[name]
@@ -81,17 +83,6 @@ class Board:
         return dict(self.alarms)
     def page(self):
         return {"Reading": self.value, "Status": {"Health": self.health, "State": "Enabled"}}
-sleep = clock.sleep
-def hold(seconds):
-    board = Board.current
-    for _ in range(int(seconds / 0.5)):  # 停著的時候，dbus-sensors 每半秒還是會讀一次
-        board.poll()
-    sleep(seconds)
-clock.sleep = hold
-original = Board.__init__
-def remember(self, *args):
-    original(self, *args); Board.current = self
-Board.__init__ = remember
 real.Board = Board
 real.HERE = real.Path(os.environ["FAKE_DIR"]) / "tools"  # 函式庫要用驗收腳本編的那一份
 real.thresholds = lambda password: config
@@ -111,12 +102,19 @@ command=${!#}
 command=${command//\/usr\/share\/entity-manager\/configurations\/learn-openbmc/$FAKE_DIR/bmc}
 command=${command//\/tmp\/original.json/$FAKE_DIR/bmc/original}
 command=${command//\/var\/configuration/$FAKE_DIR/bmc}
-systemctl() { echo "$*" >> "$FAKE_DIR/systemctl"; }
+# 同一個警告設兩次時，真的 hwmontempsensor 會當掉。FAKE_ALIVE 是它沒有當掉
+systemctl() {
+    if [ "$1" != show ]; then echo "$*" >> "$FAKE_DIR/systemctl"
+    elif [ -z "$FAKE_ALIVE" ] && [ "$(grep -c '"Severity": 0' "$FAKE_DIR/bmc/qemu-ast2600-evb.json")" = 2 ]; then echo core-dump; echo failed
+    else echo success; echo active; fi
+}
 busctl() { case $* in *WarningHigh*) echo "d ${FAKE_WARNING:-80}" ;; *) echo "d 90" ;; esac; }
 eval "$command"
 """
 
+# FAKE_PAGE 是服務當掉之後，那一頁回什麼
 CURL = r"""#!/bin/bash
+[[ $* != *http_code* ]] || { printf %s "${FAKE_PAGE:-404}"; exit; }
 printf '{\n "Thresholds": {\n  "LowerCaution": {\n "Reading": null\n },\n "UpperCaution": {\n "Reading": 80.0\n },\n'
 printf ' "UpperCritical": {\n "Reading": %s\n }\n }\n}\n' "${FAKE_CRITICAL:-90.0}"
 """
@@ -134,8 +132,8 @@ echo "$1" >> "$FAKE_DIR/meson"
 
 ROWS = ("感測器出現了", "門檻從 JSON 走到 Redfish", "警告和 Health 在該變的時候變", "隨機的溫度和函式庫相同",
         "改溫度後幾秒看得到（最快／中位數／最慢）", "沒寫 Hysteresis，差在解除的時候", "把 2.55 給函式庫，就沒有不同",
-        "同一個警告設兩次")
-SENSOR_ROW, LAYERS, CURVE, RANDOM, SECONDS, MISSING, FILLED, TWICE = ROWS
+        "看不懂的 Severity", "同一個警告設兩次")
+SENSOR_ROW, LAYERS, CURVE, RANDOM, SECONDS, MISSING, FILLED, UNKNOWN, TWICE = ROWS
 
 
 class AcceptStep09(unittest.TestCase):
@@ -192,7 +190,7 @@ class AcceptStep09(unittest.TestCase):
         self.accept()
         self.assertFalse((self.dir / "bmc/system.json").exists())
         self.assertEqual([line.split()[0] for line in (self.dir / "systemctl").read_text().splitlines()],
-                         ["stop", "reset-failed", "start"] * 2)
+                         ["stop", "reset-failed", "start"] * 3)
 
     def test_thresholds_in_every_layer(self):
         self.rejected(LAYERS, FAKE_WARNING="81")
@@ -207,10 +205,15 @@ class AcceptStep09(unittest.TestCase):
 
     def test_both_sides_silent(self):
         # 兩邊都沒有事件的話，工具會說「每一個都相同」
-        self.rejected(CURVE, RANDOM, SECONDS, MISSING, TWICE, FAKE_SILENT="1")
+        self.rejected(CURVE, RANDOM, SECONDS, MISSING, UNKNOWN, FAKE_SILENT="1")
 
     def test_library_that_takes_anything(self):
-        self.rejected(TWICE, FAKE_ACCEPT="1")
+        self.rejected(UNKNOWN, FAKE_ACCEPT="1")
+
+    def test_service_that_survives_a_bad_configuration(self):
+        # 那樣的話，docs 裡寫的就過時了，要改的是文件，但驗收要先紅
+        self.rejected(TWICE, FAKE_ALIVE="1")
+        self.rejected(TWICE, FAKE_PAGE="200")
 
     def test_redfish_that_does_not_follow(self):
         self.rejected(CURVE, RANDOM, FILLED, FAKE_HEALTH="OK")
