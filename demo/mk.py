@@ -7,7 +7,7 @@ def area(head,fields):
 def make(name,fault=""):
     m=(30*365+300)*1440
     board=area(bytes([25])+m.to_bytes(3,"little"),["learn-openbmc",name,"B0001","PN1",""])
-    prod=area(bytes([25]),["learn-openbmc",name,"PN1","1","S0001","",""])
+    prod=area(bytes([25]),["learn-openbmc",name,"PN1",("1" if fault=="oneletter" else "v1"),"S0001","",""])
     if fault=="areasum": prod=prod[:-1]+bytes([prod[-1]^1])
     if fault=="len0": prod=bytes([1,0])+prod[2:]
     if fault=="lenbig": prod=bytes([1,40])+prod[2:]

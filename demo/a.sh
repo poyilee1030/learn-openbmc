@@ -15,9 +15,9 @@ wr "Other"; waitfor off; st "other name"
 wr "Learn EVB"; waitfor on
 wr "Learn EVB 2"; waitfor off; st "longer name"
 wr "Learn EVB"; waitfor on
-for bad in hdrsum areasum len0 lenbig fieldlong; do echo "=== WriteFru $bad"; wr "Learn EVB" $bad; done
+for bad in hdrsum areasum len0 lenbig fieldlong oneletter; do echo "=== WriteFru $bad"; wr "Learn EVB" $bad; done
 sleep 3; st "after refused"
-for bad in hdrsum areasum len0 lenbig fieldlong; do echo "=== raw $bad"; python3 demo/mk.py /tmp/b.bin "Learn EVB" $bad; bmc 'cat > /sys/bus/i2c/devices/7-0050/eeprom' < /tmp/b.bin; T=$(bmc 'cut -d. -f1 /proc/uptime'); bmc "busctl call $FD ReScan"; sleep 6; st "raw $bad"; bmc "journalctl -b --no-pager -o cat -u xyz.openbmc_project.FruDevice --since -7s"; done
+for bad in hdrsum areasum len0 lenbig fieldlong oneletter; do echo "=== raw $bad"; python3 demo/mk.py /tmp/b.bin "Learn EVB" $bad; bmc 'cat > /sys/bus/i2c/devices/7-0050/eeprom' < /tmp/b.bin; T=$(bmc 'cut -d. -f1 /proc/uptime'); bmc "busctl call $FD ReScan"; sleep 6; st "raw $bad"; bmc "journalctl -b --no-pager -o cat -u xyz.openbmc_project.FruDevice --since -7s"; done
 python3 demo/mk.py /tmp/b.bin "Learn EVB"; bmc 'cat > /sys/bus/i2c/devices/7-0050/eeprom' < /tmp/b.bin; bmc "busctl call $FD ReScan"; waitfor on
 echo "=== set-property"; bmc "busctl set-property xyz.openbmc_project.FruDevice /xyz/openbmc_project/FruDevice/Learn_EVB xyz.openbmc_project.FruDevice PRODUCT_PRODUCT_NAME s Renamed" 2>&1; waitfor off; st renamed
 bmc 'cat /sys/bus/i2c/devices/7-0050/eeprom' > /tmp/after.bin; xxd /tmp/after.bin
