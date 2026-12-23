@@ -412,15 +412,6 @@
           {"type": "method_return", "cookie": 36, "reply_cookie": 90, "sender": ":1.26", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"PasswordExpiration": {"type": "t", "data": 0}, "RemoteUser": {"type": "b", "data": false}, "TOTPSecretkeyRequired": {"type": "b", "data": false}, "UserEnabled": {"type": "b", "data": true}, "UserGroups": {"type": "as", "data": ["hostconsole", "ipmi", "redfish", "ssh"]}, "UserLockedForFailedAttempt": {"type": "b", "data": false}, "UserPasswordExpired": {"type": "b", "data": false}, "UserPrivilege": {"type": "s", "data": "priv-admin"}, "UserType": {"type": "s", "data": "xyz.openbmc_project.User.Manager.UserType.Internal"}}]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.State.Host /xyz/openbmc_project/state/host0 xyz.openbmc_project.State.Host CurrentHostState": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.State.Host.HostState.Off\"}\n", "err": ""},
-      "xyz.openbmc_project.State.Chassis /xyz/openbmc_project/state/chassis0 xyz.openbmc_project.State.Chassis CurrentPowerState": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.State.Chassis.PowerState.Off\"}\n", "err": ""},
-      "xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime": {"code": 0, "out": "{\"type\":\"t\",\"data\":1798015074000}\n", "err": ""},
-      "xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff\"}\n", "err": ""},
-      "xyz.openbmc_project.User.Manager /xyz/openbmc_project/user xyz.openbmc_project.User.AccountPolicy MinPasswordLength": {"code": 0, "out": "{\"type\":\"y\",\"data\":8}\n", "err": ""},
-      "xyz.openbmc_project.Network /xyz/openbmc_project/network/eth0 xyz.openbmc_project.Network.MACAddress MACAddress": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"62:49:99:8a:03:73\"}\n", "err": ""},
-      "xyz.openbmc_project.Software.BMC.Updater /xyz/openbmc_project/software/3f02c098 xyz.openbmc_project.Software.Version Version": {"code": 0, "out": "{\"type\":\"s\",\"data\":\"3.2.0-dev-412-g851a1c4d56\"}\n", "err": ""}
     }
   },
   "stop State.Host": {
@@ -518,9 +509,6 @@
           {"type": "error", "cookie": 4294967295, "reply_cookie": 117, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.State.Host /xyz/openbmc_project/state/host0 xyz.openbmc_project.State.Host CurrentHostState": {"code": 1, "out": "", "err": "Failed to get property CurrentHostState on interface xyz.openbmc_project.State.Host: The name is not activatable\n"}
     }
   },
   "stop State.Chassis": {
@@ -667,9 +655,6 @@
           {"type": "method_return", "cookie": 12, "reply_cookie": 155, "sender": ":1.18", "destination": ":1.13", "payload": {"type": "a{sv}", "data": [{"Type": {"type": "s", "data": "xyz.openbmc_project.Inventory.Item.Chassis.ChassisType.RackMount"}}]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.State.Chassis /xyz/openbmc_project/state/chassis0 xyz.openbmc_project.State.Chassis CurrentPowerState": {"code": 1, "out": "", "err": "Failed to get property CurrentPowerState on interface xyz.openbmc_project.State.Chassis: The name is not activatable\n"}
     }
   },
   "stop State.BMC": {
@@ -732,9 +717,6 @@
           {"type": "method_return", "cookie": 998, "reply_cookie": 169, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime": {"code": 1, "out": "", "err": "Failed to get property LastRebootTime on interface xyz.openbmc_project.State.BMC: The name is not activatable\n"}
     }
   },
   "stop Settings": {
@@ -821,9 +803,6 @@
           {"type": "method_return", "cookie": 2395, "reply_cookie": 193, "sender": ":1.2", "destination": ":1.13", "payload": {"type": "v", "data": [{"type": "a(ss)", "data": [["Stream", "[::]:2200"]]}]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy": {"code": 1, "out": "", "err": "Failed to get property PowerRestorePolicy on interface xyz.openbmc_project.Control.Power.RestorePolicy: The name is not activatable\n"}
     }
   },
   "stop User.Manager": {
@@ -865,9 +844,6 @@
           {"type": "error", "cookie": 4294967295, "reply_cookie": 202, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.User.Manager /xyz/openbmc_project/user xyz.openbmc_project.User.AccountPolicy MinPasswordLength": {"code": 1, "out": "", "err": "Failed to get property MinPasswordLength on interface xyz.openbmc_project.User.AccountPolicy: The name is not activatable\n"}
     }
   },
   "stop Network": {
@@ -890,9 +866,6 @@
           {"type": "error", "cookie": 4294967295, "reply_cookie": 206, "sender": "org.freedesktop.DBus", "destination": ":1.13", "error_name": "org.freedesktop.DBus.Error.ServiceUnknown", "payload": {"type": "s", "data": ["The name is not activatable"]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.Network /xyz/openbmc_project/network/eth0 xyz.openbmc_project.Network.MACAddress MACAddress": {"code": 1, "out": "", "err": "Failed to get property MACAddress on interface xyz.openbmc_project.Network.MACAddress: The name is not activatable\n"}
     }
   },
   "stop Software.BMC.Updater": {
@@ -973,9 +946,6 @@
           {"type": "method_return", "cookie": 1085, "reply_cookie": 221, "sender": ":1.16", "destination": ":1.13", "payload": {"type": "a{sa{sas}}", "data": [{}]}}
         ]
       }
-    },
-    "properties": {
-      "xyz.openbmc_project.Software.BMC.Updater /xyz/openbmc_project/software/3f02c098 xyz.openbmc_project.Software.Version Version": {"code": 1, "out": "", "err": "Failed to get property Version on interface xyz.openbmc_project.Software.Version: The name is not activatable\n"}
     }
   }
 }

@@ -46,8 +46,8 @@ row() { # row <檢查> <結果> <符不符合，0 是符合>
     TABLE+="| $1 | $2 | $mark |"$'\n'
 }
 
-bmc() { # 在 BMC 上執行指令。選項的理由見 boot-bmc.sh
-    timeout --foreground 90 sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no \
+bmc() { # 在 BMC 上執行指令，最多 LIMIT 秒，預設 90。選項的理由見 boot-bmc.sh
+    timeout --foreground "${LIMIT:-90}" sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no \
         -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o PubkeyAuthentication=no root@127.0.0.1 "$@" < /dev/null
 }
 
@@ -63,6 +63,13 @@ trace() { # 執行工具：SAID 是輸出，SAME 是相符的個數，LOST 是�
     RESULT=$?
     SAME=$(grep -c '^相符' <<< "$SAID")
     LOST=$(awk '/^問不到/{printf "%s%s", sep, $2; sep=" "}' <<< "$SAID")
+}
+settle() { # 執行工具，直到每個欄位都問得到：daemon 啟動後還要一點時間才會把資料放上 D-Bus
+    for _ in {1..10}; do
+        trace
+        [ $RESULT -eq 2 ] || break
+        sleep 2
+    done
 }
 
 # 1. 追蹤表的每一列：兩邊的值相等，而且 bmcweb 真的問過那裡
@@ -98,34 +105,38 @@ row "只改 D-Bus" "PowerRestorePolicy 改成 Restore，Redfish 說 $said" $?
 policy AlwaysOff
 
 # 4. 一次停掉一個 daemon，看那一頁回什麼、少了哪個欄位。預期的結果是 2026-12-23 實測的
-get /redfish/v1/UpdateService/FirmwareInventory
-FIRMWARE=$(grep -o 'FirmwareInventory/[A-Za-z0-9_]*' <<< "$BODY" | head -n 1) # 清單裡的第一個韌體
+# 清單裡可能還有別的 daemon 管的韌體，所以問工具：bmcweb 問 Software.BMC.Updater 的是哪一個
+FIRMWARE=FirmwareInventory/$("$TRACE" -v | sed -n 's|.*/xyz/openbmc_project/software/\([A-Za-z0-9_]*\).*|\1|p' | head -n 1)
 ALL=$(awk '{printf "%s%s", sep, $2; sep=" "}' <<< "$SAID")
 echo "停掉一個 daemon 之後："
 echo
 echo "| 停掉 | 問哪一頁 | 狀態碼 | 問不到的欄位 |"
 echo "| --- | --- | --- | --- |"
 while read -r unit page code lost; do
-    # 停掉之前要是好的，不然後面看到的錯誤和 daemon 無關。上一個 daemon 可能剛啟動，所以多試幾次
-    for _ in {1..5}; do
-        get "/redfish/v1/$page"
-        [ "$CODE" != 200 ] || break
-        sleep 1
-    done
+    get "/redfish/v1/$page" # 停掉之前要是好的，不然後面看到的錯誤和 daemon 無關
     before=$CODE
+    was=$(value State)
     bmc "systemctl stop $O.$unit.service"
     get "/redfish/v1/$page"
+    now=$(value State)
     state=
-    # 頁面成功，但少了 PowerState，剩下的 Status.State 是預設值，不能信
-    [ "$unit" != State.Host@0 ] || state="，Status.State 說 $(value State)"
+    ok=0
+    case $unit in
+        State.Host@0 | State.Chassis@0)
+            # 頁面成功，但少了 PowerState，剩下的 Status.State 會變成預設值 Enabled，不能信
+            state="，Status.State 從 $was 變成 $now"
+            [ "$was" != Enabled ] && [ "$now" = Enabled ]
+            ok=$?
+            ;;
+    esac
     trace
     [ "$lost" != all ] || lost=$ALL
     echo "| $unit | $page | $CODE$state | ${LOST:-沒有} |"
     # 其他欄位要照樣相符：一個 daemon 停掉，不能連累別的
-    [ "$before" = 200 ] && [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $((SAME + $(wc -w <<< "$LOST"))) -eq "$(wc -w <<< "$ALL")" ]
-    ok=$?
+    [ "$before" = 200 ] && [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $((SAME + $(wc -w <<< "$LOST"))) -eq "$(wc -w <<< "$ALL")" ] || ok=1
     row "停掉 $unit" "從 $before 變成 $CODE，問不到 $(wc -w <<< "$LOST") 個" $ok
     bmc "systemctl start $O.$unit.service"
+    settle # 等它回來再停下一個，不然會算到下一個頭上
 done << END
 State.Host@0 Systems/system 200 Systems.PowerState
 State.Chassis@0 Chassis/chassis 200 Chassis.PowerState
@@ -136,12 +147,6 @@ Network Managers/bmc/EthernetInterfaces/eth0 404 EthernetInterfaces.MACAddress
 Software.BMC.Updater UpdateService/$FIRMWARE 404 FirmwareInventory.Version
 END
 echo
-# daemon 啟動後還要一點時間才會把資料放上 D-Bus，所以多試幾次
-for _ in {1..5}; do
-    trace
-    [ $RESULT -ne 0 ] || break
-    sleep 2
-done
 [ $RESULT -eq 0 ] || echo "$SAID" >&2
 row "全部啟動回來" "$SAME 個欄位相符，結束碼 $RESULT" $RESULT
 
@@ -151,7 +156,7 @@ echo "obmcutil chassison 之後，D-Bus 上的 signal："
 echo
 echo "| 時間（UTC） | CurrentPowerState |"
 echo "| --- | --- |"
-signals=$(bmc "busctl --json=short monitor \
+signals=$(LIMIT=$((10#$RECORD + 90)) bmc "busctl --json=short monitor \
 --match=\"type='signal',member='PropertiesChanged',path='/xyz/openbmc_project/state/chassis0'\" & monitor=\$!
 sleep 3; obmcutil chassison > /dev/null; sleep $RECORD; kill \$monitor" |
     sed -n 's/.*"timestamp-realtime":\([0-9]*\)[0-9]\{6\},.*"CurrentPowerState":{"type":"s","data":"[^"]*\.\([A-Za-z]*\)".*/\1 \2/p')
