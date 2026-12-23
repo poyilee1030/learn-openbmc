@@ -90,7 +90,7 @@ scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romul
 
 ### 環境
 
-GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、GoogleTest 1.14.0，都是 Ubuntu 的套件。判斷規則對照 `openbmc/dbus-sensors` 的 `9cbe163`。
+GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、GoogleTest 1.14.0，都是 Ubuntu 的套件。另外在只有基本系統的 `ubuntu:24.04` container 裡，照教學頁從安裝開始跑過一次，結果相同。判斷規則對照 `openbmc/dbus-sensors` 的 `9cbe163`。
 
 ### 驗收
 
