@@ -337,6 +337,15 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
    ```bash
    VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
    VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
+   SIGNING_KEY = "/home/<你的帳號>/openbmc-keys/evb-lab.pem"
+   ```
+
+   最後一行是簽 image 用的私鑰，要先自己產生一把。沒設的話，編到最後打包時會停下來（見[實測紀錄](#實測紀錄)）。私鑰放在 repo 外面，不要 commit：
+
+   ```bash
+   mkdir -p ~/openbmc-keys
+   openssl genrsa -out ~/openbmc-keys/evb-lab.pem 2048
+   chmod 600 ~/openbmc-keys/evb-lab.pem
    ```
 
 2. 編好後開機，`-M` 換成 `ast2600-evb`，拿掉 `-m 256`。
@@ -620,18 +629,22 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
 | Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
-| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 沒編完，沒有產出 image，見下方說明 |
+| Step 6、8 在免費 runner 上編 `evb-ast2600` | ❌ 三次都沒有產出 image。第 3 次程式都編完了，停在打包時的簽章，見下方說明 |
 
-**編 `evb-ast2600` 的兩次結果**
+**編 `evb-ast2600` 的三次結果**
 
 | 次數 | 結果 | 停在哪裡 |
 | --- | --- | --- |
 | 第 1 次 | 1 分鐘後失敗 | `zlib-1.4.tar.gz` 下載後 checksum 不符。幾分鐘後從五個來源重抓都相符，原因不明 |
 | 第 2 次 | 320 分鐘後中斷 | workflow 自己設的時間上限到了，不是編譯錯誤。當時跑到第 5938 個 task，共 6526 個（約 91%） |
+| 第 3 次（2026-12-23） | 179 分鐘後失敗 | 跑到第 6520 個 task，共 6526 個。`do_generate_static_tar` 和 `do_generate_static_alltar` 這兩個打包步驟停下，因為簽章金鑰還是預設值 |
 
 - 第 2 次結束時磁碟用了 97 GB（開始前約 60 GB），還剩 48 GB，所以磁碟夠用，不夠的是時間。
-- 這是 4 vCPU、開了 `rm_work`、幾乎沒有快取的情況。遠超過官方文件寫的 30 到 120 分鐘。
-- 已編好的部分存成約 1.6 GB 的 shared state 快取，下次可以沿用。
+- 第 2 次是 4 vCPU、開了 `rm_work`、幾乎沒有快取的情況。遠超過官方文件寫的 30 到 120 分鐘。
+- 第 2 次編好的部分存成約 1.6 GB 的 shared state 快取，第 3 次有接上：需要的 3378 項裡有 3059 項直接沿用（約 90%）。第 3 次結束後快取約 2.3 GB。
+- 第 3 次的錯誤訊息是 `SIGNING_KEY is the in-repo OpenBMC.priv`。OpenBMC repo 附的那把私鑰是公開的，所以這一版會拒絕用它簽 image，要換成自己的金鑰，做法見 [Step 8](#step-8一顆感測器從硬體走到-redfish)。`romulus` 的設定檔放行了公開金鑰，所以編 Romulus 不會遇到。
+- 換金鑰的做法已在 GitHub 上單獨測過（沒有編完整的 image）：同一套設定加上自己產生的金鑰後，簽章函式能簽出檔案，`phosphor-image-signing` 這個 recipe 也編得過。BitBake 試算時，需要的 3371 項只剩 17 項不在快取裡。✅ 只代表這幾項，完整的打包還沒跑過。
+- 第 3 次和 runner 的時間、磁碟無關：結束時磁碟還剩 72 GB，程式也都編完了。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
