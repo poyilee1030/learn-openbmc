@@ -700,6 +700,9 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | 介面名稱用 `io.github.poyilee1030.BootCounter`，不放進 `xyz.openbmc_project` | 那是上游專案的名稱，要經過審查。ObjectMapper 只跳過 `org.freedesktop` 開頭的，所以 Step 11 一樣找得到（讀原始碼） |
 | 2026-12-23 | `Count` 用 `uint64`，不照上游守則用 `size` | `size` 在 64 位元的電腦上和 32 位元的 BMC 上是不同的 D-Bus 型別，電腦上測過的不算數 |
 | 2026-12-23 | sdbusplus 和 stdexec 用 Meson 的 wrap 下載，釘在 openbmc `6a1fa23` 用的 commit | Ubuntu 沒有套件；之後放進 image 時，兩邊是同一版 |
+| 2026-12-23 | Step 6 的 openbmc 固定在 `851a1c4d56`，不是本文對照的 `6a1fa23` | Step 3、4 用的官方 image 就是這個 commit 編的，兩邊有差異時，不會是原始碼不同造成的。它比 `6a1fa23` 多九個 commit，sdbusplus 的版本沒變 |
+| 2026-12-23 | 比兩個 image 時拆開來比每一個檔案，不只看開不開得了機 | 開得了機、Redfish 有回應，不代表沒有少東西。同一個 commit 編的，每一個不同的檔案都要說得出原因 |
+| 2026-12-23 | 編譯腳本不替人改安全設定，被 AppArmor 擋住就停下來說有哪些做法 | 那會降低整台電腦的防護，由電腦的主人決定。另外準備了一份只放行 bitbake 的設定 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單

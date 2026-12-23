@@ -16,7 +16,8 @@
 | 3 用 Redfish 和 IPMI 問同一件事 | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。只測過主機關著和開機失敗，沒有主機真的開著的情況 |
 | 4 從 Redfish 追到 D-Bus | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。追蹤表的行號是 bmcweb `7a92009` 的 |
 | 5 第一個 D-Bus 服務 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，只在電腦的 session bus 上跑過，還沒放進 BMC（Step 7），也沒有真的斷電試過 |
-| 6 到 18 | 還沒開始 |
+| 6 自己編出 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 和官方的 image 對照，還沒在別的電腦上編過 |
+| 7 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -103,4 +104,22 @@ busctl --user call $N /io/github/poyilee1030/boot_counter $N Reset
 
 ```bash
 scripts/accept-step05.sh
+```
+
+## 自己編 image
+
+不想在自己的電腦上編，就到 [Actions 的 Step 6 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step06-build.yml) 按 Run workflow，編好後下載 `romulus-own`。
+
+要在自己的電腦上編的話，Ubuntu 24.04 預設會擋住 bitbake，要先改一項安全設定，[教學頁](docs/step06.html)的 6.2 有四種做法。第一次要好幾個小時：
+
+```bash
+sudo apt install git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 squashfs-tools
+scripts/build-image.sh ~/openbmc-lab/build
+scripts/boot-bmc.sh ~/openbmc-lab/build/romulus.static.mtd
+```
+
+拆開兩個 image，比每一個檔案，不用開機：
+
+```bash
+tools/image-diff ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd ~/openbmc-lab/build/romulus.static.mtd
 ```
