@@ -135,6 +135,16 @@ class BootBmc(unittest.TestCase):
         args = (self.dir / "qemu.args").read_text().splitlines()
         self.assertEqual(args[args.index("-qmp") + 1], f"unix:{socket},server=on,wait=off")
 
+    def test_long_temp_directory_still_boots(self):
+        # socket 的路徑最多 107 byte。放不下時少的只有改硬體，不能連開機都不行
+        deep = self.tmp / ("深" * 20) / ("d" * 60)
+        deep.mkdir(parents=True)
+        self.tmp = deep
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo socket=${BMC_QMP-none}"), 0, self.err)
+        self.assertIn("socket=none", self.out)
+        self.assertNotIn("-qmp", (self.dir / "qemu.args").read_text())
+        self.assertIn("TMPDIR", self.err)
+
     def test_ports_only_listen_on_localhost(self):
         self.run_script(self.image)
         forwards = re.findall(r"hostfwd=([^,\n]+)", (self.dir / "qemu.args").read_text())

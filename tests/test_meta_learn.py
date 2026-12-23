@@ -103,7 +103,7 @@ class Evb(unittest.TestCase):
     def test_each_file_is_installed(self):
         for append, config in self.APPENDS.items():
             text = append.read_text()
-            self.assertIn('FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"', text)
+            self.assertIn('FILESEXTRAPATHS:prepend:evb-ast2600 := "${THISDIR}/${BPN}:"', text)
             self.assertEqual(config.parent.name, append.name.split("_")[0], "BPN 是 recipe 的名稱，目錄要相同")
             self.assertEqual([path.name for path in config.parent.iterdir()], [config.name])
             self.assertIn(f'SRC_URI:append:evb-ast2600 = " file://{config.name}"', text)
@@ -117,11 +117,12 @@ class Evb(unittest.TestCase):
         self.assertIn(f'FILES:${{PN}}-chassis:append:evb-ast2600 = " {unit}"', text.splitlines())
 
     def test_romulus_does_not_change(self):
-        # layer 是兩個 machine 共用的。Romulus 有自己的 LED 設定，被這一份蓋掉的話，燈就都不見了
+        # layer 是兩個 machine 共用的。Romulus 也有一份同名的 led-group-config.json，只要搜尋的目錄
+        # 沒有限定，它拿到的就是這裡這一份空的，燈就都不見了（自審發現）
         for append in (*self.APPENDS, STATE):
             for line in append.read_text().splitlines():
-                if re.match(r"\w[\w:${}-]*(\(\)| \??\+?=)", line):
-                    self.assertRegex(line, r":evb-ast2600( =|\(\) \{)")
+                if re.match(r"\w[\w:${}-]*(\(\)| [?+:.]*=)", line):
+                    self.assertRegex(line, r":evb-ast2600( :?=|\(\) \{)")
 
     def test_sensor_is_where_qemu_has_one(self):
         # QEMU 的 hw/arm/aspeed.c 和 kernel 的 aspeed-ast2600-evb.dts 都寫 bus 8、位址 0x4d

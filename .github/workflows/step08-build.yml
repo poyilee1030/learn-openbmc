@@ -49,6 +49,7 @@ jobs:
           key: sstate-evb-learn-${{ github.run_id }}
           restore-keys: |
             sstate-evb-learn-
+            sstate-evb-partial-
             sstate-romulus-
             sstate-evb-ast2600-
       - name: Build
@@ -57,12 +58,13 @@ jobs:
           echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
           timeout --signal=INT --kill-after=10m 300m scripts/build-image.sh -E ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save shared state
-        # 一份好幾 GB，整個 repo 只有 10 GB，所以有了就不再存。沒編完也要存，不然下次又從頭開始
+        # 一份好幾 GB，整個 repo 只有 10 GB，所以有了就不再存。沒編完也要存，不然下次又從頭開始，
+        # 但名稱要不同：當成編完的話，之後每次都拿到這一份，缺的部分每次都要重編
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' && !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-evb-learn-') }}
         uses: actions/cache/save@v4
         with:
           path: /home/runner/bb/sstate
-          key: sstate-evb-learn-${{ github.run_id }}
+          key: sstate-evb-${{ steps.build.outcome == 'success' && 'learn' || 'partial' }}-${{ github.run_id }}
       - name: Logs and disk
         if: always()
         run: tail -n 40 ~/bb/*.log; df -h /

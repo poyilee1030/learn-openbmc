@@ -56,10 +56,15 @@ layer = "dbus" if "busctl" in sys.argv[-1] else "sysfs"
 if scene()["broken"].get("ssh"):
     print("ssh: connect to host 127.0.0.1 port 2222: Connection refused", file=sys.stderr)
     sys.exit(255)
+old = 0  # 改了溫度之後，回答過幾次
 for _ in sys.stdin:
     broken = scene()["broken"].get(layer)
     if broken == "hang" or broken == "hang later" and scene()["new"]:
         time.sleep(30)
+    if broken == "hang after old" and scene()["new"]:
+        if old:
+            time.sleep(30)
+        old += 1
     value = degrees(layer) + (broken if isinstance(broken, float) else 0)
     if broken == "missing" or time.time() < scene()["ready"]:
         print("cat: can't open '/sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input': No such file or directory" if layer == "sysfs"
@@ -94,6 +99,7 @@ class Qemu(threading.Thread):
     def __init__(self, test):
         super().__init__(daemon=True)
         self.test, self.sensors, self.nonsense = test, ["device[19]"], False
+        self.busy = False
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(test.dir / "qmp"))
         self.listener.listen()
@@ -110,6 +116,8 @@ class Qemu(threading.Thread):
             def say(**message):
                 stream.write(json.dumps(message) + "\r\n")
                 stream.flush()
+            if self.busy:
+                time.sleep(30)
             say(QMP={"version": {"qemu": {"major": 8}}, "capabilities": []})
             ready = False
             for line in stream:
@@ -269,6 +277,11 @@ class SensorPath(unittest.TestCase):
         self.assertIn("設成 42", self.out)
         self.assertNotIn("設成 25", self.out)
 
+    def test_hanging_after_the_old_value_is_not_a_wrong_value(self):
+        # 回答過一次舊的值才卡住。看起來像「還是舊的」，其實是問不到，連線也不能再用了
+        self.change(broken={"dbus": "hang after old"}, delay={"dbus": 999})
+        self.assertEqual(self.ask("-t", 1, 42, 25), 2)
+        self.assertNotIn("設成 25", self.out)
     def test_same_reading_has_no_time(self):
         # 讀數本來就是這個，等於沒有東西可以等，寫 0 秒會讓人以為很快
         self.change(new=raw(42000))  # noqa: F821
@@ -334,6 +347,12 @@ class SensorPath(unittest.TestCase):
         # 沒有經過 boot-bmc.sh 開的，要說怎麼開
         self.assertEqual(self.ask(BMC_QMP=""), 2)
         self.assertIn("boot-bmc.sh", self.err)
+
+    def test_someone_else_is_using_the_socket(self):
+        # QEMU 一次只理一個人，第二個連得上，但是等不到招呼
+        self.qemu.busy = True
+        self.assertEqual(self.ask(), 2)
+        self.assertIn("別的程式", self.err)
 
     def test_socket_option(self):
         self.assertEqual(self.ask("-q", self.dir / "qmp", BMC_QMP="/nowhere"), 0, self.err)

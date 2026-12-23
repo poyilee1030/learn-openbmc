@@ -54,12 +54,15 @@ class Qemu:
     def __init__(self, path):
         try:
             connection = socket.socket(socket.AF_UNIX)
-            connection.settimeout(10)
+            connection.settimeout(5)
             connection.connect(path)
         except OSError as error:
             raise NoAnswer(f"連不上 QEMU 的控制 socket {path}：{error}") from None
         self.stream = connection.makefile("rw")
-        self.stream.readline()  # QEMU 先打招呼，說自己的版本
+        try:
+            self.stream.readline()  # QEMU 先打招呼，說自己的版本
+        except OSError:
+            raise NoAnswer("連上了 QEMU 的控制 socket，但它沒有打招呼。它一次只理一個人，可能有別的程式正在用") from None
         self.run("qmp_capabilities")  # 規定要先送這個，才肯收別的
         # QEMU 裡的東西排成一棵樹，每個有路徑。編號會隨 QEMU 版本不同，所以用型別找
         parent = "/machine/unattached"
@@ -201,7 +204,8 @@ def check(qemu, layers, target, timeout):
     for name, watch in watches.items():
         # 多等一下：時限到的時候可能剛好問到一半
         watch.join(max(0.0, end - time.monotonic()) + 2)
-        if watch.error or watch.value is None:
+        # 還在讀就是卡住了，就算之前回答過舊的值，也不能說它「不同」
+        if watch.error or watch.is_alive():
             code = 2
             print(f"{name:<9}問不到", flush=True)
             print(f"{name} 問不到：{watch.error or f'{timeout:g} 秒內沒有回答'}", file=sys.stderr)
