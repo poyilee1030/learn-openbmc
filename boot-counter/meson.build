@@ -13,18 +13,20 @@ counter = static_library(
     'src/state_file.cpp',
 )
 
-test(
-    'boot-counter',
-    executable(
-        'boot-counter-test',
-        'tests/counter_test.cpp',
-        'tests/state_file_test.cpp',
-        'tests/state_test.cpp',
-        dependencies: dependency('gtest', main: true),
-        include_directories: include_directories('src'),
-        link_with: counter,
-    ),
-)
+if get_option('tests').allowed()
+    test(
+        'boot-counter',
+        executable(
+            'boot-counter-test',
+            'tests/counter_test.cpp',
+            'tests/state_file_test.cpp',
+            'tests/state_test.cpp',
+            dependencies: dependency('gtest', main: true),
+            include_directories: include_directories('src'),
+            link_with: counter,
+        ),
+    )
+endif
 
 # 系統裡有 sdbusplus 就用系統的（Yocto 編 image 時是這樣），
 # 沒有就照 subprojects/sdbusplus.wrap 下載回來一起編
