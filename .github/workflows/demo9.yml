@@ -1,0 +1,22 @@
+name: explore9
+on:
+  push:
+    branches: [step-9-demo]
+    paths: [.github/workflows/demo9.yml, demo/**]
+permissions: {}
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [a, b, c], qemu: [ubuntu, jenkins], exclude: [{what: a, qemu: jenkins}, {what: b, qemu: jenkins}]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51427644439", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null; Q=$(command -v qemu-system-arm)
+          if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=./qemu-system-arm; fi
+          grep -m1 'model name' /proc/cpuinfo; time scripts/boot-bmc.sh -M ast2600-evb -q $Q image/evb-learn.static.mtd -- bash demo/${{ matrix.what }}.sh
