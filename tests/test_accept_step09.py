@@ -205,7 +205,10 @@ class AcceptStep09(unittest.TestCase):
         self.rejected(SENSOR_ROW, FAKE_LATE="41")
 
     def test_wrong_threshold(self):
-        self.rejected(CURVE, RANDOM, MISSING, FILLED, FAKE_OFF="0.5")
+        self.rejected(CURVE, RANDOM, MISSING, FILLED, FAKE_OFF="3")
+        # 只差半度的，隨機的不一定碰得到，固定的那一段一定要抓到
+        self.assertEqual(self.accept(FAKE_OFF="0.5"), 1)
+        self.assertRegex(self.out, rf"(?m)^\| {CURVE} \|.*❌")
 
     def test_both_sides_silent(self):
         # 兩邊都沒有事件的話，工具會說「每一個都相同」
