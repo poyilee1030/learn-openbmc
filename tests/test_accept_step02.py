@@ -52,7 +52,7 @@ class AcceptStep02(unittest.TestCase):
     def test_all_good(self):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assertEqual(self.failed(), [])
-        self.assertEqual(self.out.count("bugs/"), 12)
+        self.assertEqual(self.out.count("bugs/"), 14)
 
     def test_forbidden_words_memory_errors_and_stale_examples(self):
         self.change(MODERN, "std::vector<Threshold> thresholds;",
