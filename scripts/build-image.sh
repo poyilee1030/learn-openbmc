@@ -1,13 +1,15 @@
 #!/bin/bash
-# 從原始碼編出 Romulus 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
+# 從原始碼編出 Romulus 或 evb-ast2600 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
 #
-#   scripts/build-image.sh [-H | -L] 目錄
+#   scripts/build-image.sh [-H | -L | -E] 目錄
 #
 #   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
 #   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
 #   -L     加上這個 repo 的 meta-learn，多了開機計數器。下次沒有 -L 時會把它拿掉
+#   -E     換成 evb-ast2600，一樣加上 meta-learn，多了 Step 8 的感測器設定
 #
-# 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd。
+# 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd，
+# -E 的是 evb-learn.static.mtd。evb-ast2600 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
 # 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
 # 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
 #
@@ -18,14 +20,16 @@ set -u
 
 RECIPE=phosphor-state-manager
 NAME=romulus
+MACHINE=romulus
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts HL opt; do
-    [ $NAME = romulus ] || usage # 兩個選項只能選一個
+while getopts HLE opt; do
+    [ $NAME = romulus ] || usage # 這幾個選項只能選一個
     case $opt in
         H) NAME=romulus-hello ;;
         L) NAME=romulus-learn ;;
+        E) NAME=evb-learn MACHINE=evb-ast2600 ;;
         *) usage ;;
     esac
 done
@@ -57,7 +61,7 @@ fi
     bad_env "$SOURCE 不在 ${COMMIT:0:10}。要編它的話，先執行 git -C $SOURCE checkout $COMMIT"
 # 有改過的檔案時，編出來的就不是那個 commit 了
 [ -z "$(git -C "$SOURCE" status --porcelain)" ] || bad_env "$SOURCE 裡有改過的檔案，用 git status 看是哪些"
-BUILD=$SOURCE/build/romulus
+BUILD=$SOURCE/build/$MACHINE
 for append in "$BUILD"/workspace/appends/*.bbappend; do
     [ ! -e "$append" ] || bad_env "還有用 devtool 改到一半的：$(basename "$append" .bbappend)。先收掉：devtool reset"
 done
@@ -67,7 +71,7 @@ done
 set +u
 cd "$SOURCE" || exit 2
 # shellcheck source=/dev/null
-. ./setup romulus > /dev/null || bad_env "setup romulus 失敗"
+. ./setup $MACHINE > /dev/null || bad_env "setup $MACHINE 失敗"
 set -u
 # auto.conf 是 bitbake 留給腳本寫的設定檔，你自己的 local.conf 不會被動到
 cat > "$BUILD/conf/auto.conf" << END || exit 2
@@ -79,11 +83,32 @@ SSTATE_DIR = "$WORK/sstate"
 # 記錄「內容相同、可以沿用」的資料庫，要和快取放在一起，搬到別台時才有用
 BB_HASHSERVE_DB_DIR = "$WORK/sstate"
 END
+if [ $MACHINE = evb-ast2600 ]; then
+    # openbmc 附的私鑰是公開的，這個 machine 不准用它簽 image，要有自己的。
+    # 檔名帶著公鑰的 SHA-256：bitbake 只看檔名，不看內容。名稱固定的話，換了一把私鑰，它會沿用快取裡舊的公鑰
+    KEY=$(find "$WORK/signing" -name 'evb-lab-*.pem' 2> /dev/null | sort | head -n 1)
+    if [ -z "$KEY" ]; then
+        # 目錄 700、檔案 600。先放在別的名稱，產生到一半的才不會被當成好的
+        if ! { (umask 077 && mkdir -p "$WORK/signing" && openssl genrsa -out "$WORK/signing/new" 2048 2> /dev/null) &&
+            openssl pkey -in "$WORK/signing/new" -pubout -out "$WORK/signing/public"; }; then
+            bad_env "產生不出簽章用的私鑰，Ubuntu 用 sudo apt install openssl"
+        fi
+        KEY=$WORK/signing/evb-lab-$(sha256sum < "$WORK/signing/public" | cut -c1-12).pem
+        rm "$WORK/signing/public"
+        mv "$WORK/signing/new" "$KEY" || exit 2
+    fi
+    # 前兩行換掉預設的 phosphor-hwmon 和 phosphor-inventory-manager，那兩個不看 entity-manager 的 JSON
+    cat >> "$BUILD/conf/auto.conf" << END || exit 2
+VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
+VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
+SIGNING_KEY = "$KEY"
+END
+fi
 # 有哪些 layer 寫在 bblayers.conf，一行一個。每次都先拿掉 meta-learn 再決定要不要加，
 # 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
 # 那兩個每次都要先啟動 bitbake
 sed -i '\,^[^#]*/meta-learn/\?\([ "]\|$\),d' conf/bblayers.conf || exit 2
-[ $NAME != romulus-learn ] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
+[[ $NAME != *-learn ]] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
 
 # --- 跑一個指令，邊跑邊記磁碟 ---
 JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid
@@ -157,7 +182,7 @@ if [ $NAME = romulus-hello ]; then
     git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/hello.patch" 2>> "$LOG" || give_up "hello.patch 套不上去"
 fi
 
-OUTPUT=$BUILD/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd
+OUTPUT=$BUILD/tmp/deploy/images/$MACHINE/obmc-phosphor-image-$MACHINE.static.mtd
 # 這裡不能先刪掉 OUTPUT。材料沒變時 bitbake 什麼都不做，不會發現檔案不見了，也就不會補回來
 run bitbake obmc-phosphor-image || give_up "bitbake 失敗"
 [ -s "$OUTPUT" ] || give_up "bitbake 說成功，卻找不到 $OUTPUT"
