@@ -53,11 +53,14 @@ try() { # try <次數> <指令...>：一直試到成功，每次隔一秒
     done
     return 1
 }
+# 下面兩個由 try 呼叫
+# shellcheck disable=SC2317
 rebooted() { # rebooted <舊的開機編號>：編號換了，而且到了 Ready
     local id
     id=$(boot_id)
     [ -n "$id" ] && [ "$id" != "$1" ] && bmc obmcutil state 2> /dev/null | grep -q 'BMCState\.Ready$'
 }
+# shellcheck disable=SC2317
 restarted() { # restarted <舊的 PID>：換了一個 process，而且名稱已經登記好
     local pid
     pid=$(unit MainPID)
@@ -224,12 +227,12 @@ if [ "${after:-0}" -gt "${before:-0}" ]; then
 
     # 4. 把 flash 還原成寫到第幾筆時的樣子，各開一次機。舊的是 3，再開機是 4；新的是 0，再開機是 1
     writes=$((after - before))
-    [ $CUTS -le $((writes + 1)) ] || CUTS=$((writes + 1))
+    [ "$CUTS" -le $((writes + 1)) ] || CUTS=$((writes + 1))
     for ((i = 0; i < CUTS; i++)); do
         "$REPLAY" "$WRITE_LOG" "$LEARN" $((before + i * writes / (CUTS - 1))) "$DIR/cut.mtd" || exit 2
         boot cut -q "$QEMU" "$DIR/cut.mtd" -- "$HERE/accept-step07.sh" -x look
     done
-    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq $CUTS ] && ! grep -q '^files:.*corrupt' "$DIR/cut"
+    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq "$CUTS" ] && ! grep -q '^files:.*corrupt' "$DIR/cut"
     ok=$?
     row "在 Reset 的每一筆寫入之間斷電" "寫了 $writes 筆，斷在 $CUTS 個位置再開機，Count 是 $(said cut count)" $ok
 else
