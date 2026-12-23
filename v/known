@@ -1,0 +1,14 @@
+# tools/image-diff 的已知名單，一行一個：路徑（可以用 *）、最多差幾個 byte（- 是不限）、原因。
+# 比的是官方 Jenkins 和 GitHub Actions 編的同一個 commit，怎麼查的見 docs/baseline.md 的 Step 6
+
+/usr/lib/os-release 14 BUILD_ID 是編譯的時間
+
+# 指令相同，只是編譯器排的順序、選的暫存器或放在 stack 的位置不同。
+# 在兩台 GitHub 的機器上各編一次 bmcweb，每個 byte 都一樣，所以和官方的編譯環境有關
+kernel/kernel-1 32 編譯器的選擇不同，其中 20 個 byte 是 build ID
+/usr/bin/bmcweb 64 編譯器的選擇不同
+/usr/lib/libstdc++.so.6.* 16 編譯器的選擇不同
+
+# 產生程式碼的工具用 os.walk() 找 YAML，沒有排序，順序跟著那台機器的檔案系統走
+/usr/libexec/phosphor-logging/phosphor-log-manager - elog-gen.py 產生的順序不固定
+/usr/bin/phosphor-inventory - pimgen.py 產生的順序不固定
