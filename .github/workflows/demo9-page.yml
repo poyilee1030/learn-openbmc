@@ -1,4 +1,4 @@
-name: page9
+name: page9 final
 on:
   push:
     branches: [step-9-demo]
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [page]}}
+    strategy: {fail-fast: false, matrix: {what: [page, extra-jenkins]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
@@ -26,5 +26,5 @@ jobs:
             page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
             extra*) sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null; meson setup build threshold > /dev/null; meson compile -C build threshold-replay > /dev/null
                    Q=(); if [ ${{ matrix.what }} = extra-jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=(-q ./qemu-system-arm); fi
-                   cp -r ~/demo/demo .; scripts/boot-bmc.sh -M ast2600-evb "${Q[@]}" $M -- bash demo/k.sh ;;
+                   cp -r ~/demo/demo .; scripts/boot-bmc.sh -M ast2600-evb "${Q[@]}" $M -- tools/alarm-trace 79.5 80 78 77.5 95 87.5 70; scripts/accept-step09.sh ./qemu-system-arm $M 2>/dev/null ;;
           esac

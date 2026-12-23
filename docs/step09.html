@@ -119,17 +119,17 @@ td:first-child code{white-space:nowrap}
 <h2 id="s2">9.2 在 JSON 加上兩個門檻</h2>
 <h3>先跑一次：門檻走到了哪裡</h3>
 <ul>
-<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 8 的那一份，跳過下面第一塊指令。</li>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51454090469">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 8 的那一份，跳過下面第一塊指令。</li>
 <li><strong>自己編：</strong>Step 8 編過的話，只有幾個東西要重編。</li>
 </ul>
 <p>指令都在 repo 的根目錄執行：</p>
 <div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
 <div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
 版本: 3.2.0-dev-412-g851a1c4d56
-CPU: AMD EPYC 9V45 96-Core Processor，4 核心
-時間: 43 分鐘
-磁碟: 最多比開始前多用了 16 GB
-沿用的快取: 2983 項，總共需要 3382 項
+CPU: INTEL(R) XEON(R) PLATINUM 8573C，4 核心
+時間: 5 分鐘
+磁碟: 最多比開始前多用了 4 GB
+沿用的快取: 3366 項，總共需要 3382 項
 image: ~/openbmc-lab/build/evb-learn.static.mtd
 SHA-256: f8abfc42811feaa4b4e93b28c80ed1c14982c67b297a71f1e56eba07866de557</pre></div>
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl g++ meson libgtest-dev
@@ -157,13 +157,13 @@ rf $S | grep -A 12 '"Thresholds"'</pre></div>
 .Name  property s  "upper non critical" emits-change writable
 .Severity  property d  0  emits-change writable <b class="n">2</b>
 .Value  property d  80  emits-change writable
-xyz.openbmc_project.Sensor.Threshold.Critical  interface -  -  -
+xyz.openbmc_project.Sensor.Threshold.Critical  interface -  -  - <b class="n">3</b>
 .CriticalAlarmHigh  property  b  false  emits-change
 .CriticalAlarmLow  property  b  false  emits-change
 .CriticalHigh  property  d  90  emits-change writable
 .CriticalLow  property  d  nan  emits-change writable
 xyz.openbmc_project.Sensor.Threshold.Warning  interface -  -  -
-.WarningAlarmHigh  property  b  false  emits-change <b class="n">3</b>
+.WarningAlarmHigh  property  b  false  emits-change
 .WarningAlarmLow  property  b  false  emits-change
 .WarningHigh  property  d  80  emits-change writable
 .WarningLow  property  d  nan  emits-change writable <b class="n">4</b>
@@ -239,12 +239,12 @@ Redfish 每一次都和 D-Bus 相同</pre></div>
 <path d="M96,140.4 V140.4 H161 V137.2 H226 V143.6 H291 V150.0 H356 V153.2 H421 V73.2 H486 V86.0 H551 V89.2 H616 V76.4 H681 V201.2 H746 V41.2 H811 V201.2 H876" stroke="#ff9e7a" stroke-width="3" fill="none"/>
 <text x="128.5" y="133.4" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">79.5</text>
 <text x="193.5" y="130.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">80</text>
-<text x="258.5" y="136.6" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">79</text>
-<text x="323.5" y="143.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">78</text>
-<text x="388.5" y="146.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">77.5</text>
+<text x="258.5" y="160.6" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">79</text>
+<text x="323.5" y="167.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">78</text>
+<text x="388.5" y="170.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">77.5</text>
 <text x="453.5" y="66.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">90</text>
-<text x="518.5" y="79.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">88</text>
-<text x="583.5" y="82.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">87.5</text>
+<text x="518.5" y="103.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">88</text>
+<text x="583.5" y="106.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">87.5</text>
 <text x="648.5" y="69.4" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">89.5</text>
 <text x="713.5" y="194.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">70</text>
 <text x="778.5" y="34.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">95</text>
@@ -377,7 +377,7 @@ sleep 10</pre></div>
 <p>溫度讀不到了，<code>Reading</code> 是 <code>null</code>，警告卻留著。<strong class="good">這樣是對的：</strong>不知道現在幾度，就不能說「沒事了」。Step 2 的函式庫也是這樣，讀不到就維持原狀。反過來說，壞掉之前沒有警告，就一直是 <code>OK</code>，那是 <a href="step08.html#s7">8.7</a> 看到的樣子。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">從感測器過熱到 Redfish 顯示 Critical，中間發生了什麼事？</p>
-<p>dbus-sensors 每 0.5 秒讀一次 kernel 的 hwmon 檔案，和 entity-manager 給它的每個門檻比。到了門檻就把 <code>CriticalAlarmHigh</code> 設成 true，同時送出 <code>ThresholdAsserted</code>。bmcweb 自己不判斷，有人來問這顆感測器時，才讀那幾個警告，critical 優先，換成 <code>Status.Health</code>。我量過，從改溫度到 Redfish 變，中位數大約 0.6 秒。要小心的是機殼那一層沒有把感測器的狀態往上合併，所以不能只看 <code>Chassis</code>。</p></div>
+<p>dbus-sensors 每 0.5 秒讀一次 kernel 的 hwmon 檔案，和 entity-manager 給它的每個門檻比。到了門檻就把 <code>CriticalAlarmHigh</code> 設成 true，同時送出 <code>ThresholdAsserted</code>。bmcweb 自己不判斷，有人來問這顆感測器時，才讀那幾個警告，critical 優先，換成 <code>Status.Health</code>。我量過，從改溫度到 Redfish 變，中位數是 0.5 到 0.6 秒。要小心的是機殼那一層沒有把感測器的狀態往上合併，所以不能只看 <code>Chassis</code>。</p></div>
 
 <h2 id="s6">9.6 同樣的溫度，給自己寫的函式庫判斷</h2>
 <h3>先跑一次：不用 BMC，只用函式庫</h3>
@@ -533,7 +533,7 @@ Redfish 每一次都和 D-Bus 相同</pre></div>
 <text class="s-lbl" x="20" y="120">95 度 0.1 秒</text><path d="M180,126 H262 V104 H292 V126 H880" stroke="#ff9e7a" stroke-width="3" fill="none"/><text class="s-sm" x="306" y="112">兩次讀都是 70 度，沒有人知道</text>
 <text class="s-lbl" x="20" y="168">95 度 1 秒</text><path d="M180,174 H262 V152 H562 V174 H880" stroke="#ff9e7a" stroke-width="3" fill="none"/><text class="s-sm" x="576" y="162">中間至少讀到一次</text>
 </svg>
-<figcaption>圖 9.4 — 停不到 0.5 秒的，看得到看不到是碰運氣。各試 15 次：〔SPIKE〕。</figcaption>
+<figcaption>圖 9.4 — 停不到 0.5 秒的，看得到看不到是碰運氣。隨機挑時間點，每種各試 40 次：0.1 秒看到 9 次，0.25 秒 15 次，0.5 秒 34 次，0.75 秒和 1 秒每次都看到。</figcaption>
 </figure>
 <p>溫度通常不會這樣跳，所以 0.5 秒夠用。電壓就不一定了，那要靠硬體自己記下來，不能靠軟體輪流問。</p>
 <h3>在 79 度重新啟動服務，警告不見了</h3>
@@ -559,7 +559,7 @@ b false
 <h2 id="s9">9.9 Step 8 留下的問題：Redfish 為什麼偶爾要好幾秒</h2>
 <p>Step 8 每量四十次，常有一次要 3 到 6 秒，那時沒有查。這次邊量邊錄 bmcweb 在 D-Bus 上說的話，八台機器都是同一個樣子：</p>
 <figure class="fig">
-<svg viewBox="0 0 900 236" role="img" aria-label="時間軸。BMC 到 Ready 之後 15 到 35 秒之間，systemd-hostnamed 和 systemd-timedated 閒置太久，自己結束。結束時 kernel 要收拾，兩顆 CPU 都很忙。這時候問 Redfish，bmcweb 過 3 到 7 秒才開始做事。之後就不再發生">
+<svg viewBox="0 0 900 236" role="img" aria-label="時間軸。BMC 到 Ready 之後 15 到 35 秒之間，systemd-hostnamed 和 systemd-timedated 閒置太久，自己結束。結束時 kernel 要收拾，兩顆 CPU 都很忙。這時候問 Redfish，bmcweb 過好幾秒才開始做事。之後就不再發生">
 <line x1="30" y1="60" x2="880" y2="60" stroke="#33466e" stroke-width="2"/>
 <text class="s-lbl" x="60" y="44" text-anchor="middle">Ready</text><circle cx="60" cy="60" r="7" fill="#5fd6b5"/>
 <rect x="300" y="48" width="130" height="24" rx="5" fill="#ff7088"/><rect x="500" y="48" width="110" height="24" rx="5" fill="#ff7088"/>
@@ -567,7 +567,7 @@ b false
 <text class="s-sm" x="760" y="44" text-anchor="middle">之後都正常</text>
 <text class="s-sm" x="180" y="84" text-anchor="middle">約 15 到 35 秒</text>
 <text class="s-lbl" x="30" y="128">這時問一次 Redfish：</text>
-<rect x="190" y="112" width="560" height="26" rx="5" fill="#33466e"/><text class="s-sm" x="470" y="130" text-anchor="middle">bmcweb 還沒輪到 CPU，3 到 7 秒</text>
+<rect x="190" y="112" width="560" height="26" rx="5" fill="#33466e"/><text class="s-sm" x="470" y="130" text-anchor="middle">bmcweb 還沒輪到 CPU，好幾秒</text>
 <rect x="752" y="112" width="24" height="26" rx="4" fill="#c7a8ff"/><text class="s-sm" x="786" y="130">問 D-Bus，0.1 秒</text>
 <text class="s-lbl" x="30" y="182">平常問一次：</text><rect x="190" y="166" width="24" height="26" rx="4" fill="#c7a8ff"/><text class="s-sm" x="224" y="184">0.2 秒</text>
 <text class="s-sm" x="30" y="222">示意圖，長短沒有照比例</text>
