@@ -149,7 +149,7 @@ while true; do
     left=$((LIMIT - ($(now_ms) - START) / 1000))
     [ $left -gt 0 ] || fail "等了 $LIMIT 秒還沒到 Ready。登入提示：${login:-沒出現}；最後的狀態：$state"
     if [ -z "$login" ]; then
-        # 登入提示出現前不連 SSH，免得拖慢開機。-a：console 裡有非文字的 byte 也照樣找
+        # 登入提示都比 Ready 早出現，在那之前不用問。-a：console 裡有非文字的 byte 也照樣找
         if grep -aq ' login: ' "$WORK/console.log"; then
             login="$(seconds_since_start) 秒"
             echo "login: $login"
