@@ -98,26 +98,27 @@ class AcceptStep05(unittest.TestCase):
         self.assertIn("第一次啟動、kill -9 後重啟、重開機兩次", self.failed())
 
     def test_no_fsync(self):
-        # 單元測試和 kill -9 都抓不到，因為 kernel 還活著，資料還在它手上
+        # 單元測試抓不到，因為 kernel 還活著，資料還在它手上
         self.change(STATE_FILE, "if (fsync(out.get()) != 0)", "if (false)")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["存檔的順序"])
+        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次"])
 
     def test_no_fsync_of_the_directory(self):
         self.change(STATE_FILE, "|| fsync(directory.get()) != 0", "")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["存檔的順序"])
+        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次"])
 
     def test_writing_in_place(self):
         self.change(STATE_FILE, 'file.string() + ".tmp";', "file.string();")
         self.assertEqual(self.run_script(), 1)
-        for row in ("單元測試", "存檔的順序", "寫檔途中 kill -9，40 次"):
+        for row in ("單元測試", "存檔的順序", "在存檔的五個步驟各砍一次"):
             self.assertIn(row, self.failed())
 
     def test_does_not_start(self):
         self.change(MAIN, "bus.request_name(Service::default_service);", "")
         self.assertEqual(self.run_script(), 1)
         self.assertIn("D-Bus 上看得到的介面", self.failed())
+        self.assertIn("服務沒有出現在 D-Bus 上", self.out)
 
     def test_does_not_compile(self):
         self.change(COUNTER, "State cleared = state;", "State cleared = state; int unused;")

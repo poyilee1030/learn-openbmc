@@ -330,7 +330,7 @@ GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、systemd 255、GoogleT
 | `busctl monitor` | ✅ `PropertiesChanged` 說 0，`Cleared` 帶著歸零前的 3 |
 | 次數檔損壞、無法寫入、讀不到 | ✅ 從 1 開始並留下壞掉的、照樣服務、不啟動 |
 | 存檔的順序，用 `strace` 看 | ✅ 寫暫存檔、`fsync`、改名、`fsync` 目錄 |
-| 一直歸零，隨機時間 `kill -9`，40 次 | ✅ 次數檔都是完整的一行 |
+| 在存檔的五個步驟各砍一次 | ✅ 次數檔裡是 7、7、7、7、8，都是完整的一行，再啟動都是 8 |
 
 重跑方式：在 Actions 頁手動觸發 [Step 5](../.github/workflows/step05.yml)，或在自己的電腦上執行：
 
@@ -369,6 +369,7 @@ scripts/accept-step05.sh
 | `busctl` 每台都有 | 它在 `systemd` 套件裡，`ubuntu:24.04` 的 container 沒有裝。一般的 Ubuntu 都有 |
 | 第二支用同一個名稱啟動會失敗 | sdbusplus 的 `request_name()` 會把名稱搶過來，兩支都不報錯，舊的那支還在跑 |
 | method 丟出例外，呼叫的人會收到錯誤 | 只有 YAML 列出的會。其他的會讓整支服務結束，呼叫的人只看到斷線 |
-| `kill -9` 測過，就不怕斷電 | 拿掉 `fsync`，`kill -9` 40 次照樣全過，單元測試也是。只有看 `strace` 的那一項抓得到 |
+| `kill -9` 測過，就不怕斷電 | 程式死掉時 kernel 還活著，會把資料寫完。拿掉 `fsync`，單元測試照樣全過，只有用 `strace` 看順序才抓得到 |
+| 隨機的時間點多砍幾次，就會碰到危險的那一刻 | 直接改寫檔案時，檔案是空的時間很短，隨機砍很難碰到。改用 `strace -e inject=write:signal=KILL`，指定砍在哪一步，直接改寫的版本馬上就留下空的檔案 |
 | 用背景函式跑 `busctl monitor`，`kill $!` 就會停 | 函式放到背景會多一層 shell，只殺到外面那層。舊的 monitor 還在寫，紀錄檔前面多出一堆空的 byte，`grep` 說是 binary file |
 | `char` 比大小，在哪裡都一樣 | 有沒有正負號看 CPU：x86 有，ARM 沒有。檢查「看得見的字元」要上下限都寫，單靠 `> ' '` 在 BMC 上擋不住中文 |

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Step 5 的驗收：編譯 boot-counter/，跑單元測試，再放到一條臨時的 D-Bus 上，
-# 用 busctl 從外面檢查：讀次數、歸零、假裝重開機、弄壞次數檔、突然砍掉它。
+# 用 busctl 從外面檢查：讀次數、歸零、假裝重開機、弄壞次數檔、存到一半砍掉它。
 # 不會碰到你桌面正在用的 D-Bus。結果是 Markdown 表格，印在 stdout。
 #
 #   scripts/accept-step05.sh [編譯目錄]
@@ -65,7 +65,13 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
     mkdir "$work"
 
     # --- 介面和 YAML 寫的一樣 ---
-    start "$work/count" boot-a
+    if ! start "$work/count" boot-a; then
+        # 每次都要等到逾時，後面的也不用試了
+        cat "$DIR/stderr" >&2
+        row "${label}D-Bus 上看得到的介面" "服務沒有出現在 D-Bus 上" 1
+        stop
+        return
+    fi
     bus introspect $NAME $OBJECT $NAME | awk '{print $1, $2, $3, $NF}' > "$DIR/log" 2>&1
     grep -qx '.Reset method - -' "$DIR/log" &&
         grep -qx '.Count property t emits-change' "$DIR/log" &&
@@ -161,28 +167,29 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
     row "${label}次數檔讀不到" "不啟動，結束碼 $code" $?
 }
 
-power_cut() { # 一直歸零和重啟，在任意時間點 kill -9。次數檔每次都要是完整的一行
-    local i bad=0 rounds=40 work=$DIR/cut loop
+killed_while_saving() { # 在存檔的每一步各砍一次，次數檔都要是完整的，不是舊的就是新的
+    local work=$DIR/cut step code=0 seen=""
     mkdir "$work"
-    for ((i = 0; i < rounds; i++)); do
-        if ! start "$work/count" "boot-$i-$(printf 'x%.0s' {1..2000})"; then
-            bad=$((bad + 1))
-            continue
-        fi
-        (while reset > /dev/null; do :; done) 2> /dev/null &
-        loop=$!
-        sleep "0.0$((RANDOM % 90 + 10))"
+    # strace 可以指定在哪一個系統呼叫送 SIGKILL，比隨機的時間點可靠：
+    # 直接改寫檔案的話，檔案是空的時間只有幾微秒，隨機砍很難碰到。
+    # openat 的第一次是讀舊的次數檔，第二次才是建立暫存檔
+    for step in openat:when=2 write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
+        printf '7 boot-a\n' > "$work/count"
+        echo boot-b > "$DIR/boot_id"
+        strace -o /dev/null -P "$work/count" -P "$work/count.tmp" -P "$work" \
+            -e trace=openat,write,fsync,rename -e "inject=${step%%:*}:signal=KILL:${step#*:}" \
+            "$BIN" "$work/count" "$DIR/boot_id" 2> /dev/null
+        [ $? -eq 137 ] || code=1 # 137 是被 SIGKILL 結束。不是的話，那一步根本沒有發生
+        seen+="$(cut -d' ' -f1 "$work/count" | paste -sd,) "
+        case $(cat "$work/count"; echo end) in
+            $'7 boot-a\nend' | $'8 boot-b\nend') ;;
+            *) code=1 ;;
+        esac
+        start "$work/count" boot-b
+        [ "$(count)" = "t 8" ] || code=1
         stop
-        wait $loop
-        # 內容不完整，或下一次啟動時被當成損壞，都算一次
-        if ! grep -qxE "[0-9]+ boot-$i-x{2000}" "$work/count" ||
-            [ "$(wc -l < "$work/count")" -ne 1 ] || [ -e "$work/count.corrupt" ]; then
-            bad=$((bad + 1))
-            rm -f "$work/count.corrupt"
-        fi
     done
-    [ $bad -eq 0 ]
-    row "寫檔途中 kill -9，$rounds 次" "次數檔不完整 $bad 次" $?
+    row "在存檔的五個步驟各砍一次" "次數檔裡是 ${seen% }，再啟動都是 8" $code
 }
 
 save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、改名、fsync 目錄
@@ -215,7 +222,7 @@ if [ "${1:-}" = --on-the-bus ]; then
     BIN=$3/boot-counter
     on_the_bus ""
     save_order
-    power_cut
+    killed_while_saving
     BIN=$4/boot-counter
     on_the_bus "ASan 和 UBSan："
     exit 0
