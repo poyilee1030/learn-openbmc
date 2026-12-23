@@ -209,6 +209,11 @@ class AcceptStep09(unittest.TestCase):
 
     def test_library_that_takes_anything(self):
         self.rejected(UNKNOWN, FAKE_ACCEPT="1")
+        program = self.dir / "replay"
+        program.write_text(f'#!/bin/bash\n[[ $1 != Severity=0*80 || $2 != Severity=0* ]] || exit 0\nexec {self.program} "$@"\n')
+        program.chmod(0o755)
+        shutil.rmtree(self.dir / "build", ignore_errors=True)
+        self.rejected(TWICE, PROGRAM=str(program))
 
     def test_service_that_survives_a_bad_configuration(self):
         # 那樣的話，docs 裡寫的就過時了，要改的是文件，但驗收要先紅
