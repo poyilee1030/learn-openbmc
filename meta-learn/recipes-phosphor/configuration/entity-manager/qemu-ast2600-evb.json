@@ -24,6 +24,6 @@
     }
   ],
   "Name": "QEMU Board",
-  "Probe": "TRUE",
+  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board$'})",
   "Type": "Board"
 }
