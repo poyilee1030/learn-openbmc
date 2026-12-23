@@ -82,6 +82,19 @@ within() { # within <欄位> <容差>：自己編的每一次，都落在官方�
         'BEGIN { exit !(c >= a - slack - 1e-6 && d <= b + slack + 1e-6) }'
 }
 
+differences() { # differences <A> <B>：結束碼和 image-diff 相同，不能比的話就到這裡為止
+    "$HERE/../tools/image-diff" "$1" "$2" | tee "$DIR/diff" >&2
+    local code=${PIPESTATUS[0]}
+    [ "$code" -ne 2 ] || exit 2
+    return "$code"
+}
+listed() { sed -n 's/^\(不同\|只在前者\|只在後者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' '; }
+
+# 內容先比，只要幾秒。少了工具或拿錯檔案，不用等開完六次機才知道
+differences "$OFFICIAL" "$OWN"
+content=$?
+content_said="$(grep '^檔案系統' "$DIR/diff")；名單以外的不同：$(listed | wc -w) 個 $(listed)"
+
 # 1. 輪流開機：機器忽快忽慢時，兩邊會一起受影響
 official=0
 own=0
@@ -102,11 +115,7 @@ ok=$?
 row "開機時間" "登入提示：官方 $(range official login)，自己編的 $(range own login)；Ready：官方 $(range official Ready)，自己編的 $(range own Ready)" $ok
 
 # 2. 內容
-differences() { "$HERE/../tools/image-diff" "$1" "$2" | tee "$DIR/diff" >&2; return "${PIPESTATUS[0]}"; }
-listed() { sed -n 's/^\(不同\|只在前者\|只在後者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' '; }
-differences "$OFFICIAL" "$OWN"
-code=$?
-row "內容和官方比" "$(grep '^檔案系統' "$DIR/diff")；名單以外的不同：$(listed | wc -w) 個 $(listed)" $code
+row "內容和官方比" "$content_said" $content
 
 # 3. 前幾步的驗收，一個字都不改，只換 image
 for step in 3 4; do

@@ -58,6 +58,8 @@ case $1 in
     modify)
         [ ! -e "workspace/sources/$2" ] || exit 1
         [ -z "$FAKE_MODIFY" ] || exit 1
+        # 它自己會先跑 bitbake，所以被擋下來時也是它先說
+        [ "$FAKE_BITBAKE" != userns ] || { echo "ERROR: User namespaces are not usable by BitBake"; exit 1; }
         mkdir -p "workspace/sources/$2" workspace/appends
         touch "workspace/appends/$2_git.bbappend"
         cd "workspace/sources/$2" && git init -q && printf 'one\ntwo\nthree\n' > main.cpp ;;
@@ -204,6 +206,8 @@ class BuildImage(unittest.TestCase):
         self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="userns"), 2)
         self.assertIn("AppArmor", self.err)
         self.assertIn("step06.html", self.err)
+        self.assertEqual(self.run_script("-H", self.work, FAKE_BITBAKE="userns"), 2)
+        self.assertIn("AppArmor", self.err)
 
     def test_hello(self):
         self.assertEqual(self.run_script("-H", self.work), 0, self.err)
@@ -271,6 +275,28 @@ class BuildImage(unittest.TestCase):
 
     def test_ctrl_c_cleans_up_hello(self):
         self.assertEqual(self.interrupt(signal.SIGINT, "-H"), 130)
+        self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
+
+    def test_terminate_between_two_commands(self):
+        # 這時候沒有在跑的 bitbake 可以停。不能記下來就算了，接著再編好幾個小時
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "git").write_text(f"""#!/bin/bash
+[[ " $* " != *" apply "* ]] || {{ echo $PPID > "$FAKE_DIR/applying"; sleep 1; }}
+exec {shutil.which("git")} "$@"
+""")
+        (bin_dir / "git").chmod(0o755)
+        process = subprocess.Popen([self.script, "-H", self.work], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   env=dict(self.env, PATH=f"{bin_dir}:{self.env.get('PATH', os.environ['PATH'])}"))
+        self.addCleanup(process.kill)
+        for _ in range(200):
+            if self.log("applying"):
+                break
+            time.sleep(0.05)
+        process.send_signal(signal.SIGTERM)
+        process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 143)
+        self.assertEqual(self.log("bitbake.args"), "")
         self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
 
     def test_usage(self):

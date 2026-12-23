@@ -170,8 +170,10 @@ class AcceptStep06(unittest.TestCase):
         self.assertIn("/usr/bin/bmcweb", self.out)
 
     def test_diff_cannot_run(self):
-        self.assertEqual(self.run_script(FAKE_DIFF="broken"), 1)
-        self.assertEqual(self.failed(), ["內容和官方比"])
+        # 少了 squashfs-tools，或檔案不是 image。不是「不符合」，也不能等開完六次機才說
+        self.assertEqual(self.run_script(FAKE_DIFF="broken"), 2)
+        self.assertFalse((self.dir / "boots").exists())
+        self.assertEqual(self.run_script(FAKE_HELLO_DIFF="broken"), 2)
 
     def test_earlier_step_fails(self):
         for step, name in (("accept-step03.sh", "Step 3 的驗收"), ("accept-step04.sh", "Step 4 的驗收")):

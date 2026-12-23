@@ -20,7 +20,7 @@ KIB = 1024
 LAYOUT = {"u-boot": 0, "kernel": 512, "rofs": 4864, "rwfs": 28672}
 
 
-def fit(**parts):
+def fit(hash_of=b"", **parts):
     """kernel 那一塊的格式（FIT，用 device tree 的格式裝著好幾個檔案），只放工具會看的部分"""
     parts = {"kernel-1": zimage(b"vmlinux"), "fdt-1": b"dtb", "ramdisk-1": b"cpio",
              **{name.replace("_", "-"): data for name, data in parts.items()}}
@@ -28,16 +28,19 @@ def fit(**parts):
     prop = lambda data, name: struct.pack(">3I", 3, len(data), name) + pad(data)
     tree = struct.pack(">I", 1) + pad(b"\0") + prop(b"when\0", 5) + struct.pack(">I", 1) + pad(b"images\0")
     for name, data in parts.items():
-        tree += struct.pack(">I", 1) + pad(name.encode() + b"\0") + prop(b"x\0", 5) + prop(data, 0) + struct.pack(">I", 2)
+        tree += struct.pack(">I", 1) + pad(name.encode() + b"\0") + prop(b"x\0", 5) + prop(data, 0)
+        if name == "fdt-1":
+            tree += struct.pack(">I", 1) + pad(b"hash-1\0") + prop(hash_of, 17) + struct.pack(">I", 2)
+        tree += struct.pack(">I", 2)
     tree += struct.pack(">3I", 2, 2, 9)
-    names = b"data\0description\0"
+    names = b"data\0description\0value\0"
     return struct.pack(">10I", 0xD00DFEED, 56 + len(tree) + len(names), 56, 56 + len(tree), 40, 17, 16, 0,
                        len(names), len(tree)) + b"\0" * 16 + tree + names
 
 
-def zimage(kernel):
+def zimage(kernel, loader=b"decompressor", tail=b"tail"):
     """zImage：前面是解壓縮的程式，後面是壓縮過的 kernel"""
-    return b"decompressor \xfd7zXZ\0 is the magic" + lzma.compress(kernel) + b"tail"
+    return loader + b" \xfd7zXZ\0 is the magic" + lzma.compress(kernel) + tail
 
 
 def elf(text=b"code", build_id=b"\1" * 20, link=b"daemon.debug\0\0\0\0CRC1"):
@@ -194,6 +197,35 @@ class ImageDiff(unittest.TestCase):
     def test_only_the_label_of_the_kernel_block(self):
         # 裡面的檔案都一樣，但包裝不同，也要說
         self.assertEqual(self.diff(b=self.image(self.b, kernel=fit().replace(b"when", b"then"))), 1)
+        self.assertIn("kernel/description ", self.lines("不同")[0])
+
+    def test_kernel_and_its_label(self):
+        # kernel 和官方的本來就差一點，在名單上。不能因為這樣，就不說包裝也不同
+        self.known.write_text("kernel/kernel-1 32 編譯器的選擇不同\n")
+        other = fit(kernel_1=zimage(b"vmlinuz")).replace(b"when", b"then")
+        self.assertEqual(self.diff(b=self.image(self.b, kernel=other)), 1, self.out)
+        self.assertRegex(self.lines("不同")[0], r"kernel/description .*1 個 byte")
+
+    def test_code_around_the_compressed_kernel(self):
+        # 解壓縮的程式也會執行。壓縮的內容相同時，不能說「差 0 個 byte」就算在名單上
+        self.known.write_text("kernel/kernel-1 32 編譯器的選擇不同\n")
+        for part in (zimage(b"vmlinux", loader=b"decompress0r"), zimage(b"vmlinux", tail=b"tale")):
+            self.assertEqual(self.diff(b=self.image(self.b, kernel=fit(kernel_1=part))), 1, self.out)
+            self.assertIn("kernel/kernel-1/", self.lines("不同")[0])
+
+    def test_checksum_of_a_changed_part(self):
+        # 內容不同，檢查碼一定跟著不同，不用說兩次。內容相同檢查碼卻不同，就要說
+        with_hash = lambda value, **parts: fit(hash_of=value, **parts)
+        self.known.write_text("kernel/fdt-1 3 測試\n")
+        self.assertEqual(self.diff(self.image(self.a, kernel=with_hash(b"1")),
+                                   self.image(self.b, kernel=with_hash(b"2", fdt_1=b"DTB"))), 0, self.out)
+        self.assertEqual(self.diff(self.image(self.a, kernel=with_hash(b"1")),
+                                   self.image(self.b, kernel=with_hash(b"2"))), 1)
+        self.assertIn("kernel/images/fdt-1/hash-1/value", self.lines("不同")[0])
+
+    def test_kernel_block_that_differs_somewhere_else(self):
+        # 排法不同，或尾巴多了東西：說不出是哪裡，還是要說不同
+        self.assertEqual(self.diff(b=self.image(self.b, kernel=fit() + b"more")), 1)
         self.assertIn("kernel ", self.lines("不同")[0])
 
     def test_kernel_with_another_part(self):
@@ -285,6 +317,17 @@ class ImageDiff(unittest.TestCase):
         data[start + 4:start + 4096] = b"\0" * 4092
         image.write_bytes(data)
         self.assertEqual(self.diff(b=image), 2)
+
+    def test_extended_attributes(self):
+        # 檔案的 capability 記在擴充屬性裡，會影響權限。清單上看不到，所以不能說「相同」
+        image = self.image(self.b)
+        data = bytearray(image.read_bytes())
+        at = LAYOUT["rofs"] * KIB + 56  # superblock 裡，擴充屬性的表在哪裡。沒有的話全是 1
+        self.assertEqual(data[at:at + 8], b"\xff" * 8)
+        data[at:at + 8] = struct.pack("<Q", 4096)
+        image.write_bytes(data)
+        self.assertEqual(self.diff(b=image), 2)
+        self.assertIn("擴充屬性", self.err)
 
     def test_leaves_no_temporary_files(self):
         temp = self.dir / "tmp"

@@ -71,14 +71,19 @@ def read_flash(path):
         blocks[name] = data[start * KIB:end * KIB]
         if not blocks[name].startswith(magic):
             raise BadInput(f"{path} 在 {start} KiB 的地方不是 {name}")
+    # squashfs 開頭第 56 個 byte 說擴充屬性放在哪裡，沒有的話全是 1。檔案的 capability 記在那裡，
+    # 清單上看不到。Romulus 沒有用到，之後有了就要先教這支工具比，不能當成相同
+    if blocks["rofs"][56:64] != b"\xff" * 8:
+        raise BadInput(f"{path} 的檔案有擴充屬性，這支工具還不會比")
     return blocks
 
 
 # --- kernel 那一塊 ---
 
-def fit_parts(block):
-    """拆開 FIT，回傳 {名稱: 內容}。它用的是 device tree 的格式：一棵樹，內容放在 /images/<名稱>/data"""
-    parts = {}
+def read_fit(block):
+    """拆開 FIT，回傳（{名稱: 內容}，{路徑: 值}）。它用的是 device tree 的格式：一棵樹，
+    內容放在 /images/<名稱>/data，其他的 property 說要載入到哪裡、預設用哪一組"""
+    parts, others = {}, {}
     try:
         struct_at, names_at = struct.unpack_from(">2I", block, 8)
         path, at = [], struct_at
@@ -94,42 +99,59 @@ def fit_parts(block):
             elif token == 3:  # 一個 property：長度、名稱在哪裡、內容
                 length, name = struct.unpack_from(">2I", block, at)
                 at += 8
-                name = block[names_at + name:block.index(b"\0", names_at + name)]
-                if name == b"data" and len(path) == 3 and path[1] == "images":
-                    parts[path[2]] = block[at:at + length]
+                name = block[names_at + name:block.index(b"\0", names_at + name)].decode()
+                value = block[at:at + length]
+                if name == "data" and len(path) == 3 and path[1] == "images":
+                    parts[path[2]] = value
+                else:
+                    others["/".join([*path[1:], name])] = value
                 at += length
             elif token == 9:  # 整棵樹結束
-                return parts
+                return parts, others
             at = (at + 3) & ~3  # 每一筆都從 4 的倍數開始
     except (struct.error, ValueError, IndexError):
         raise BadInput("kernel 那一塊的 FIT 看不懂") from None
 
 
 def unpacked(data):
-    """zImage 裡壓縮過的 kernel，解開之後的樣子。不是 zImage 就原封不動"""
+    """拆開 zImage，回傳（解開之後的 kernel，外面那層）。外面是解壓縮的程式。不是 zImage 就原封不動"""
     at = data.find(XZ)
     while at >= 0:
         # 前面那段解壓縮程式裡也可能剛好有這幾個 byte，解不開就找下一個
         try:
-            return lzma.LZMADecompressor().decompress(data[at:])
+            stream = lzma.LZMADecompressor()
+            return stream.decompress(data[at:]), data[:at] + stream.unused_data
         except lzma.LZMAError:
             at = data.find(XZ, at + 1)
-    return data
+    return data, b""
 
 
 def compare_kernel(a, b):
     if a == b:
         return []
-    parts_a, parts_b = fit_parts(a), fit_parts(b)
+    (parts_a, others_a), (parts_b, others_b) = read_fit(a), read_fit(b)
     found = []
+    changed = []
     for name in sorted(parts_a.keys() | parts_b.keys()):
         if name not in parts_b:
             found.append(Difference("只在前者", f"kernel/{name}"))
         elif name not in parts_a:
             found.append(Difference("只在後者", f"kernel/{name}"))
         elif parts_a[name] != parts_b[name]:
+            changed.append(name)
             # 壓縮過的東西，裡面差一點，外面就幾乎全都不同，所以解開才比
-            x, y = unpacked(parts_a[name]), unpacked(parts_b[name])
+            (x, shell_x), (y, shell_y) = unpacked(parts_a[name]), unpacked(parts_b[name])
+            if x != y:
+                found.append(Difference("不同", f"kernel/{name}", describe_data(x, y), count(x, y)))
+            if shell_x != shell_y:
+                found.append(Difference("不同", f"kernel/{name}/解壓縮程式", describe_data(shell_x, shell_y),
+                                        count(shell_x, shell_y)))
+    for name in sorted(others_a.keys() | others_b.keys()):
+        # 內容不同，它的檢查碼一定跟著不同，不用再說一次
+        if any(re.fullmatch(rf"images/{re.escape(part)}/hash[^/]*/value", name) for part in changed):
+            continue
+        x, y = others_a.get(name, b""), others_b.get(name, b"")
+        if x != y:
             found.append(Difference("不同", f"kernel/{name}", describe_data(x, y), count(x, y)))
     return found or [Difference("不同", "kernel", "裡面的檔案都相同，但包裝不同")]
 

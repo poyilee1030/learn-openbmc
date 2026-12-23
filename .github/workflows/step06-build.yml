@@ -77,8 +77,27 @@ jobs:
         if: inputs.sstate_run != ''
         run: mkdir -p ~/bb && tar -C ~/bb -xf ~/sstate.tar && rm ~/sstate.tar
       - name: Build
+        id: build
         # GitHub 的上限是 360 分鐘。提早停，留時間給下面存快取
         run: timeout --signal=INT --kill-after=10m 320m scripts/build-image.sh ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+      # 編完就先存。後面兩次加起來如果超過上限，整個 job 會被取消，那時才存就來不及了
+      - name: Save shared state
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-${{ github.run_id }}
+      - name: Pack shared state
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        run: tar -C ~/bb -cf ~/sstate.tar sstate
+      - name: Keep shared state
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sstate
+          path: /home/runner/sstate.tar
+          compression-level: 0
+          retention-days: 14
       - name: Build Hello World
         run: timeout --signal=INT --kill-after=10m 60m scripts/build-image.sh -H ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the plain one again
@@ -90,23 +109,6 @@ jobs:
       - name: Logs and disk
         if: always()
         run: tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/*
-      - name: Save shared state
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: /home/runner/bb/sstate
-          key: sstate-romulus-${{ github.run_id }}
-      - name: Pack shared state
-        if: always()
-        run: tar -C ~/bb -cf ~/sstate.tar sstate
-      - name: Keep shared state
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sstate
-          path: /home/runner/sstate.tar
-          compression-level: 0
-          retention-days: 14
       - name: Keep the images
         uses: actions/upload-artifact@v4
         with:

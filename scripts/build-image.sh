@@ -77,11 +77,15 @@ BB_HASHSERVE_DB_DIR = "$WORK/sstate"
 END
 
 # --- 跑一個指令，邊跑邊記磁碟 ---
-JOB=
+JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid
 STOP=0
 stop() { # stop <結束碼>：請正在跑的停下來。bitbake 收到 INT 會先等手上的做完，再按一次才會馬上停
     STOP=$1
-    [ -z "$JOB" ] || kill -INT -- "-$JOB" 2> /dev/null
+    case $JOB in
+        "") exit "$STOP" ;;
+        starting) ;; # 還不知道 pid，run 拿到之後會再叫一次
+        *) kill -INT -- "-$JOB" 2> /dev/null ;;
+    esac
 }
 trap 'stop 130' INT
 trap 'stop 143' TERM
@@ -98,8 +102,10 @@ run() { # run <指令...>：輸出放進 LOG，每分鐘說一次做到哪裡
     local tick said=$SECONDS now code who
     # setsid 讓它自成一組，Ctrl+C 不會直接打到，由上面的 stop 送一次就好
     # env --default-signal：背景的指令預設不理 INT，要改回來
+    JOB=starting
     setsid env --default-signal=INT,QUIT "$@" >> "$LOG" 2>&1 < /dev/null &
     JOB=$!
+    [ $STOP -eq 0 ] || stop $STOP
     while true; do
         sleep 2 &
         tick=$!
@@ -122,6 +128,11 @@ run() { # run <指令...>：輸出放進 LOG，每分鐘說一次做到哪裡
 }
 
 give_up() {
+    # devtool 也會先跑 bitbake，所以兩種失敗都要看
+    if grep -q 'User namespaces are not usable by BitBake' "$LOG"; then
+        bad_env "bitbake 要用 user namespace，被 Ubuntu 的 AppArmor 擋下來了。
+這支腳本不會替你改設定。docs/step06.html 有四種做法：在 GitHub 上編、只放行 bitbake、放在 Docker 裡、整台電腦關掉限制"
+    fi
     grep -E '^ERROR' "$LOG" | head -n 10 >&2
     echo "$1。全部的紀錄在 $LOG" >&2
     exit 1
@@ -139,15 +150,12 @@ fi
 
 OUTPUT=$BUILD/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd
 # 這裡不能先刪掉 OUTPUT。材料沒變時 bitbake 什麼都不做，不會發現檔案不見了，也就不會補回來
-run bitbake obmc-phosphor-image || {
-    if grep -q 'User namespaces are not usable by BitBake' "$LOG"; then
-        bad_env "bitbake 要用 user namespace，被 Ubuntu 的 AppArmor 擋下來了。
-這支腳本不會替你改設定。docs/step06.html 有三種做法：在 GitHub 上編、只放行 bitbake、整台電腦關掉限制"
-    fi
-    give_up "bitbake 失敗"
-}
+run bitbake obmc-phosphor-image || give_up "bitbake 失敗"
 [ -s "$OUTPUT" ] || give_up "bitbake 說成功，卻找不到 $OUTPUT"
-cp "$OUTPUT" "$WORK/$NAME.static.mtd" || bad_env "複製 image 失敗"
+# 先放在別的名稱，複製到一半被中斷時才不會留下壞的
+if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.static.mtd"; }; then
+    bad_env "複製 image 失敗"
+fi
 
 {
     echo "commit: $COMMIT"

@@ -6,6 +6,7 @@
 # 指令相同，只是編譯器排的順序、選的暫存器或放在 stack 的位置不同。
 # 在兩台 GitHub 的機器上各編一次 bmcweb，每個 byte 都一樣，所以和官方的編譯環境有關
 kernel/kernel-1 32 編譯器的選擇不同，其中 20 個 byte 是 build ID
+kernel/kernel-1/解壓縮程式 80 壓縮後的長度不同，寫在裡面的位址跟著移
 /usr/bin/bmcweb 64 編譯器的選擇不同
 /usr/lib/libstdc++.so.6.* 16 編譯器的選擇不同
 
