@@ -18,7 +18,7 @@ while getopts n: opt; do
     esac
 done
 shift $((OPTIND - 1))
-[ $# -eq 2 ] && [[ $RUNS =~ ^[1-9][0-9]*$ ]] || usage
+[[ $# -eq 2 && $RUNS =~ ^[1-9][0-9]*$ ]] || usage
 QEMU=$1
 IMAGE=$2
 BOOT=$(dirname "$0")/boot-bmc.sh

@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: shellcheck scripts/boot-bmc.sh scripts/accept-step01.sh tests/fakes/*
@@ -37,7 +37,7 @@ jobs:
       matrix:
         qemu: [jenkins, ubuntu]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Install tools

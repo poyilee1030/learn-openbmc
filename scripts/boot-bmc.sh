@@ -48,7 +48,7 @@ if [ $# -gt 0 ]; then
 fi
 # 剩下的 "$@" 就是到 Ready 之後要跑的指令，可能是空的
 
-[ -f "$IMAGE" ] && [ -r "$IMAGE" ] || bad_env "找不到 image：$IMAGE"
+[[ -f $IMAGE && -r $IMAGE ]] || bad_env "找不到 image：$IMAGE"
 command -v sshpass > /dev/null || bad_env "找不到 sshpass，Ubuntu 用 sudo apt install sshpass"
 # 先跑一次 --version：找不到執行檔、少了 libfdt.so.1，都在這裡就看得到原因
 version=$("$QEMU" --version 2>&1) ||
@@ -139,7 +139,8 @@ setsid "$QEMU" -M romulus-bmc -m 256 \
     < /dev/null > /dev/null 2> "$WORK/qemu.err" &
 QPID=$!
 
-login= state=還沒問到
+login=
+state=還沒問到
 while true; do
     # 每一圈都先確認是「我們的」QEMU 還活著。port 被別台 BMC 佔住時，它會馬上結束，
     # 少了這個檢查，下面的 ssh 會連到那一台，把別人的 Ready 當成自己的
