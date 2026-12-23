@@ -1,0 +1,39 @@
+description: >
+    Counts how many times this machine has booted. Restarting the service does
+    not change the count.
+
+methods:
+    - name: Reset
+      description: >
+          Set Count back to zero, on disk first and then on D-Bus. The next boot
+          is number one again.
+      errors:
+          - self.Error.SaveFailed
+
+properties:
+    - name: Count
+      type: uint64
+      default: 0
+      flags:
+          - readonly
+      description: >
+          The number of boots since the first start of the service or the last
+          Reset, including the current boot.
+
+signals:
+    - name: Cleared
+      description: >
+          Reset has set Count to zero.
+      properties:
+          - name: Previous
+            type: uint64
+            description: >
+                Value of Count just before the Reset.
+
+paths:
+    - instance: /io/github/poyilee1030/boot_counter
+      description: The only object of the service.
+
+service_names:
+    - default: io.github.poyilee1030.BootCounter
+      description: Service name of the boot counter.

@@ -1,0 +1,8 @@
+# sdbusplus 要用的。和 openbmc/openbmc 的 6a1fa23 用同一版（stdexec_git.bb 的 SRCREV）
+[wrap-git]
+url = https://github.com/NVIDIA/stdexec
+revision = e3ceb3e08071760940df18f9cec2483d48ab12fd
+depth = 1
+
+[provide]
+stdexec = stdexec_dep
