@@ -25,3 +25,4 @@ jobs:
           bash ~/demo/v/outer.sh > ~/log 2>&1 < /dev/null; echo "rc $?"
           sed 's/^/@V /' ~/log
           sysctl kernel.apparmor_restrict_unprivileged_userns; cat ~/openbmc-lab/build/*.txt; du -sh ~/openbmc-lab/build/*
+# run 2
