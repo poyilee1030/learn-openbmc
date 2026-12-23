@@ -1,0 +1,63 @@
+name: Check image signing
+
+# 只檢查簽章設定和快取，不編整份 image。
+on:
+  push:
+    paths:
+      - .github/workflows/check-signing.yml
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {}
+    steps:
+      - name: Prepare
+        env:
+          OPENBMC_COMMIT: 6a1fa23fbd0ba33587f1db53987867b564a7db76
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget \
+            gawk diffstat bzip2 cpio chrpath zstd lz4 bzip2 > /dev/null
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          git init -q openbmc && cd openbmc
+          git remote add origin https://github.com/openbmc/openbmc.git
+          git fetch -q --depth 1 origin "$OPENBMC_COMMIT" && git checkout -q FETCH_HEAD
+          mkdir -p ~/bb/sstate ~/signing
+          openssl genrsa -out ~/signing/evb-lab-$GITHUB_RUN_ID.pem 2048
+          . setup evb-ast2600 > /dev/null
+          cat >> conf/local.conf <<CONF
+          VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
+          VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
+          INHERIT += "rm_work"
+          DL_DIR = "/home/runner/bb/downloads"
+          SSTATE_DIR = "/home/runner/bb/sstate"
+          BB_HASHSERVE_DB_DIR = "/home/runner/bb/sstate"
+          SIGNING_KEY = "/home/runner/signing/evb-lab-$GITHUB_RUN_ID.pem"
+          CONF
+      - name: Restore shared state
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: none
+          restore-keys: sstate-evb-ast2600-
+      - name: Settings that the image recipe sees
+        run: |
+          cd openbmc && . setup evb-ast2600 > /dev/null
+          bitbake -e obmc-phosphor-image > ~/env.txt
+          grep -E '^(SIGNING_KEY|INSECURE_KEY|SIGNING_KEY_DEPENDS|ALLOW_INSECURE_SIGNING|FLASH_SIZE)=' ~/env.txt
+          sed -n '/^make_signatures() {/,/^}/p' ~/env.txt > ~/sign.sh
+          cd ~ && echo a > a && echo b > b
+          bash -ec 'bbfatal() { echo "FATAL $*"; exit 1; }; . ./sign.sh; make_signatures a b; ls *.sig'
+      - name: What a full build would still have to do (dry run)
+        run: |
+          cd openbmc && . setup evb-ast2600 > /dev/null
+          bitbake -n obmc-phosphor-image > ~/dry.txt 2>&1 || true
+          tr '\r' '\n' < ~/dry.txt | grep -E 'Sstate summary|Tasks Summary|^ERROR' | tail -5
+      - name: Build the signing recipe alone
+        run: |
+          cd openbmc && . setup evb-ast2600 > /dev/null
+          timeout 30m bitbake phosphor-image-signing 2>&1 | tail -15
+          bitbake -e phosphor-image-signing | grep -E '^SIGNING_KEY_TYPE='
