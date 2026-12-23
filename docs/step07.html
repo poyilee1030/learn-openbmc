@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><span class="off">Step 8 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><a href="step08.html">Step 8 →</a></nav>
 
 <header>
 <span class="badge">Step 7</span>
@@ -576,7 +576,7 @@ SHA-256: 沒有它 23a6b7fcf720，有它 91ca63b03ca7
 <details><summary>在 <code>Reset</code> 寫完暫存檔、還沒改名時斷電，再開機 <code>Count</code> 是多少？目錄裡會有什麼？</summary><p>舊的次數加一。<code>count</code> 還是舊的那份，旁邊多一個沒人用的 <code>count.tmp</code>，下次存檔就會被蓋掉。</p></details>
 <details><summary><code>systemctl status</code> 說 <code>active (running)</code>，<code>busctl</code> 讀到的次數卻不對。你會先看什麼？</summary><p>名稱在誰手上。用 <code>busctl status</code> 看 PID，和 systemd 的 <code>MainPID</code> 比。不同的話，是另一支程式搶走了名稱。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><span class="off">Step 8 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step06.html">← Step 6</a><a href="step08.html">Step 8 →</a></nav>
 </div>
 </body>
 </html>

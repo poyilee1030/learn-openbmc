@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 8：一顆感測器，從硬體走到 Redfish</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><span class="off">Step 9 →</span></nav>
+
+<header>
+<span class="badge">Step 8</span>
+<h1>改一顆晶片的溫度，看它一路走到 Redfish</h1>
+<p class="lead">前面讀到的都是 BMC 自己的狀態。這一章第一次碰硬體：QEMU 裡有一顆溫度感測器，把它從 25 度改成 42 度，半秒之後 Redfish 就說 42。中間經過 kernel 的驅動、讀感測器的服務、D-Bus 和 bmcweb，每一層都停下來看一次。最後把其中一層弄斷，看 Redfish 會說什麼。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">8.2</a></td><td><code>scripts/build-image.sh</code>、<code>scripts/boot-bmc.sh</code></td><td>各多一個選項，換成有感測器的板子：<code>-E</code> 編、<code>-M</code> 開機</td></tr>
+<tr><td><a href="#s3">8.3</a></td><td><code>…/entity-manager/qemu-ast2600-evb.json</code><span class="new">新增</span>、<code>…/entity-manager_%.bbappend</code><span class="new">新增</span></td><td>告訴 BMC：這塊板子的 bus 8、位址 0x4d 有一顆感測器</td></tr>
+<tr><td><a href="#s5">8.5</a></td><td><code>tools/sensor-path</code><span class="new">新增</span></td><td>在 QEMU 改溫度，讀每一層的值，量各要幾秒</td></tr>
+<tr><td><a href="#s8">8.8</a></td><td><code>…/phosphor-led-manager_%.bbappend</code>、<code>led-group-config.json</code>、<code>…/phosphor-state-manager_%.bbappend</code><span class="new">新增</span></td><td>讓這塊板子到得了 <code>Ready</code></td></tr>
+<tr><td><a href="#s9">8.9</a></td><td><code>scripts/accept-step08.sh</code><span class="new">新增</span></td><td>驗收：五個溫度、四層，再量四十次要幾秒</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step08.yml</code>、<code>step08-build.yml</code>、<code>tests/test_sensor_path.py</code>、<code>tests/test_accept_step08.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和這些程式自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>沒有寫任何讀感測器的程式，只多了一份 JSON，說「哪條線、哪個位址、是什麼」。讀的程式本來就在 image 裡，它在等這份描述。<br>
+<strong>誰和誰互動：</strong>entity-manager 把 JSON 放上 D-Bus，dbus-sensors 看到之後去讀 kernel，再把溫度放上 D-Bus，bmcweb 被問到時才去拿。<br>
+<strong>這一步不做：</strong>不設溫度門檻（Step 9），不改 device tree（Step 13），不自己寫驅動（Step 14）。</div>
+</header>
+
+<h2 id="s1">8.1 一個溫度經過的每一站</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 404" role="img" aria-label="溫度從 QEMU 的 tmp105 經過 I2C bus 8、kernel 的 lm75 驅動、sysfs 的 temp1_input、hwmontempsensor、D-Bus 的 Value、bmcweb，到 Redfish 的 Reading。entity-manager 在旁邊，把 JSON 變成 D-Bus 上的設定，hwmontempsensor 看到設定才開始讀">
+<defs><marker id="g1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<a href="#s5"><rect x="16" y="40" width="150" height="96" rx="10" class="s-box b-pc"/><text class="s-lbl" x="91" y="66" text-anchor="middle" font-weight="700">你的電腦</text><text class="s-key" x="91" y="90" text-anchor="middle">sensor-path 42</text><text class="s-sm" x="91" y="112" text-anchor="middle">經過 QMP 改溫度</text></a>
+<rect x="206" y="40" width="150" height="96" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="281" y="66" text-anchor="middle" font-weight="700">感測器晶片</text><text class="s-key" x="281" y="90" text-anchor="middle">tmp105</text><text class="s-sm" x="281" y="112" text-anchor="middle">I2C bus 8、位址 0x4d</text>
+<a href="#s4"><rect x="396" y="40" width="190" height="96" rx="10" class="s-box b-linux"/><text class="s-lbl" x="491" y="66" text-anchor="middle" font-weight="700">kernel 的 lm75 驅動</text><text class="s-key" x="491" y="90" text-anchor="middle">temp1_input = 42000</text><text class="s-sm" x="491" y="112" text-anchor="middle">sysfs 的一個檔案，千分之一度</text></a>
+<a href="#s3"><rect x="396" y="186" width="190" height="84" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="491" y="212" text-anchor="middle" font-weight="700">hwmontempsensor</text><text class="s-sm" x="491" y="234" text-anchor="middle">dbus-sensors 的其中一支</text><text class="s-sm" x="491" y="252" text-anchor="middle">每 0.5 秒讀一次那個檔案</text></a>
+<rect x="626" y="186" width="256" height="84" rx="10" class="s-box b-linux"/><text class="s-lbl" x="754" y="212" text-anchor="middle" font-weight="700">D-Bus</text><text class="s-key" x="754" y="234" text-anchor="middle">Sensor.Value  Value = 42</text><text class="s-sm" x="754" y="254" text-anchor="middle">…/sensors/temperature/QEMU_Temp</text>
+<a href="#s7"><rect x="626" y="316" width="256" height="72" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="754" y="342" text-anchor="middle" font-weight="700">bmcweb</text><text class="s-key" x="754" y="364" text-anchor="middle">"Reading": 42.0</text></a>
+<rect x="396" y="316" width="190" height="72" rx="10" class="s-box b-pc"/><text class="s-lbl" x="491" y="342" text-anchor="middle" font-weight="700">你的電腦</text><text class="s-sm" x="491" y="364" text-anchor="middle">Redfish 或瀏覽器的 Web UI</text>
+<a href="#s3"><rect x="16" y="186" width="150" height="84" rx="10" class="s-box b-linux"/><text class="s-lbl" x="91" y="212" text-anchor="middle" font-weight="700">一份 JSON</text><text class="s-sm" x="91" y="234" text-anchor="middle">bus 8、0x4d、TMP75</text><text class="s-sm" x="91" y="252" text-anchor="middle">這一章寫的</text></a>
+<a href="#s3"><rect x="206" y="186" width="150" height="84" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="281" y="212" text-anchor="middle" font-weight="700">entity-manager</text><text class="s-sm" x="281" y="234" text-anchor="middle">把描述放上 D-Bus</text><text class="s-sm" x="281" y="252" text-anchor="middle">自己不碰感測器</text></a>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="168" y1="88" x2="202" y2="88" marker-end="url(#g1)"/><line x1="358" y1="88" x2="392" y2="88" marker-end="url(#g1)"/><line x1="491" y1="138" x2="491" y2="182" marker-end="url(#g1)"/><line x1="588" y1="228" x2="622" y2="228" marker-end="url(#g1)"/><line x1="754" y1="272" x2="754" y2="312" marker-end="url(#g1)"/><line x1="624" y1="352" x2="590" y2="352" marker-end="url(#g1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none" stroke-dasharray="6 5"><line x1="168" y1="228" x2="202" y2="228" marker-end="url(#g1)"/><line x1="358" y1="228" x2="392" y2="228" marker-end="url(#g1)"/></g>
+</svg>
+<figcaption>圖 8.1 — 實線是溫度走的路，虛線是「板子上有什麼」走的路。兩條在 hwmontempsensor 會合：沒有虛線那一條，它不會去讀，後面就什麼都沒有。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>I2C</td><td>電路板上的一種匯流排，兩條線接很多顆晶片，每顆有一個位址</td><td>感測器在第 8 條、位址 <code>0x4d</code></td></tr>
+<tr><td>TMP105、LM75</td><td>兩種溫度感測器晶片，暫存器的排法相同，可以用同一支驅動</td><td>QEMU 模擬的是 TMP105，kernel 當它是 LM75</td></tr>
+<tr><td>hwmon</td><td>kernel 的一套規矩：溫度、電壓、風扇都變成 <code>/sys</code> 底下的檔案，名稱和單位都固定</td><td><code>temp1_input</code>，單位是千分之一度</td></tr>
+<tr><td>entity-manager</td><td>OpenBMC 的服務，照 JSON 判斷板子上有什麼，放上 D-Bus</td><td>這一章給它一份 JSON</td></tr>
+<tr><td>dbus-sensors</td><td>一組讀感測器的服務，溫度、風扇、電壓各一支，都從 D-Bus 上找「要讀什麼」</td><td>管溫度的那支叫 <code>hwmontempsensor</code></td></tr>
+<tr><td>QMP</td><td>QEMU 的控制介面：連上一個 socket，用 JSON 下指令</td><td>用它改感測器的溫度，見 <a href="#s5">8.5</a></td></tr>
+<tr><td>evb-ast2600</td><td>AST2600 這顆 BMC 晶片的評估板（evaluation board），OpenBMC 裡的 machine 名稱</td><td>QEMU 裡叫 <code>ast2600-evb</code>，兩邊的字順序相反</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">8.2 換一塊有感測器的板子，先看它動起來</h2>
+<p>前七章用的 Romulus 沒有這顆感測器。<code>evb-ast2600</code> 有，而且 QEMU 和 kernel 都知道它在哪裡，但官方沒有提供編好的 image，所以要自己的。</p>
+<h3>先跑一次：開機，改三次溫度</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51427644439">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，跳過下面第一塊指令。要重編就到 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step08-build.yml">Step 8 build</a> 按 <strong>Run workflow</strong>。</li>
+<li><strong>自己編：</strong>先照 <a href="step06.html#s2">6.2</a> 選好做法。這是另一種 CPU，Step 6 的快取幾乎都用不到，第一次一樣要好幾個小時。</li>
+</ul>
+<p>指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上，已經有快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V74 80-Core Processor，4 核心
+時間: 11 分鐘
+磁碟: 最多比開始前多用了 5 GB
+沿用的快取: 3336 項，總共需要 3382 項
+image: ~/openbmc-lab/build/evb-learn.static.mtd
+SHA-256: e8a20e4ebf7b06dbde6068822a57909658f82cb2795be2edb20074c48444f23b</pre></div>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl netcat-openbsd
+scripts/boot-bmc.sh -M ast2600-evb \
+  ~/openbmc-lab/build/evb-learn.static.mtd -- bash</pre></div>
+<p>等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>tools/sensor-path 42 25 61.5</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>設成 42 度，每一層都該是 42 度
+QEMU     42 度 <b class="n">1</b>
+sysfs    42 度  0.08 秒 <b class="n">2</b>
+D-Bus    42 度  0.16 秒
+Redfish  42 度  0.31 秒 <b class="n">3</b>
+設成 25 度，每一層都該是 25 度
+QEMU     25 度
+sysfs    25 度  0.10 秒
+D-Bus    25 度  0.51 秒
+Redfish  25 度  0.58 秒
+設成 61.5 度，每一層都該是 61.5 度
+QEMU     61.5 度
+sysfs    61.5 度  0.08 秒
+D-Bus    61.5 度  0.51 秒
+Redfish  61.5 度  0.57 秒</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>真正改的只有這裡：QEMU 裡那顆晶片的溫度。後面三行都是讀出來的。</span></li>
+<li><b class="n">2</b><span>kernel 沒有存任何東西，每次讀檔案都去問晶片，所以馬上就是新的。寫出來的秒數是我們問一次要花的時間。</span></li>
+<li><b class="n">3</b><span><strong class="good">Redfish 也變了，不到一秒。</strong>為什麼不是馬上，見 <a href="#s6">8.6</a>。</span></li>
+</ol>
+<p>開著的時候也可以用瀏覽器看：打開 <code>https://127.0.0.1:2443</code>，帳號 <code>root</code>、密碼 <code>0penBmc</code>，憑證是 BMC 自己簽的，瀏覽器會警告。這個 image 有 Web UI，感測器在左邊選單的 Hardware status → Sensors。</p>
+<h3>編 evb-ast2600 和編 Romulus 差在哪裡</h3>
+<figure class="code"><div class="cap"><code>scripts/build-image.sh:86–106</code> — 只有 -E 才會多這些設定</div><pre data-src="scripts/build-image.sh" data-a="86" data-b="106"><span class="l" data-n="86">if [ $MACHINE = evb-ast2600 ]; then</span><span class="l" data-n="87">    <span class="c"># openbmc 附的私鑰是公開的，這個 machine 不准用它簽 image，要有自己的。</span></span><span class="l" data-n="88">    <span class="c"># 檔名帶著公鑰的 SHA-256：bitbake 只看檔名，不看內容。名稱固定的話，換了一把私鑰，它會沿用快取裡舊的公鑰</span></span><span class="l" data-n="89">    KEY=$(find "$WORK/signing" -name 'evb-lab-*.pem' 2&gt; /dev/null | sort | head -n 1)</span><span class="l" data-n="90">    if [ -z "$KEY" ]; then</span><span class="l" data-n="91">        <span class="c"># 目錄 700、檔案 600。先放在別的名稱，產生到一半的才不會被當成好的</span></span><span class="l" data-n="92">        if ! { (umask 077 &amp;&amp; mkdir -p "$WORK/signing" &amp;&amp; openssl genrsa -out "$WORK/signing/new" 2048 2&gt; /dev/null) &amp;&amp;</span><span class="l" data-n="93">            openssl pkey -in "$WORK/signing/new" -pubout -out "$WORK/signing/public"; }; then</span><span class="l" data-n="94">            bad_env "產生不出簽章用的私鑰，Ubuntu 用 sudo apt install openssl"</span><span class="l" data-n="95">        fi</span><span class="l hl" data-n="96">        KEY=$WORK/signing/evb-lab-$(sha256sum &lt; "$WORK/signing/public" | cut -c1-12).pem</span><span class="l" data-n="97">        rm "$WORK/signing/public"</span><span class="l" data-n="98">        mv "$WORK/signing/new" "$KEY" || exit 2</span><span class="l" data-n="99">    fi</span><span class="l" data-n="100">    <span class="c"># 前兩行換掉預設的 phosphor-hwmon 和 phosphor-inventory-manager，那兩個不看 entity-manager 的 JSON</span></span><span class="l" data-n="101">    cat &gt;&gt; "$BUILD/conf/auto.conf" &lt;&lt; END || exit 2</span><span class="l hl" data-n="102">VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"</span><span class="l hl" data-n="103">VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"</span><span class="l hl" data-n="104">SIGNING_KEY = "$KEY"</span><span class="l" data-n="105">END</span><span class="l" data-n="106">fi</span></pre></figure>
+<table>
+<thead><tr><th>多了什麼</th><th>沒有的話</th></tr></thead>
+<tbody>
+<tr><td>兩行 <code>VIRTUAL-RUNTIME</code></td><td>image 裡是舊的那一套：<code>phosphor-hwmon</code> 和 <code>phosphor-inventory-manager</code>，設定寫在編譯時的 YAML，不看 JSON。Romulus 用的就是舊的</td></tr>
+<tr><td><code>SIGNING_KEY</code></td><td>編到最後打包時停下來。image 要簽章，openbmc 附的私鑰是公開的，這個 machine 不准用它</td></tr>
+<tr><td>私鑰的檔名帶公鑰的 SHA-256</td><td>BitBake 用檔名判斷「是不是同一把」。名稱固定的話，換了私鑰，它還會沿用快取裡舊的公鑰</td></tr>
+</tbody></table>
+<p>私鑰放在 <code>~/openbmc-lab/build/signing</code>，只有自己讀得到。它不在 repo 裡，也不要放進去。</p>
+<figure class="code"><div class="cap"><code>scripts/boot-bmc.sh:168–172</code> — 開機時只有這兩件事和 machine 有關</div><pre data-src="scripts/boot-bmc.sh" data-a="168" data-b="172"><span class="l" data-n="168"><span class="c"># Romulus 的板子是 256 MiB。別的 machine 用 QEMU 預設的，那就是板子的大小</span></span><span class="l" data-n="169">MEMORY=()</span><span class="l hl" data-n="170">[ "$MACHINE" != romulus-bmc ] || MEMORY=(-m 256)</span><span class="l" data-n="171"><span class="c"># 控制 socket 放在暫存目錄裡，只有自己進得去：連得上它的人，可以對這台 QEMU 做任何事</span></span><span class="l hl" data-n="172">export BMC_QMP=$WORK/qmp</span></pre></figure>
+
+<h2 id="s3">8.3 一份 JSON：告訴 BMC 板子上有什麼</h2>
+<h3>先跑一次：看這份描述變成了什麼</h3>
+<div class="cmd in"><pre>bmc() {
+  sshpass -p 0penBmc ssh -n -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+EM=xyz.openbmc_project.EntityManager
+BOARD=/xyz/openbmc_project/inventory/system/board/QEMU_Board
+bmc busctl tree --list $EM | grep board
+bmc busctl introspect $EM $BOARD/QEMU_Temp \
+  xyz.openbmc_project.Configuration.TMP75
+HWMON=xyz.openbmc_project.HwmonTempSensor
+SENSOR=/xyz/openbmc_project/sensors/temperature/QEMU_Temp
+bmc busctl get-property $HWMON $SENSOR \
+  xyz.openbmc_project.Association.Definitions Associations</pre></div>
+<div class="out"><span class="cap">輸出（節錄：少了幾個空白）</span><pre>/xyz/openbmc_project/inventory/system/board
+/xyz/openbmc_project/inventory/system/board/QEMU_Board
+/xyz/openbmc_project/inventory/system/board/QEMU_Board/QEMU_Temp <b class="n">1</b>
+NAME  TYPE  SIGNATURE RESULT/VALUE FLAGS
+.Address property t  77  emits-change
+.Bus  property t  8  emits-change
+.Name  property s  "QEMU Temp"  emits-change
+.Type  property s  "TMP75"  emits-change <b class="n">2</b>
+a(sss) 1 "chassis" "all_sensors" "/xyz/openbmc_project/inventory/system/board/QEMU_Board" <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>JSON 的 <code>Name</code> 變成 D-Bus 的路徑，空白換成底線。</span></li>
+<li><b class="n">2</b><span>JSON 的 <code>Type</code> 還決定了<strong>介面的名稱</strong>：指令最後那個 <code>…Configuration.TMP75</code>。hwmontempsensor 就是找這一類介面，才知道這裡有它該讀的東西。</span></li>
+<li><b class="n">3</b><span>從這裡開始換成 dbus-sensors 給的。它寫下「我屬於哪一塊板子」，bmcweb 照這個關係，把感測器列在那個 <code>Chassis</code> 底下。</span></li>
+</ol>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json:1–13</code> — 整份描述</div><pre data-src="meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json" data-a="1" data-b="13"><span class="l" data-n="1">{</span><span class="l" data-n="2">  "Exposes": [</span><span class="l" data-n="3">    {</span><span class="l hl" data-n="4">      "Address": "0x4d",</span><span class="l hl" data-n="5">      "Bus": 8,</span><span class="l hl" data-n="6">      "Name": "QEMU Temp",</span><span class="l hl" data-n="7">      "Type": "TMP75"</span><span class="l" data-n="8">    }</span><span class="l" data-n="9">  ],</span><span class="l" data-n="10">  "Name": "QEMU Board",</span><span class="l hl" data-n="11">  "Probe": "TRUE",</span><span class="l" data-n="12">  "Type": "Board"</span><span class="l" data-n="13">}</span></pre></figure>
+<table class="nw">
+<thead><tr><th>欄位</th><th>意思</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td><code>Probe</code></td><td>什麼情況下這份描述才算數</td><td><code>TRUE</code>，永遠算數。真的產品不會這樣寫，而是比對板子上 EEPROM 裡的產品名稱，那是 Step 10</td></tr>
+<tr><td><code>Exposes</code></td><td>這塊板子上有哪些東西</td><td>只有一顆感測器</td></tr>
+<tr><td><code>Bus</code>、<code>Address</code></td><td>去哪裡找</td><td>要和硬體相同。QEMU 把它放在這裡，寫錯就讀不到</td></tr>
+<tr><td><code>Type</code></td><td>由哪一支服務來讀</td><td class="warn">不是「用哪一支 kernel 驅動」，見 <a href="#s4">8.4</a></td></tr>
+<tr><td><code>Name</code></td><td>D-Bus 和 Redfish 上的名稱</td><td>改了它，後面每一層的路徑都會跟著變</td></tr>
+</tbody></table>
+<h3>怎麼把 JSON 放進 image，又不影響 Romulus</h3>
+<p>ROADMAP 的練習是在 BMC 上手動建一個檔案。那樣換一個 image 就沒有了，所以收進 Step 7 的 <code>meta-learn</code>。entity-manager 的食譜是別人的，用 <code>.bbappend</code> 加東西，不改原本的：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/configuration/entity-manager_%.bbappend:2–10</code> — 只對 evb-ast2600 有作用</div><pre data-src="meta-learn/recipes-phosphor/configuration/entity-manager_%.bbappend" data-a="2" data-b="10"><span class="l" data-n="2">FILESEXTRAPATHS:prepend:evb-ast2600 := "${THISDIR}/${BPN}:"</span><span class="l hl" data-n="3">SRC_URI:append:evb-ast2600 = " file://qemu-ast2600-evb.json"</span><span class="l" data-n="4"></span><span class="l" data-n="5"><span class="c"># 上游的設定檔也放在這裡，一家廠商一個目錄。/etc/entity-manager/configurations 也會讀，</span></span><span class="l" data-n="6"><span class="c"># 那裡留給在 BMC 上臨時試的</span></span><span class="l hl" data-n="7">do_install:append:evb-ast2600() {</span><span class="l" data-n="8">    install -D -m 0644 ${UNPACKDIR}/qemu-ast2600-evb.json \</span><span class="l" data-n="9">        ${D}${datadir}/${BPN}/configurations/learn-openbmc/qemu-ast2600-evb.json</span><span class="l" data-n="10">}</span></pre></figure>
+<ul>
+<li><strong><code>:append:evb-ast2600</code>：</strong>最後那一段是條件，machine 是它的時候才加。這個 layer 兩個 machine 共用，Romulus 的 image 要和 Step 7 的每個 byte 都相同，編譯時真的比過。</li>
+<li><strong>檔名裡的 <code>%</code>：</strong>食譜的哪一版都算。上游換版本時不用跟著改名。</li>
+<li><strong>兩個目錄都會讀：</strong>image 帶來的在 <code>/usr/share/entity-manager/configurations</code>，臨時試的放 <code>/etc/entity-manager/configurations</code>。</li>
+</ul>
+<table>
+<thead><tr><th>為什麼用 JSON 描述，不寫死在程式裡</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>同一個 image 要能用在好幾種板子</td><td>JSON 都放進去，開機時用 <code>Probe</code> 決定哪一份算數</td></tr>
+<tr><td>卡片可以拔插</td><td>插上去時才出現在 D-Bus，拔掉就消失，不用重開機</td></tr>
+<tr><td>讀感測器的程式不用知道有哪些板子</td><td>它只看 D-Bus 上有沒有「該我讀的」。這就是 Step 4 說的小服務各做一件事</td></tr>
+</tbody></table>
+
+<h2 id="s4">8.4 kernel 看到的溫度：0.5 度一格</h2>
+<h3>先跑一次：設一個不整齊的溫度</h3>
+<div class="cmd in"><pre>bmc 'dmesg | grep 8-004d; cat /sys/bus/i2c/devices/8-004d/name'
+bmc ls /sys/bus/i2c/devices/8-004d/hwmon/hwmon0
+tools/sensor-path 42.3 -10.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>[    4.044706] lm75 8-004d: hwmon0: sensor 'lm75' <b class="n">1</b>
+lm75 <b class="n">2</b>
+device
+name
+of_node
+power
+subsystem
+temp1_input
+temp1_max
+temp1_max_hyst
+uevent
+update_interval
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度 <b class="n">3</b>
+sysfs    42 度  0.09 秒 <b class="n">4</b>
+D-Bus    42 度  0.50 秒
+Redfish  42 度  0.60 秒
+設成 -10.3 度，每一層都該是 -10.5 度
+QEMU     -10.296 度
+sysfs    -10.5 度  0.14 秒 <b class="n">5</b>
+D-Bus    -10.5 度  0.48 秒
+Redfish  -10.5 度  0.36 秒</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>驅動在開機第 4 秒就認出它了，那時候 OpenBMC 的服務都還沒啟動。<code>8-004d</code> 是「bus 8、位址 4d」，後面的 <code>hwmon0</code> 是 kernel 給的編號，別台可能不是 0。</span></li>
+<li><b class="n">2</b><span>驅動當它是 <code>lm75</code>，不是 JSON 寫的 TMP75。</span></li>
+<li><b class="n">3</b><span>QEMU 存成 1/256 度，所以 42.3 變成 42.296。</span></li>
+<li><b class="n">4</b><span><strong class="kw">到了 kernel 就只剩 42。</strong>後面每一層都是 42，不是傳到一半弄丟的。</span></li>
+<li><b class="n">5</b><span>零下也是往下捨去：−10.3 變成 −10.5，不是 −10。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 262" role="img" aria-label="溫度暫存器有 16 個 bit，42.296 度存成 2A 4C，二進位 0010 1010 0100 1100。lm75 驅動只取最高的 9 個 bit，0010 1010 0，等於 84 格，乘 0.5 度是 42 度。後面 7 個 bit 不看">
+<text class="s-sm" x="20" y="28">QEMU 裡的暫存器，16 個 bit，一格 1/256 度：42.3 × 256 = 10828 = 0x2A4C，換回來是 42.296 度</text>
+<g><rect x="20" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="45" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="74" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="99" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="128" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="153" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">1</text><rect x="182" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="207" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="236" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="261" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">1</text><rect x="290" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="315" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="344" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="369" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">1</text><rect x="398" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="423" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="452" y="50" width="50" height="60" rx="8" class="s-box b-linux"/><text x="477" y="87" text-anchor="middle" font-size="20" fill="#ffd86b" font-family="JetBrains Mono, monospace">0</text><rect x="506" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="531" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">1</text><rect x="560" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="585" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">0</text><rect x="614" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="639" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">0</text><rect x="668" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="693" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">1</text><rect x="722" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="747" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">1</text><rect x="776" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="801" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">0</text><rect x="830" y="50" width="50" height="60" rx="8" class="s-box b-bad"/><text x="855" y="87" text-anchor="middle" font-size="20" fill="#6d7fa8" font-family="JetBrains Mono, monospace">0</text></g>
+<path d="M20,118 V128 H502 V118" stroke="#5fd6b5" stroke-width="2" fill="none"/><text class="s-lbl" x="261" y="150" text-anchor="middle" font-weight="700">驅動看這 9 個 bit：84 格</text>
+<path d="M508,118 V128 H880 V118" stroke="#ff7088" stroke-width="2" fill="none"/><text class="s-lbl" x="694" y="150" text-anchor="middle">這 7 個 bit 不看</text>
+<rect x="20" y="176" width="250" height="66" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="145" y="203" text-anchor="middle" font-weight="700">QEMU</text><text class="s-key" x="145" y="226" text-anchor="middle">42.296 度</text>
+<rect x="325" y="176" width="250" height="66" rx="10" class="s-box b-linux"/><text class="s-lbl" x="450" y="203" text-anchor="middle" font-weight="700">temp1_input</text><text class="s-key" x="450" y="226" text-anchor="middle">84 × 0.5 = 42 度 = 42000</text>
+<rect x="630" y="176" width="250" height="66" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="755" y="203" text-anchor="middle" font-weight="700">D-Bus 和 Redfish</text><text class="s-key" x="755" y="226" text-anchor="middle">42</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="272" y1="209" x2="321" y2="209" marker-end="url(#g1)"/><line x1="577" y1="209" x2="626" y2="209" marker-end="url(#g1)"/></g>
+</svg>
+<figcaption>圖 8.2 — 晶片存得比較細，驅動只取前面 9 個 bit。直接把後面的切掉，負數也一樣，所以永遠是往下。</figcaption>
+</figure>
+<h3>JSON 寫 TMP75，為什麼驅動還是 lm75</h3>
+<table>
+<thead><tr><th>誰</th><th>怎麼決定的</th></tr></thead>
+<tbody>
+<tr><td>kernel 用哪一支驅動</td><td>device tree 寫的。這塊板子的 device tree 在 bus 8 寫了 <code>national,lm75</code>，開機時就綁好了，解析度 9 個 bit</td></tr>
+<tr><td>JSON 的 <code>Type</code></td><td>告訴 dbus-sensors「這是你管的」。裝置還不在時，它才會用這個型別請 kernel 建一個。這裡裝置已經在了，所以 <code>TMP75</code> 沒有影響到驅動</td></tr>
+</tbody></table>
+<p>真的 TMP75 可以給 12 個 bit，也就是 0.0625 度一格。要用到它的精度，得改 device tree，不是改 JSON。那是 Step 13。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">Redfish 的溫度和你量的差 0.3 度，你會從哪裡查？</p>
+<p>從最靠近硬體的地方往上比，找第一個不一樣的。先看 sysfs 的 <code>temp1_input</code>，再看 D-Bus 的 <code>Value</code>，最後看 Redfish。我實際碰到的是設 42.3 度，三層都是 42：差在 kernel，因為 device tree 寫的是 LM75，驅動只取 9 個 bit，一格 0.5 度，而且往下捨去。所以那不是哪一層算錯，是感測器的解析度。要更細就得換 compatible，讓驅動用 12 個 bit。</p></div>
+
+<h2 id="s5">8.5 用程式改 QEMU 裡的硬體</h2>
+<h3>先跑一次：自己跟 QEMU 說話</h3>
+<div class="cmd in"><pre>echo "$BMC_QMP"
+nc -N -U "$BMC_QMP" &lt;&lt; 'END' | grep -oE '"version".{60}|"name": "[^"]*", "type": "child&lt;tmp105&gt;"|"return": [0-9]+'
+{"execute": "qmp_capabilities"}
+{"execute": "qom-list", "arguments": {"path": "/machine/unattached"}}
+END</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/tmp/tmp.MFl6nxFjJI/qmp
+"version": {"qemu": {"micro": 2, "minor": 2, "major": 8}, "package": 
+"name": "device[20]", "type": "child&lt;tmp105&gt;"</pre></div>
+<p>這就是 QMP：連上一個 socket，一行一個 JSON。QEMU 先說自己是誰，你要先送 <code>qmp_capabilities</code>，它才肯收別的。QEMU 裡的每一樣東西都排在一棵樹上，感測器是其中一個，它的 <code>temperature</code> 可以讀也可以寫。</p>
+<figure class="code"><div class="cap"><code>tools/sensor-path:66–91</code> — 找到那顆感測器，再讀、再改</div><pre data-src="tools/sensor-path" data-a="66" data-b="91"><span class="l hl" data-n="66">        self.run("qmp_capabilities")  <span class="c"># 規定要先送這個，才肯收別的</span></span><span class="l" data-n="67">        <span class="c"># QEMU 裡的東西排成一棵樹，每個有路徑。編號會隨 QEMU 版本不同，所以用型別找</span></span><span class="l" data-n="68">        parent = "/machine/unattached"</span><span class="l hl" data-n="69">        found = [item["name"] for item in self.run("qom-list", path=parent) if item["type"] == "child&lt;tmp105&gt;"]</span><span class="l" data-n="70">        if len(found) != 1:</span><span class="l" data-n="71">            raise NoAnswer(f"QEMU 裡有 {len(found)} 顆 tmp105，要剛好一顆。開機時要加 -M ast2600-evb")</span><span class="l" data-n="72">        self.sensor = {"path": f"{parent}/{found[0]}", "property": "temperature"}</span><span class="l" data-n="73"></span><span class="l" data-n="74">    def run(self, command, **arguments):</span><span class="l" data-n="75">        try:</span><span class="l" data-n="76">            self.stream.write(json.dumps({"execute": command, "arguments": arguments}) + "\n")</span><span class="l" data-n="77">            self.stream.flush()</span><span class="l" data-n="78">            while True:</span><span class="l" data-n="79">                answer = json.loads(self.stream.readline())</span><span class="l" data-n="80">                if "error" in answer:</span><span class="l" data-n="81">                    raise NoAnswer(f"QEMU 不肯做 {command}：{answer['error']['desc']}")</span><span class="l" data-n="82">                if "return" in answer:  <span class="c"># 不是的話就是 event，QEMU 隨時會送</span></span><span class="l" data-n="83">                    return answer["return"]</span><span class="l" data-n="84">        except (OSError, ValueError) as error:</span><span class="l" data-n="85">            raise NoAnswer(f"QEMU 沒有回答 {command}：{error}") from None</span><span class="l" data-n="86"></span><span class="l" data-n="87">    def read(self):</span><span class="l" data-n="88">        return self.run("qom-get", **self.sensor) / 1000  <span class="c"># QEMU 的單位是千分之一度</span></span><span class="l" data-n="89"></span><span class="l" data-n="90">    def set(self, degrees):</span><span class="l hl" data-n="91">        self.run("qom-set", **self.sensor, value=round(degrees * 1000))</span></pre></figure>
+<table>
+<thead><tr><th>你可能會問</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>為什麼不在 QEMU 的畫面裡打 <code>qom-set</code></td><td>那是給人用的介面，輸出沒有固定格式。QMP 是同一件事給程式用的版本，成功和失敗分得清楚</td></tr>
+<tr><td>為什麼不寫死 <code>device[20]</code></td><td>編號照建立的順序，換一版 QEMU 就可能不同。用型別 <code>tmp105</code> 找，找到不只一顆就停下來</td></tr>
+<tr><td>別人連得到這個 socket 嗎</td><td>它在暫存目錄裡，只有你自己進得去。連得上的人可以對這台 QEMU 做任何事，所以不開在網路上</td></tr>
+<tr><td>可以直接在 D-Bus 上改 <code>Value</code> 嗎</td><td>可以寫，但那樣只測到後半段。從硬體改，才證明整條路都通</td></tr>
+</tbody></table>
+
+<h2 id="s6">8.6 為什麼不是馬上變：每 0.5 秒看一次</h2>
+<h3>先跑一次：量十次</h3>
+<div class="cmd in"><pre>for t in 30 40 50 60 70 31 41 51 61 71; do
+  tools/sensor-path $t | awk '/秒/ { printf "%s %s  ", $1, $4 } END { print "" }'
+done</pre></div>
+<div class="out"><span class="cap">輸出（單位是秒）</span><pre>sysfs 0.06  D-Bus 0.48  Redfish 0.60  
+sysfs 0.11  D-Bus 0.34  Redfish 0.31  
+sysfs 0.11  D-Bus 0.70  Redfish 0.62  
+sysfs 0.09  D-Bus 0.58  Redfish 0.54  
+sysfs 0.10  D-Bus 0.64  Redfish 0.76  
+sysfs 0.10  D-Bus 0.28  Redfish 0.42  
+sysfs 0.11  D-Bus 0.17  Redfish 0.30  
+sysfs 0.11  D-Bus 0.38  Redfish 0.32  
+sysfs 0.08  D-Bus 0.36  Redfish 0.55  
+sysfs 0.07  D-Bus 0.32  Redfish 0.53  </pre></div>
+<p>sysfs 每次都很快，D-Bus 和 Redfish 有時快有時慢。差別在於改的時候，離 hwmontempsensor 下一次去讀還有多久：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 246" role="img" aria-label="時間軸。hwmontempsensor 每 0.5 秒讀一次。剛好在它要讀之前改，很快就看到；剛讀完才改，要等將近 0.5 秒">
+<text class="s-sm" x="20" y="30">hwmontempsensor 什麼時候去讀</text>
+<line x1="180" y1="70" x2="880" y2="70" stroke="#33466e" stroke-width="2"/>
+<g fill="#c7a8ff"><circle cx="230" cy="70" r="8"/><circle cx="440" cy="70" r="8"/><circle cx="650" cy="70" r="8"/><circle cx="860" cy="70" r="8"/></g>
+<text class="s-sm" x="230" y="50" text-anchor="middle">讀</text><text class="s-sm" x="440" y="50" text-anchor="middle">讀</text><text class="s-sm" x="650" y="50" text-anchor="middle">讀</text><text class="s-sm" x="860" y="50" text-anchor="middle">讀</text><text class="s-sm" x="335" y="92" text-anchor="middle">0.5 秒</text><text class="s-sm" x="545" y="92" text-anchor="middle">0.5 秒</text>
+<text class="s-lbl" x="20" y="134">運氣好</text><line x1="400" y1="112" x2="400" y2="146" stroke="#ff9e7a" stroke-width="3"/><text class="s-sm" x="392" y="134" text-anchor="end">改溫度</text><rect x="402" y="120" width="60" height="18" rx="4" fill="#9be15d"/><text class="s-sm" x="472" y="134">0.2 秒左右就看到</text>
+<text class="s-lbl" x="20" y="194">運氣不好</text><line x1="452" y1="172" x2="452" y2="206" stroke="#ff9e7a" stroke-width="3"/><text class="s-sm" x="444" y="194" text-anchor="end">改溫度</text><rect x="454" y="180" width="228" height="18" rx="4" fill="#ffd86b"/><text class="s-sm" x="692" y="194">0.7 秒左右才看到</text>
+<text class="s-sm" x="20" y="232">bmcweb 不存溫度，被問到時才去 D-Bus 拿，所以它自己不會再多等一輪。</text>
+</svg>
+<figcaption>圖 8.3 — 等多久看運氣，最多約一輪，再加上問一次的時間。間隔是 dbus-sensors 寫的預設值，可以在 JSON 用 <code>PollRate</code> 改。</figcaption>
+</figure>
+<p>驗收腳本各量 40 次，中位數是這樣：</p>
+<table>
+<thead><tr><th>在哪裡量</th><th>sysfs</th><th>D-Bus</th><th>Redfish</th><th>Redfish 最慢的一次</th></tr></thead>
+<tbody>
+<tr><td>官方 QEMU 11.0.2，EPYC 9V45</td><td>0.05 秒</td><td>0.42 秒</td><td>0.41 秒</td><td>2.96 秒</td></tr>
+<tr><td>Ubuntu 的 QEMU 8.2.2，Xeon 6975P-C</td><td>0.06 秒</td><td>0.24 秒</td><td>0.21 秒</td><td>2.68 秒</td></tr>
+<tr><td>Ubuntu 的 QEMU 8.2.2，EPYC 7763</td><td>0.09 秒</td><td>0.49 秒</td><td>0.56 秒</td><td>0.64 秒</td></tr>
+<tr><td>Ubuntu 的 QEMU 8.2.2，EPYC 9V74（<a href="#s9">8.9</a> 的輸出）</td><td>0.09 秒</td><td>0.44 秒</td><td>0.56 秒</td><td>6.33 秒</td></tr>
+</tbody></table>
+<ul>
+<li><strong>這是「看得到」的時間，不是「變了」的時間。</strong>工具一直輪流問，問一次 Redfish 要 0.2 秒左右，所以秒數最多會多出這麼多。D-Bus 偶爾比 Redfish 還晚，也是這個原因。</li>
+<li><strong>偶爾會特別慢。</strong>上面四輪裡有三輪最慢的一次要 3 到 6 秒，那三輪的 sysfs 最慢也只有 0.15 秒，所以慢在後面的服務，不是硬體。原因沒有查。驗收看的是中位數，最慢的照樣印出來，不藏起來。</li>
+</ul>
+<h3>問很多次也不會重新登入</h3>
+<p>每次都重開一條 SSH 要一秒多，量出來的都是登入的時間。所以工具開著一條連線不放，送一個空行就讀一次：</p>
+<figure class="code"><div class="cap"><code>tools/sensor-path:104–107</code> — 在 BMC 上的迴圈：讀到一行，就回一行</div><pre data-src="tools/sensor-path" data-a="104" data-b="107"><span class="l" data-n="104">            <span class="c"># echo "$(...)"：不管成功還是失敗，一次剛好回一行</span></span><span class="l hl" data-n="105">            self.process = subprocess.Popen([*ssh, f'while read -r _; do echo "$({command} 2&gt;&amp;1)"; done'],</span><span class="l" data-n="106">                                            env={**os.environ, "SSHPASS": password}, text=True, bufsize=1,</span><span class="l" data-n="107">                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)</span></pre></figure>
+
+<h2 id="s7">8.7 弄斷其中一層，Redfish 會怎麼說</h2>
+<h3>先跑一次：把驅動拿掉</h3>
+<div class="cmd in"><pre>rf() { curl -sk -u root:0penBmc "https://127.0.0.1:2443$1"; }
+S=/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp
+bmc 'echo 8-004d &gt; /sys/bus/i2c/drivers/lm75/unbind'
+sleep 5
+tools/sensor-path
+rf $S | grep -A 3 -E '"Reading"|"Status"'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>QEMU     71 度
+sysfs    問不到
+sysfs 問不到：cat: can't open '/sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input': No such file or directory
+D-Bus    問不到
+D-Bus 問不到：d nan
+Redfish  問不到
+Redfish 問不到：GET /redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp 的 Reading 是 null
+  "Reading": null,
+  "ReadingRangeMax": 127.0,
+  "ReadingRangeMin": -128.0,
+  "ReadingType": "Temperature",
+--
+  "Status": {
+    "Health": "OK",
+    "State": "Enabled"
+  }</pre></div>
+<p>驅動不見了，<code>temp1_input</code> 也跟著消失，hwmontempsensor 讀不到，就把 <code>Value</code> 設成 <code>nan</code>（不是數字）。bmcweb 把它寫成 <code>null</code>。<strong class="warn">但 <code>Status</code> 還是 <code>OK</code>、<code>Enabled</code>。</strong></p>
+<p>綁回來它不會自己好，還要重新啟動讀的那支：</p>
+<div class="cmd in"><pre>bmc 'echo 8-004d &gt; /sys/bus/i2c/drivers/lm75/bind'
+bmc systemctl restart xyz.openbmc_project.hwmontempsensor.service
+sleep 10
+tools/sensor-path</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>QEMU     71 度
+sysfs    71 度
+D-Bus    71 度
+Redfish  71 度</pre></div>
+<p>把每一層都弄斷一次，Redfish 說的不一樣。可以從它的回答猜是哪一層：</p>
+<table>
+<thead><tr><th>弄斷什麼</th><th>sysfs</th><th>D-Bus</th><th>Redfish 的那顆感測器</th><th>Redfish 的 <code>Chassis</code></th></tr></thead>
+<tbody>
+<tr><td>kernel 的驅動拿掉</td><td>沒有檔案</td><td><code>nan</code></td><td>200，<code>Reading</code> 是 <code>null</code>，狀態是 OK</td><td>在，感測器也列著</td></tr>
+<tr><td>停掉 hwmontempsensor</td><td class="good">正常</td><td>整個不見</td><td>404</td><td>在，感測器清單是空的</td></tr>
+<tr><td>停掉 entity-manager</td><td class="good">正常</td><td>整個不見</td><td>404</td><td><strong>整塊板子都不見</strong></td></tr>
+<tr><td>JSON 的 <code>Address</code> 寫成 <code>0x4e</code></td><td class="good">正常</td><td>沒有那個物件</td><td>404</td><td>在，感測器清單是空的。log 裡有一行 <code>Failed to instantiate 'tmp75' at address '78'</code></td></tr>
+<tr><td>JSON 的 <code>Type</code> 寫成沒有人認得的</td><td class="good">正常</td><td>沒有那個物件</td><td>404</td><td>在，感測器清單是空的</td></tr>
+<tr><td>JSON 多一個逗號</td><td class="good">正常</td><td>沒有那個物件</td><td>404</td><td><strong>整塊板子都不見</strong></td></tr>
+</tbody></table>
+<p>停掉 entity-manager，連 hwmontempsensor 都會停，因為它的 unit 寫了 <code>Requires=</code>。再啟動 entity-manager，它<strong>不會</strong>跟著回來，要自己啟動。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">客戶說 Redfish 上有一顆溫度感測器讀不到，你怎麼分是哪一層？</p>
+<p>先看是「有這一頁，但 <code>Reading</code> 是 <code>null</code>」，還是「404，整顆不見」。前者表示設定和服務都在，只是讀硬體失敗，去看 sysfs 和驅動。後者往前面查：<code>Chassis</code> 也不見，就是 entity-manager 或它的 JSON。只有感測器不見，就是讀它的那支服務，或 JSON 的 <code>Type</code>、<code>Address</code> 寫錯。不能看 <code>Status.Health</code>，我把驅動拿掉時它還是 OK。</p></div>
+
+<h2 id="s8">8.8 為什麼這塊板子到不了 Ready</h2>
+<p>第一次編好 <code>evb-ast2600</code> 時，登入、Redfish、感測器都正常，<code>obmcutil state</code> 卻一直是 <code>NotReady</code>，等了 800 秒也沒變。log 裡看得到 LED 的服務一直失敗，當時以為就是它。<strong class="warn">只猜對一半。</strong></p>
+<h3>先跑一次：看誰在等誰</h3>
+<div class="cmd in"><pre>bmc systemctl list-jobs --no-pager
+bmc obmcutil state | head -n 1
+bmc ls -l '/usr/lib/systemd/system/mapper-wait@*' /usr/share/phosphor-led-manager</pre></div>
+<div class="out"><span class="cap">現在的 image：沒有人在等</span><pre>No jobs running.
+CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready
+lrwxrwxrwx    1 root     root             9 Mar  9  2018 /usr/lib/systemd/system/mapper-wait@-org-openbmc-control-power0.service -&gt; /dev/null
+-rw-r--r--    1 root     root           247 Mar  9  2018 /usr/lib/systemd/system/mapper-wait@.service
+
+/usr/share/phosphor-led-manager:
+-rw-r--r--    1 root     root           141 Mar  9  2018 led-group-config.json</pre></div>
+<p>同一個指令，在還沒修的 image 上，登入後兩分鐘是這樣：</p>
+<div class="out"><span class="cap">修之前的 image（<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51421653918">這次執行</a>的紀錄，重新排過順序）</span><pre>  1 multi-user.target                                      start waiting <b class="n">1</b>
+159 xyz.openbmc_project.LED.GroupManager.service           start running <b class="n">2</b>
+139 mapper-wait@-org-openbmc-control-power0.service        start running
+192 mapper-wait@-xyz-openbmc_project-led-groups.service    start waiting
+141 phosphor-reset-chassis-on@0.service                    start waiting
+137 phosphor-reset-chassis-running@0.service               start waiting
+157 obmc-led-group-start@bmc_booted.service                start waiting
+140 obmc-power-reset-on@0.target                           start waiting
+136 obmc-chassis-powerreset@0.target                       start waiting
+196 phosphor-discover-system-state@0.service               start waiting
+191 obmc-fru-fault-monitor.service                         start waiting</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>BMC 是不是 <code>Ready</code>，看的是 <code>multi-user.target</code> 有沒有啟動完成。它還在排隊。</span></li>
+<li><b class="n">2</b><span><code>running</code> 的才是真正卡住的，其他的 <code>waiting</code> 都在等它們。<strong class="kw">有兩個，不是一個。</strong></span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 262" role="img" aria-label="multi-user.target 等兩條。上面一條：LED 群組服務，等一份設定檔，90 秒逾時後重來。下面一條：phosphor-reset-chassis-running 等 mapper-wait，mapper-wait 等 D-Bus 上的 power0，永遠不會出現">
+<defs><marker id="g8" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="16" y="92" width="170" height="78" rx="10" class="s-box b-linux"/><text class="s-key" x="101" y="122" text-anchor="middle">multi-user.target</text><text class="s-sm" x="101" y="146" text-anchor="middle">到了才是 Ready</text>
+<rect x="222" y="24" width="298" height="78" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="371" y="50" text-anchor="middle" font-weight="700">LED Group Manager</text><text class="s-sm" x="371" y="72" text-anchor="middle">90 秒等不到就算失敗，</text><text class="s-sm" x="371" y="90" text-anchor="middle">一秒後再來一次，沒完沒了</text>
+<rect x="556" y="24" width="328" height="78" rx="10" class="s-box b-bad"/><text class="s-key" x="720" y="50" text-anchor="middle">led-group-config.json</text><text class="s-sm" x="720" y="72" text-anchor="middle">哪些燈一起亮。每塊板子要自己給，</text><text class="s-sm" x="720" y="90" text-anchor="middle">evb-ast2600 沒有</text>
+<rect x="222" y="150" width="298" height="78" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="371" y="176" text-anchor="middle" font-weight="700">phosphor-reset-chassis-running@0</text><text class="s-sm" x="371" y="198" text-anchor="middle">BMC 重開之後，先看主機的電源</text><text class="s-sm" x="371" y="216" text-anchor="middle">是不是還開著</text>
+<rect x="556" y="150" width="328" height="78" rx="10" class="s-box b-bad"/><text class="s-key" x="720" y="176" text-anchor="middle">/org/openbmc/control/power0</text><text class="s-sm" x="720" y="198" text-anchor="middle">D-Bus 上控制電源的東西。mapper-wait@ 在等它，</text><text class="s-sm" x="720" y="216" text-anchor="middle">沒有時限。這塊板子沒有人提供</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M188,116 L218,72" marker-end="url(#g8)"/><path d="M188,146 L218,186" marker-end="url(#g8)"/><line x1="522" y1="63" x2="552" y2="63" marker-end="url(#g8)"/><line x1="522" y1="189" x2="552" y2="189" marker-end="url(#g8)"/></g>
+<text class="s-sm" x="16" y="250">箭頭是「等」。上面那條會在 log 裡一直報錯，下面那條從頭到尾一個字都不說。</text>
+</svg>
+<figcaption>圖 8.4 — 只給 LED 設定檔，實測還是 <code>NotReady</code>，重開機也一樣。兩條都處理之後，一分多鐘就到 <code>Ready</code>。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/state/phosphor-state-manager_%.bbappend:1–9</code> — 遮掉那一個「等」</div><pre data-src="meta-learn/recipes-phosphor/state/phosphor-state-manager_%.bbappend" data-a="1" data-b="9"><span class="l" data-n="1"><span class="c"># 開機時，phosphor-reset-chassis-running@0 要先等到 D-Bus 上有 /org/openbmc/control/power0，</span></span><span class="l" data-n="2"><span class="c"># 才去看主機的電源是不是開著。evb-ast2600 沒有控制主機電源的程式，所以永遠等不到，也沒有時限，</span></span><span class="l" data-n="3"><span class="c"># multi-user.target 就到不了，BMC 一直是 NotReady。</span></span><span class="l" data-n="4"><span class="c"># 把這一個「等」的服務遮起來（和 systemctl mask 一樣），後面的就會照順序跑完，結論是電源沒有開</span></span><span class="l" data-n="5">do_install:append:evb-ast2600() {</span><span class="l" data-n="6">    install -d ${D}${systemd_system_unitdir}</span><span class="l hl" data-n="7">    ln -s /dev/null ${D}${systemd_system_unitdir}/mapper-wait@-org-openbmc-control-power0.service</span><span class="l" data-n="8">}</span><span class="l hl" data-n="9">FILES:${PN}-chassis:append:evb-ast2600 = " ${systemd_system_unitdir}/mapper-wait@-org-openbmc-control-power0.service"</span></pre></figure>
+<table>
+<thead><tr><th>做法</th><th>為什麼這樣，不那樣</th></tr></thead>
+<tbody>
+<tr><td>給一份 LED 都是空的設定</td><td>這塊板子沒有 LED。整支服務拿掉也行，但開機和開電源時別的服務會去點 <code>bmc_booted</code>、<code>power_on</code> 這兩組，那時就換它們失敗</td></tr>
+<tr><td>把 <code>mapper-wait@-org-openbmc-control-power0</code> 指到 <code>/dev/null</code></td><td>和 <code>systemctl mask</code> 一樣，systemd 當它不存在。後面那支照樣執行，問不到電源，就當成沒有開。寫一支假的電源控制也可以，但那是騙後面所有的人</td></tr>
+<tr><td>只對 <code>evb-ast2600</code> 做</td><td>Romulus 有真的電源控制，遮掉的話，BMC 重開時就不知道主機其實還開著</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">一台 BMC 開得起來、連得進去，但狀態一直是 NotReady，你怎麼查？</p>
+<p>先弄清楚「Ready」看的是什麼：在 OpenBMC 是 <code>multi-user.target</code> 有沒有啟動完成。然後用 <code>systemctl list-jobs</code> 看還在排隊的，找狀態是 <code>running</code> 的，那才是卡住別人的。我碰到的有兩個：一個一直逾時、重來，log 裡很吵；另一個在等一個永遠不會出現的 D-Bus 物件，沒有時限，所以完全沒有錯誤訊息。只看 log 的話會以為修好第一個就行，我實際試過，修了還是 NotReady。</p></div>
+<div class="ask"><h4>這樣修，哪些事沒有變好</h4>
+<p>這塊板子還是<strong>開不了主機</strong>：<code>obmcutil poweron</code> 會失敗，因為真的沒有電源控制。這一章不需要主機，所以沒有處理。</p></div>
+
+<h2 id="s9">8.9 驗收：五個溫度、四層、四十次</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>先離開前面那個 shell（<code>exit</code>），再執行。它自己會開機，約五分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step08.sh qemu-system-arm \
+  ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: e8a20e4ebf7b06dbde6068822a57909658f82cb2795be2edb20074c48444f23b
+login: 73.2 秒
+Ready: 97.3 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 71.3 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+改溫度之後，每一層幾秒看得到：
+
+| 哪一層 | 最快 | 中位數 | 最慢 |
+| --- | --- | --- | --- |
+| sysfs | 0.04 | 0.090 | 0.15 |
+| D-Bus | 0.16 | 0.440 | 4.97 |
+| Redfish | 0.26 | 0.555 | 6.33 |
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 沒有卡住的服務 | 失敗 0 個，還在等的 0 個 | ✅ |
+| 設定檔在 image 裡 | /usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json | ✅ |
+| 感測器出現了 | 到這裡之後又等了 2 秒 | ✅ |
+| 從 Chassis 找得到 | /redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp | ✅ |
+| 設成 42 度 | QEMU 42，sysfs 42，D-Bus 42，Redfish 42 | ✅ |
+| 設成 25 度 | QEMU 25，sysfs 25，D-Bus 25，Redfish 25 | ✅ |
+| 設成 61.5 度 | QEMU 61.5，sysfs 61.5，D-Bus 61.5，Redfish 61.5 | ✅ |
+| 設成 42.3 度 | QEMU 42.296，sysfs 42，D-Bus 42，Redfish 42 | ✅ |
+| 設成 -10.3 度 | QEMU -10.296，sysfs -10.5，D-Bus -10.5，Redfish -10.5 | ✅ |
+| 幾秒後 Redfish 看得到 | 40 次，中位數 0.555 秒，最慢 6.33 秒 | ✅ |</pre></div>
+<ul>
+<li><strong>五個溫度是刻意挑的。</strong>前三個剛好在 0.5 度的格子上，只用它們看不出捨去。後兩個不在格子上，其中一個是負的。</li>
+<li><strong>每一層都要「剛好是」算出來的那個值，</strong>不是差不多就好。容許誤差的話，某一層讀到舊的 42 而新的是 42.3，也會算對。</li>
+<li><strong>時間看中位數，1 秒以內。</strong>先量過才定的：讀一次的間隔 0.5 秒，加上問一次的時間。</li>
+</ul>
+
+<h2 id="s10">8.10 常見錯誤</h2>
+<div class="traps">
+<section><h4>在 BMC 上改了 JSON，重啟服務，什麼都沒變</h4><dl><dt>症狀</dt><dd>把 <code>Address</code> 改成錯的，感測器照樣讀得到 42 度。改回對的，壞掉的也還是壞的</dd><dt>後果</dt><dd>entity-manager 把上次的結果存在 <code>/var/configuration/system.json</code>，同一塊板子就用存的那份，不看新的 JSON。換了韌體版本才會自己清掉</dd><dt>正解</dt><dd>停掉它、刪掉那個檔案，再把兩支都啟動：<br><code>systemctl stop xyz.openbmc_project.EntityManager</code><br><code>rm /var/configuration/system.json</code><br><code>systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor</code></dd></dl></section>
+<section><h4>重啟 entity-manager 之後，感測器全部不見</h4><dl><dt>症狀</dt><dd><code>systemctl stop</code> 再 <code>start</code>，板子回來了，感測器沒有</dd><dt>後果</dt><dd>hwmontempsensor 跟著被停掉，但不會跟著啟動。<code>systemctl --failed</code> 看不到它，因為它是正常停的</dd><dt>正解</dt><dd>用 <code>systemctl is-active</code> 看讀感測器的那支，沒在跑就啟動它</dd></dl></section>
+<section><h4>JSON 多一個逗號</h4><dl><dt>症狀</dt><dd>整塊板子從 Redfish 消失，entity-manager 還是 <code>active</code></dd><dt>後果</dt><dd>整個檔案都不算數，log 裡只有一行 <code>syntax error in …</code></dd><dt>正解</dt><dd>放進 image 之前先用 <code>python3 -m json.tool</code> 看一次。這個 repo 的測試會檢查</dd></dl></section>
+<section><h4>只用整齊的溫度測</h4><dl><dt>症狀</dt><dd>設 42、25、61.5 度，每一層都完全相同</dd><dt>後果</dt><dd>以為沒有誤差。三個剛好都在 0.5 度的格子上</dd><dt>正解</dt><dd>加上 42.3 和負的溫度</dd></dl></section>
+<section><h4>一到 <code>Ready</code> 就去讀感測器</h4><dl><dt>症狀</dt><dd>404，過一秒再讀就有了</dd><dt>後果</dt><dd>自動測試有時過、有時不過</dd><dt>正解</dt><dd>等它出現，而且要有時限。<code>Ready</code> 只說服務啟動了，沒說它們忙完了</dd></dl></section>
+<section><h4><code>.bbappend</code> 的 <code>FILESEXTRAPATHS</code> 忘了限定 machine</h4><dl><dt>症狀</dt><dd>編得過，新板子也正常</dd><dt>後果</dt><dd>Romulus 自己也有一份 <code>led-group-config.json</code>，它拿到的卻是這裡這份空的，LED 全部不見。寫這一章時真的發生，自審才看到</dd><dt>正解</dt><dd><code>FILESEXTRAPATHS:prepend:evb-ast2600</code>，再重編 Romulus 比 SHA-256</dd></dl></section>
+</div>
+
+<h2 id="s11">8.11 小結與下一步</h2>
+<ul>
+<li>一個溫度經過四層：晶片、kernel 的 sysfs、D-Bus、Redfish。值不對時，從最靠近硬體的地方往上比。</li>
+<li>讀感測器的程式不用自己寫，要寫的是「板子上有什麼」。entity-manager 把它放上 D-Bus，dbus-sensors 看到才去讀。</li>
+<li>用哪一支 kernel 驅動由 device tree 決定，JSON 的 <code>Type</code> 只決定由誰來讀。</li>
+<li><code>NotReady</code> 就看 <code>systemctl list-jobs</code>。真正卡住的可能一個字都不說。</li>
+</ul>
+<p><strong>目前的限制：</strong>感測器是 QEMU 模擬的，沒有真的晶片，所以沒有轉換時間、雜訊，也沒有 I2C 出錯的情況。這塊板子的主機開不起來。溫度再高也不會有警告，那是 Step 9 要做的。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把 JSON 的 <code>Address</code> 改成 <code>0x4e</code>，哪一層還看得到溫度？</summary><p>只剩晶片和 sysfs。驅動是 device tree 綁好的，和 JSON 沒有關係，所以 <code>temp1_input</code> 還是對的。D-Bus 和 Redfish 都沒有這顆感測器，因為 hwmontempsensor 去 0x4e 找，那裡沒有東西。真的試過，而且要先刪掉 <code>system.json</code>，不然改了也沒有作用，見 <a href="#s10">8.10</a>。</p></details>
+<details><summary>設 85.1 度，sysfs、D-Bus、Redfish 各是多少？</summary><p>都是 85。驅動 0.5 度一格，往下捨去。真的量過。</p></details>
+<details><summary>想讓 Redfish 快一點看到新的溫度，要改哪裡？改 bmcweb 有用嗎？</summary><p>在 JSON 加 <code>PollRate</code>，讓 hwmontempsensor 讀得勤一點。bmcweb 本來就是被問到才去拿，改它沒有用。代價是 I2C 和 CPU 都更忙。</p></details>
+<details><summary><code>systemctl --failed</code> 是空的，BMC 卻還是 <code>NotReady</code>，可能嗎？</summary><p>可能，這一章就是。一直在等的服務不算失敗，要用 <code>systemctl list-jobs</code> 看。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><span class="off">Step 9 →</span></nav>
+</div>
+</body>
+</html>
