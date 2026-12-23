@@ -139,7 +139,7 @@ bmc busctl introspect xyz.openbmc_project.State.BMC \
 NAME                    TYPE     SIGNATURE RESULT/VALUE                                    FLAGS
 .CurrentBMCState        property s         "xyz.openbmc_project.State.BMC.BMCState.Ready"  emits-change writable <b class="n">2</b>
 .LastRebootCause        property s         "xyz.openbmc_project.State.BMC.RebootCause.POR" emits-change writable
-.LastRebootTime         property t         1798018322000                                   emits-change writable <b class="n">3</b>
+.LastRebootTime         property t         1798018821000                                   emits-change writable <b class="n">3</b>
 .RequestedBMCTransition property s         "xyz.openbmc_project.State.BMC.Transition.None" emits-change writable <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><code>tree</code> 列出這支程式管的東西。它只管一個：<code>bmc0</code>。上面那幾層只是路徑，裡面是空的。</span></li>
@@ -175,13 +175,13 @@ NAME                    TYPE     SIGNATURE RESULT/VALUE                         
 <div class="cmd"><pre>bmc busctl get-property xyz.openbmc_project.State.BMC \
   /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime
 curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Managers/bmc | jq .LastResetTime</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>t 1798018322000
-"2026-12-23T09:32:02+00:00"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>t 1798018821000
+"2026-12-23T09:40:21+00:00"</pre></div>
 <p>自己換算一次，確認是同一個時間。<code>date</code> 的 <code>@</code> 後面接 1970 年起的秒數：</p>
 <div class="cmd"><pre>ms=$(bmc busctl get-property xyz.openbmc_project.State.BMC \
   /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime | cut -d' ' -f2)
 date -u -d "@$((ms / 1000))" +%FT%T%:z</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>2026-12-23T09:32:02+00:00</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>2026-12-23T09:40:21+00:00</pre></div>
 <p>中間的換算就在 <code>bmcweb</code> 裡。這是它的原始碼，不是這個 repo 的：</p>
 <figure class="code"><div class="cap"><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/managers.hpp#L350-L375"><code>bmcweb redfish-core/lib/managers.hpp:350–375</code></a> — 圖 4.2 的四件事都在裡面（Apache-2.0，<code>7a92009</code>）</div><pre data-ext="bmcweb"><span class="l" data-n="350">inline void managerGetLastResetTime(</span><span class="l" data-n="351">    const std::shared_ptr&lt;bmcweb::AsyncResp&gt;&amp; asyncResp)</span><span class="l" data-n="352">{</span><span class="l" data-n="353">    BMCWEB_LOG_DEBUG("Getting Manager Last Reset Time");</span><span class="l" data-n="354"></span><span class="l" data-n="355">    dbus::utility::getProperty&lt;uint64_t&gt;(</span><span class="l" data-n="356">        "xyz.openbmc_project.State.BMC", "/xyz/openbmc_project/state/bmc0",</span><span class="l hl" data-n="357">        "xyz.openbmc_project.State.BMC", "LastRebootTime",</span><span class="l" data-n="358">        <span class="c">// ast-grep-ignore: long-lambda</span></span><span class="l hl" data-n="359">        [asyncResp](const boost::system::error_code&amp; ec,</span><span class="l" data-n="360">                    const uint64_t lastResetTime) {</span><span class="l" data-n="361">            if (ec)</span><span class="l" data-n="362">            {</span><span class="l" data-n="363">                BMCWEB_LOG_DEBUG("D-BUS response error {}", ec);</span><span class="l" data-n="364">                return;</span><span class="l" data-n="365">            }</span><span class="l" data-n="366"></span><span class="l" data-n="367">            <span class="c">// LastRebootTime is epoch time, in milliseconds</span></span><span class="l" data-n="368">            <span class="c">// https://github.com/openbmc/phosphor-dbus-interfaces/blob/7f9a128eb9296e926422ddc312c148b625890bb6/xyz/openbmc_project/State/BMC.interface.yaml#L19</span></span><span class="l hl" data-n="369">            uint64_t lastResetTimeStamp = lastResetTime / 1000;</span><span class="l" data-n="370"></span><span class="l" data-n="371">            <span class="c">// Convert to ISO 8601 standard</span></span><span class="l hl" data-n="372">            asyncResp-&gt;res.jsonValue["LastResetTime"] =</span><span class="l" data-n="373">                redfish::time_utils::getDateTimeUint(lastResetTimeStamp);</span><span class="l" data-n="374">        });</span><span class="l" data-n="375">}</span></pre></figure>
 <ul>
@@ -209,7 +209,7 @@ date -u -d "@$((ms / 1000))" +%FT%T%:z</pre></div>
 <div class="cmd"><pre>tools/redfish-trace; echo "結束碼 $?"</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>相符    Systems.PowerState                Off
 相符    Chassis.PowerState                Off
-相符    Managers.LastResetTime            2026-12-23T09:32:02+00:00
+相符    Managers.LastResetTime            2026-12-23T09:40:21+00:00
 相符    Systems.PowerRestorePolicy        AlwaysOff
 相符    AccountService.MinPasswordLength  8
 相符    EthernetInterfaces.MACAddress     a6:4f:1f:80:2d:37 <b class="n">1</b>
@@ -223,9 +223,9 @@ date -u -d "@$((ms / 1000))" +%FT%T%:z</pre></div>
     → xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff <b class="n">3</b>
     https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L1328 <b class="n">4</b></pre></div>
 <ol class="read">
-<li><b class="n">1</b><span>七個都<strong class="good">相符</strong>，結束碼 0。網路卡的位址每次開機都不同，所以不可能是寫死的。</span></li>
+<li><b class="n">1</b><span>七個都<strong class="good">相符</strong>，結束碼 0。網路卡的位址不是固定的，你的可能不一樣：記下來的七次開機裡，看過四種。</span></li>
 <li><b class="n">2</b><span>要自己確認的話，把這兩行貼到 <code>bmc</code> 後面執行。</span></li>
-<li><b class="n">3</b><span><code>bmcweb</code> 剛才從 D-Bus 聽到的值。Redfish 規格沒有 <code>Restore</code> 這種說法，<code>bmcweb</code> 要翻譯。</span></li>
+<li><b class="n">3</b><span><code>bmcweb</code> 剛才從 D-Bus 聽到的值。有些要翻譯，例如這裡的 <code>Restore</code>，在 Redfish 規格裡叫 <code>LastState</code>。</span></li>
 <li><b class="n">4</b><span>翻譯就在這一行附近。</span></li>
 </ol>
 <h3>追蹤表：七個欄位各是誰給的</h3>
@@ -351,8 +351,8 @@ journal
 messages <b class="n">3</b>
 obmc-console.log
 private
-   1 | 12/23/26 | 09:32:59 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted <b class="n">4</b>
-   2 | 12/23/26 | 09:33:03 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted</pre></div>
+   1 | 12/23/26 | 09:41:19 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted <b class="n">4</b>
+   2 | 12/23/26 | 09:41:27 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>除了問帳號，<code>bmcweb</code> 誰也沒問。所以答案不是從 D-Bus 來的。</span></li>
 <li><b class="n">2</b><span>D-Bus 上明明有兩筆，在 <code>Logging</code> 那支程式裡。</span></li>
@@ -365,7 +365,7 @@ private
   GetUserInfo …User.Manager …/user root = ...
   GetSubTreePaths …ObjectMapper …/object_mapper …/inventory 0 ... = …/inventory/system/chassis
   Get …ObjectMapper …/inventory/system/chassis/all_sensors …Association endpoints 失敗：UnknownObject</pre></div>
-<table>
+<table class="nw">
 <thead><tr><th></th><th>Redfish 從哪裡拿</th><th>IPMI 從哪裡拿</th></tr></thead>
 <tbody>
 <tr><td>事件</td><td><code>/var/log/redfish*</code>。編 <code>bmcweb</code> 時有個選項 <code>redfish-dbus-log</code> 可以改成讀 D-Bus，Romulus 沒有開</td><td>D-Bus 的 <code>Logging</code></td></tr>
@@ -382,12 +382,12 @@ private
 <p>開始錄機殼的 signal，三秒後叫機殼通電，再錄 20 秒。<code>jq</code> 只留下內容：</p>
 <div class="cmd"><pre>bmc "busctl --json=short monitor --match=\"type='signal',path='/xyz/openbmc_project/state/chassis0'\" &amp;
   sleep 3; obmcutil chassison &gt; /dev/null; sleep 20; kill %1" |
-  jq -c '[(."timestamp-realtime" / 1e6 | floor | strftime("%T")), .payload.data[1]]' | cut -c1-140</pre></div>
-<div class="out"><span class="cap">輸出（時間是 UTC）</span><pre>["09:33:37",{"RequestedPowerTransition":{"type":"s","data":"xyz.openbmc_project.State.Chassis.Transition.On"}}] <b class="n">1</b>
-["09:33:39",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOn"}}] <b class="n">2</b>
-["09:33:43",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOff"}}] <b class="n">3</b>
-["09:33:46",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.Off"}}] <b class="n">4</b>
-["09:33:46",{"LastStateChangeTime":{"type":"t","data":1798018426665}}]</pre></div>
+  jq -c '[(."timestamp-realtime" / 1e6 | floor | strftime("%T")), (.payload.data[1] | map_values(.data))]' | cut -c1-140</pre></div>
+<div class="out"><span class="cap">輸出（時間是 UTC）</span><pre>["09:41:58",{"RequestedPowerTransition":"xyz.openbmc_project.State.Chassis.Transition.On"}] <b class="n">1</b>
+["09:42:00",{"CurrentPowerState":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOn"}] <b class="n">2</b>
+["09:42:04",{"CurrentPowerState":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOff"}] <b class="n">3</b>
+["09:42:07",{"CurrentPowerState":"xyz.openbmc_project.State.Chassis.PowerState.Off"}] <b class="n">4</b>
+["09:42:07",{"LastStateChangeTime":1798018927074}]</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>收到要求，還沒動作。</span></li>
 <li><b class="n">2</b><span>開始供電。</span></li>
@@ -424,7 +424,7 @@ curl -sk -u root:0penBmc -w '\n狀態碼 %{http_code}\n' https://127.0.0.1:2443/
 bmc systemctl start xyz.openbmc_project.State.Host@0.service</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>問不到  Systems.PowerState                -  （Redfish 沒有這個欄位；D-Bus：ServiceUnknown） <b class="n">1</b>
 相符    Chassis.PowerState                Off
-相符    Managers.LastResetTime            2026-12-23T09:32:02+00:00
+相符    Managers.LastResetTime            2026-12-23T09:40:21+00:00
 相符    Systems.PowerRestorePolicy        AlwaysOff
 相符    AccountService.MinPasswordLength  8
 相符    EthernetInterfaces.MACAddress     a6:4f:1f:80:2d:37
@@ -506,9 +506,9 @@ obmcutil chassison 之後，D-Bus 上的 signal：
 
 | 時間（UTC） | CurrentPowerState |
 | --- | --- |
-| 09:36:43 | TransitioningToOn |
-| 09:36:47 | TransitioningToOff |
-| 09:36:50 | Off |
+| 09:45:12 | TransitioningToOn |
+| 09:45:16 | TransitioningToOff |
+| 09:45:19 | Off |
 
 | 檢查 | 結果 | 符合 |
 | --- | --- | --- |
