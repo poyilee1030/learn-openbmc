@@ -44,7 +44,7 @@ echo "@@EXIT $?"
 echo '@@BLOCK 11'
 bmc "busctl --json=short monitor --match=\"type='signal',path='/xyz/openbmc_project/state/chassis0'\" &
   sleep 3; obmcutil chassison > /dev/null; sleep 20; kill %1" |
-  jq -c '[(."timestamp-realtime" / 1e6 | floor | strftime("%T")), .payload.data[1]]' | cut -c1-140
+  jq -c '[(."timestamp-realtime" / 1e6 | floor | strftime("%T")), (.payload.data[1] | map_values(.data))]' | cut -c1-140
 echo "@@EXIT $?"
 echo '@@BLOCK 12'
 bmc systemctl stop xyz.openbmc_project.State.Host@0.service
