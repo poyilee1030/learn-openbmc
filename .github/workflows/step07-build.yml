@@ -1,6 +1,6 @@
 name: Step 7 build
 
-# 編兩個 Romulus，一個有 meta-learn、一個沒有，再開機驗收。有 Step 6 留下的快取時，編譯約十分鐘，驗收約四十分鐘。
+# 編兩個 Romulus，一個有 meta-learn、一個沒有，再開機驗收。有 Step 6 留下的快取時，編譯約十分鐘，驗收約五十分鐘。
 # 沒有快取就要好幾個小時，先跑一次 Step 6 build。
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。

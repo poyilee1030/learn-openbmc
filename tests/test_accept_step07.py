@@ -36,7 +36,7 @@ n=$(grep -c "^$kind $(basename "$image")" "$FAKE_DIR/boots")
 [ "$(basename "$image")$n" != "${FAKE_FLAKY}2" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
 read -r login ready < <(sed -n "${n}p" "$FAKE_DIR/$kind.times" 2> /dev/null)
 echo "login: ${login:-70.0} 秒"
-echo "Ready: ${ready:-85.0} 秒"
+[ -n "${FAKE_NO_TIMES:-}" ] || echo "Ready: ${ready:-85.0} 秒"
 # 說寫好了，其實還在記憶體裡：斷電之後再開機，還是舊的
 [ -z "$FAKE_LOST" ] || [ -z "$keep" ] || sed -i "1s/^learn 0 /learn 3 /" "$FAKE_FLASH"
 rm -rf "$BMC"; mkdir "$BMC"
@@ -330,13 +330,39 @@ class AcceptStep07(unittest.TestCase):
     def times(self, image, *lines):
         (self.dir / f"{image}.times").write_text("\n".join(lines) + "\n")
 
+    def boot_time(self, code, *learn, options=()):
+        (self.dir / "boots").unlink(missing_ok=True)
+        self.times("learn", *learn)
+        self.assertEqual(self.run_script(*options), code, str(learn) + self.out)
+        self.assert_only(*["開機時間"] * code)
+
     def test_boot_time(self):
+        # 中位數是 70.5 和 86.0，容差是 2.5 和 15
         self.times("plain", "70.0 85.0", "71.0 90.0", "70.5 86.0")
-        for learn, code in (("73.5 105.0", 0), ("67.5 70.0", 0), ("73.6 86.0", 1), ("70.0 105.1", 1), ("67.4 86.0", 1)):
-            (self.dir / "boots").unlink(missing_ok=True)
-            self.times("learn", "70.0 86.0", learn, "70.0 86.0")
-            self.assertEqual(self.run_script(), code, learn + self.out)
-            self.assert_only(*["開機時間"] * code)
+        self.boot_time(0, "73.0 101.0", "73.0 101.0", "70.0 86.0")
+        self.boot_time(1, "73.1 86.0", "73.1 86.0", "70.0 86.0")
+        self.boot_time(1, "70.0 101.1", "70.0 101.1", "70.0 86.0")
+        self.boot_time(0, "68.0 71.0", "68.0 71.0", "70.0 86.0")
+        self.boot_time(1, "67.9 86.0", "67.9 86.0", "70.0 86.0")
+        self.boot_time(1, "70.0 70.9", "70.0 70.9", "70.0 86.0")
+
+    def test_one_slow_boot_is_not_the_service(self):
+        self.times("plain", "70.0 85.0", "71.0 90.0", "70.5 86.0")
+        self.boot_time(0, "70.0 86.0", "79.0 125.0", "70.0 86.0")
+        # 沒有藏起來：每一次都印，由快到慢
+        self.assertIn("有它 70.0 70.0 79.0", self.out)
+        self.assertIn("有它 86.0 86.0 125.0", self.out)
+
+    def test_boot_time_not_measured(self):
+        # 兩邊都是空的，空的等於空的，不能算符合
+        self.assertEqual(self.run_script("-n", "1", FAKE_NO_TIMES="1"), 1)
+        self.assertIn("開機時間", self.failed())
+
+    def test_boot_time_of_two_runs(self):
+        # 兩次的中位數是平均
+        self.times("plain", "70.0 85.0", "70.0 87.0")
+        self.boot_time(0, "70.0 91.0", "70.0 111.0", options=("-n", "2"))
+        self.boot_time(1, "70.0 91.0", "70.0 111.4", options=("-n", "2"))
 
     def test_new_image_never_gets_ready(self):
         self.assertEqual(self.run_script("-n", "1", FAKE_NOT_READY="learn"), 1)

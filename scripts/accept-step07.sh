@@ -154,12 +154,15 @@ boot() { # boot <名稱> <boot-bmc.sh 的參數...>：開機，輸出接到 $DIR
 # 不用 paste -sd'、'：它一次只拿一個 byte 當分隔，中文的符號會被拆成亂碼
 join() { awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }'; }
 said() { sed -n "s/^$2: //p" "$DIR/$1" | join; } # said <名稱> <欄位>
-range() { sed -n "s/^$2: \([0-9.]*\) 秒/\1/p" "$DIR/$1" | sort -n | sed -n '1p;$p' | paste -sd' '; } # 最小 最大
-within() { # within <欄位> <容差>：有它的每一次，都落在沒有它的範圍加減容差裡
+seconds() { sed -n "s/^$2: \([0-9.]*\) 秒/\1/p" "$DIR/$1" | sort -n; } # seconds <名稱> <欄位>：由快到慢
+median() { seconds "$@" | awk '{ v[NR] = $1 } END { if (NR) print (v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2 }'; }
+list() { seconds "$@" | paste -sd' '; }
+# within <欄位> <容差>：兩邊的中位數差多少。不比最慢的一次，因為同一個 image 偶爾就會慢十幾秒，
+# 開三次碰到一次，不代表是這支服務害的。對照的數據在 docs/baseline.md 的 Step 7
+within() {
     # shellcheck disable=SC2046
-    set -- "$2" $(range plain "$1") $(range learn "$1")
-    [ $# -eq 5 ] && awk -v slack="$1" -v a="$2" -v b="$3" -v c="$4" -v d="$5" \
-        'BEGIN { exit !(c >= a - slack - 1e-6 && d <= b + slack + 1e-6) }'
+    set -- "$2" $(median plain "$1") $(median learn "$1")
+    [ $# -eq 3 ] && awk -v slack="$1" -v a="$2" -v b="$3" 'BEGIN { d = a - b; exit !(d <= slack + 1e-6 && -d <= slack + 1e-6) }'
 }
 
 # 1. 內容先比，只要幾秒。少了工具或拿錯檔案，不用等開完機才知道
@@ -187,7 +190,7 @@ for ((i = 1; i <= RUNS; i++)); do
 done
 [ "$plain" -eq "$RUNS" ] && [ "$learn" -eq "$RUNS" ] && within login $LOGIN_SLACK && within Ready $READY_SLACK
 ok=$?
-row "開機時間" "登入提示：沒有它 $(range plain login)，有它 $(range learn login)；Ready：沒有它 $(range plain Ready)，有它 $(range learn Ready)" $ok
+row "開機時間" "登入提示：沒有它 $(list plain login)，有它 $(list learn login)；Ready：沒有它 $(list plain Ready)，有它 $(list learn Ready)" $ok
 own=$(sed -n 's/^started: //p' "$DIR/learn" | awk 'NF == 2 { printf "第 %.1f 秒啟動，%.2f 秒後登記好名稱\n", $1 / 1e6, ($2 - $1) / 1e6 }')
 [ "$(grep -c . <<< "$own")" -eq "$RUNS" ]
 ok=$?
