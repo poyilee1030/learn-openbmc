@@ -29,7 +29,8 @@ while getopts n:x opt; do
     esac
 done
 shift $((OPTIND - 1))
-[[ $POINTS =~ ^[1-9][0-9]*$ ]] && [ "$POINTS" -ge 30 ] || usage
+[[ $POINTS =~ ^[1-9][0-9]*$ ]] || usage
+[ "$POINTS" -ge 30 ] || usage
 
 if [ -z "$INSIDE" ]; then
     [ $# -eq 2 ] || usage
