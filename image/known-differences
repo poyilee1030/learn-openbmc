@@ -1,1 +1,3 @@
-# tools/image-diff 的已知名單：路徑（可以用 *）、空白、原因
+# tools/image-diff 的已知名單，一行一個：路徑（可以用 *）、最多差幾個 byte（- 是不限）、原因。
+# 比的是官方 Jenkins 和 GitHub Actions 編的同一個 commit，見 docs/baseline.md 的 Step 6
+/usr/lib/os-release 14 BUILD_ID 是編譯的時間

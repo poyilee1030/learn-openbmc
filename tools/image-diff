@@ -5,23 +5,30 @@
         1 = 有名單以外的不同
         2 = 檔案不是 Romulus 的 image，或用法、環境有問題
 
-已知名單預設是 image/known-differences，一行一個：路徑（可以用 *）、空白、原因。
+執行檔如果只差除錯用的編號（build ID），會列出來，但不算不同。
+已知名單預設是 image/known-differences，一行一個：
+    路徑（可以用 *） 最多差幾個 byte（- 是不限） 原因
+名單只管內容。權限、擁有者不同，或少了檔案，不能用名單蓋過去。
+
 需要：sudo apt install squashfs-tools
 """
 # 看的是內容、權限、擁有者和連結指到哪裡。不看修改時間，也不看檔案在 image 裡的位置
 import argparse
 import fnmatch
-import hashlib
+import lzma
 import os
 import re
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 KIB = 1024
 SIZE = 32768 * KIB
+XZ = b"\xfd7zXZ\0"
 # 每個區塊從哪裡到哪裡，和開頭一定是什麼。數字照 openbmc 的 meta-phosphor/classes/
 # image_types_phosphor.bbclass：32 MiB 的 flash 用沒有加 flash-65536 的那一組 FLASH_*_OFFSET
 BLOCKS = [
@@ -35,6 +42,21 @@ BLOCKS = [
 
 class BadInput(Exception):
     """不能比。和「比了之後不同」是兩回事"""
+
+
+class Entry(NamedTuple):
+    """檔案系統裡的一個東西"""
+    mode: str
+    owner: str
+    target: str = ""  # 連結指到哪裡，或裝置檔的編號
+    data: bytes = b""
+
+
+class Difference(NamedTuple):
+    kind: str  # 不同、只在前者、只在後者、只差編號
+    name: str
+    detail: str = ""
+    size: int | None = None  # 只有內容不同時，差幾個 byte。None 代表不只是內容
 
 
 def read_flash(path):
@@ -52,12 +74,74 @@ def read_flash(path):
     return blocks
 
 
+# --- kernel 那一塊 ---
+
+def fit_parts(block):
+    """拆開 FIT，回傳 {名稱: 內容}。它用的是 device tree 的格式：一棵樹，內容放在 /images/<名稱>/data"""
+    parts = {}
+    try:
+        struct_at, names_at = struct.unpack_from(">2I", block, 8)
+        path, at = [], struct_at
+        while True:
+            token, = struct.unpack_from(">I", block, at)
+            at += 4
+            if token == 1:  # 一個節點開始，後面是它的名稱
+                end = block.index(b"\0", at)
+                path.append(block[at:end].decode())
+                at = end + 1
+            elif token == 2:  # 節點結束
+                path.pop()
+            elif token == 3:  # 一個 property：長度、名稱在哪裡、內容
+                length, name = struct.unpack_from(">2I", block, at)
+                at += 8
+                name = block[names_at + name:block.index(b"\0", names_at + name)]
+                if name == b"data" and len(path) == 3 and path[1] == "images":
+                    parts[path[2]] = block[at:at + length]
+                at += length
+            elif token == 9:  # 整棵樹結束
+                return parts
+            at = (at + 3) & ~3  # 每一筆都從 4 的倍數開始
+    except (struct.error, ValueError, IndexError):
+        raise BadInput("kernel 那一塊的 FIT 看不懂") from None
+
+
+def unpacked(data):
+    """zImage 裡壓縮過的 kernel，解開之後的樣子。不是 zImage 就原封不動"""
+    at = data.find(XZ)
+    while at >= 0:
+        # 前面那段解壓縮程式裡也可能剛好有這幾個 byte，解不開就找下一個
+        try:
+            return lzma.LZMADecompressor().decompress(data[at:])
+        except lzma.LZMAError:
+            at = data.find(XZ, at + 1)
+    return data
+
+
+def compare_kernel(a, b):
+    if a == b:
+        return []
+    parts_a, parts_b = fit_parts(a), fit_parts(b)
+    found = []
+    for name in sorted(parts_a.keys() | parts_b.keys()):
+        if name not in parts_b:
+            found.append(Difference("只在前者", f"kernel/{name}"))
+        elif name not in parts_a:
+            found.append(Difference("只在後者", f"kernel/{name}"))
+        elif parts_a[name] != parts_b[name]:
+            # 壓縮過的東西，裡面差一點，外面就幾乎全都不同，所以解開才比
+            x, y = unpacked(parts_a[name]), unpacked(parts_b[name])
+            found.append(Difference("不同", f"kernel/{name}", describe_data(x, y), count(x, y)))
+    return found or [Difference("不同", "kernel", "裡面的檔案都相同，但包裝不同")]
+
+
+# --- 檔案系統 ---
+
 def unsquashfs(*args):
     try:
         done = subprocess.run(["unsquashfs", *args], capture_output=True, text=True, errors="surrogateescape")
     except FileNotFoundError:
         raise BadInput("找不到 unsquashfs，Ubuntu 用 sudo apt install squashfs-tools") from None
-    # 2 是「有些屬性設不回去」，不是 root 時很正常。真的少了檔案，read_files 會發現
+    # 2 是「有些屬性設不回去」，不是 root 時很正常。真的少了檔案，read_content 會發現
     if done.returncode not in (0, 2):
         raise BadInput(f"檔案系統打不開：{done.stderr.strip()}")
     return done.stdout
@@ -67,13 +151,12 @@ def unsquashfs(*args):
 LISTED = re.compile(r"(\S{10}) (\d+/\d+) +(\d+(?:, *\d+)?) \S+ \S+ squashfs-root(/[^\n]*)?$")
 
 
-def read_files(path, folder):
-    """回傳 {路徑: (權限, 擁有者, 內容)}。內容是檔案的 SHA-256，或連結指到哪裡"""
+def read_files(image, folder):
+    """回傳 {路徑: Entry}"""
     offset = next(start for name, start, _, _ in BLOCKS if name == "rofs") * KIB
-    where = ["-o", str(offset)]
     # 權限和擁有者從清單拿，不從解開的檔案拿：不是 root 的話，解開後都會變成自己的
-    listing = unsquashfs(*where, "-lln", str(path))
-    unsquashfs(*where, "-no-progress", "-no-xattrs", "-d", str(folder), str(path))
+    listing = unsquashfs("-o", str(offset), "-lln", str(image))
+    unsquashfs("-o", str(offset), "-no-progress", "-no-xattrs", "-d", str(folder), str(image))
     files = {}
     for line in listing.splitlines():
         match = LISTED.match(line)
@@ -81,20 +164,21 @@ def read_files(path, folder):
             continue
         mode, owner, size, name = match.groups()
         name = name or "/"
-        content = ""
         if mode[0] == "l":
-            name, _, content = name.partition(" -> ")
-        elif mode[0] == "-":
-            content = digest(folder / name[1:], int(size), path)
+            name, _, target = name.partition(" -> ")
+            files[name] = Entry(mode, owner, target)
         elif mode[0] in "bc":
-            content = size  # 裝置檔沒有內容，這一欄是主次編號
-        files[name] = (mode, owner, content, size if mode[0] == "-" else "")
+            files[name] = Entry(mode, owner, size)  # 裝置檔沒有大小，這一欄是主次編號
+        elif mode[0] == "-":
+            files[name] = Entry(mode, owner, data=read_content(folder / name[1:], int(size), image))
+        else:
+            files[name] = Entry(mode, owner)
     if not files:
-        raise BadInput(f"{path} 的檔案系統是空的")
+        raise BadInput(f"{image} 的檔案系統是空的")
     return files
 
 
-def digest(file, size, image):
+def read_content(file, size, image):
     try:
         if not os.access(file, os.R_OK):
             file.chmod(file.stat().st_mode | stat.S_IRUSR)
@@ -103,33 +187,67 @@ def digest(file, size, image):
         raise BadInput(f"{image} 裡的 {file.name} 解不出來：{error.strerror}") from None
     if len(data) != size:
         raise BadInput(f"{image} 裡的 {file.name} 只解出一部分")
-    return hashlib.sha256(data).hexdigest()
+    return data
 
 
-def describe(a, b):
-    """兩邊都有的一個檔案，哪裡不同"""
+# 除錯資訊在打包時拿掉了，只留下「它是哪一份」：連結時算的編號，和另外放的那個檔案的檢查碼。
+# 這兩個只給除錯工具看，不會被執行
+NUMBERS = (b".note.gnu.build-id", b".gnu_debuglink")
+
+
+def without_numbers(data):
+    """把 ELF 裡的那兩塊清成 0。不是 32 位元 little-endian 的 ELF，或看不懂，就原封不動"""
+    if data[:6] != b"\x7fELF\1\1":
+        return data
+    result = bytearray(data)
+    try:
+        table, = struct.unpack_from("<I", data, 32)
+        size, total, names = struct.unpack_from("<HHH", data, 46)
+        # 每一筆的前六個數字：名稱、種類、旗標、位址、在檔案的哪裡、多長
+        sections = [struct.unpack_from("<6I", data, table + i * size) for i in range(total)]
+        for name, _, _, _, offset, length in sections:
+            start = sections[names][4] + name
+            if data[start:data.index(b"\0", start)] in NUMBERS and offset + length <= len(data):
+                result[offset:offset + length] = bytes(length)
+    except (struct.error, IndexError, ValueError):
+        return data
+    return bytes(result)
+
+
+# --- 比 ---
+
+def count(a, b):
+    """有幾個 byte 不同。長度不同時，多出來的也算"""
+    return sum(x != y for x, y in zip(a, b)) + abs(len(a) - len(b))
+
+
+def describe_data(a, b):
+    size = f"大小都是 {len(a)}" if len(a) == len(b) else f"大小 {len(a)} 變成 {len(b)}"
+    return f"內容，{size}，有 {count(a, b)} 個 byte 不同"
+
+
+def compare_entry(name, a, b):
+    """兩邊都有的一個檔案。相同就回傳 None"""
+    if a == b:
+        return None
     said = []
-    if a[0] != b[0]:
-        said.append(f"權限 {a[0]} 變成 {b[0]}")
-    if a[1] != b[1]:
-        said.append(f"擁有者 {a[1]} 變成 {b[1]}")
-    if a[2] != b[2]:
-        if a[3] and b[3]:
-            said.append("內容，大小" + (f"都是 {a[3]} byte" if a[3] == b[3] else f" {a[3]} 變成 {b[3]} byte"))
-        else:
-            said.append(f"{a[2] or '沒有'} 變成 {b[2] or '沒有'}")
-    return "，".join(said)
+    if a.mode != b.mode:
+        said.append(f"權限 {a.mode} 變成 {b.mode}")
+    if a.owner != b.owner:
+        said.append(f"擁有者 {a.owner} 變成 {b.owner}")
+    if a.target != b.target:
+        said.append(f"{a.target or '沒有'} 變成 {b.target or '沒有'}")
+    only_content = not said
+    x, y = without_numbers(a.data), without_numbers(b.data)
+    if x != y:
+        said.append(describe_data(x, y))
+    elif only_content:
+        return Difference("只差編號", name, "程式碼相同，只有除錯用的編號不同")
+    return Difference("不同", name, "，".join(said), count(x, y) if only_content else None)
 
 
-def compare(image_a, image_b):
-    """回傳（不同的清單，總共比了幾個檔案，rofs 是不是每個 byte 都相同）。清單裡是（種類，名稱，說明）"""
-    flash_a, flash_b = read_flash(image_a), read_flash(image_b)
-    found = []
-    for name, *_ in BLOCKS:
-        # rofs 的檔案順序和時間可能不同，拆開來一個一個檔案比才看得懂
-        if name != "rofs" and flash_a[name] != flash_b[name]:
-            different = sum(x != y for x, y in zip(flash_a[name], flash_b[name]))
-            found.append(("不同", name, f"{len(flash_a[name])} byte 裡有 {different} 個不一樣"))
+def compare_files(image_a, image_b):
+    """回傳（不同的清單，總共比了幾個）"""
     with tempfile.TemporaryDirectory(prefix="image-diff-") as temp:
         try:
             a = read_files(image_a, Path(temp) / "a")
@@ -138,19 +256,21 @@ def compare(image_a, image_b):
             # 有的目錄自己也不能寫，要先打開權限才刪得掉
             for root, _, _ in os.walk(temp):
                 os.chmod(root, 0o700)
+    found = []
     for name in sorted(a.keys() | b.keys()):
         if name not in b:
-            found.append(("只在前者", name, ""))
+            found.append(Difference("只在前者", name))
         elif name not in a:
-            found.append(("只在後者", name, ""))
-        elif a[name] != b[name]:
-            found.append(("不同", name, describe(a[name], b[name])))
-    same = flash_a["rofs"] == flash_b["rofs"]
-    return found, len(a.keys() | b.keys()), same
+            found.append(Difference("只在後者", name))
+        elif difference := compare_entry(name, a[name], b[name]):
+            found.append(difference)
+    return found, len(a.keys() | b.keys())
 
+
+# --- 已知名單 ---
 
 def read_known(path):
-    """已知名單：[(路徑樣式, 原因)]"""
+    """回傳 [(路徑樣式, 最多差幾個 byte 或 None, 原因)]"""
     known = []
     try:
         lines = path.read_text().splitlines()
@@ -159,11 +279,22 @@ def read_known(path):
     for line in lines:
         if not line.strip() or line.startswith("#"):
             continue
-        pattern, _, reason = line.partition(" ")
-        if not reason.strip():
-            raise BadInput(f"{path} 的 {pattern} 沒有寫原因")
-        known.append((pattern, reason.strip()))
+        match = re.fullmatch(r"(\S+)\s+(\d+|-)\s+(\S.*)", line)
+        if not match:
+            raise BadInput(f"{path} 的這一行要寫成「路徑 上限 原因」：{line}")
+        pattern, limit, reason = match.groups()
+        known.append((pattern, None if limit == "-" else int(limit), reason))
     return known
+
+
+def reason_for(difference, known):
+    """在名單上就回傳（樣式，原因），不在就回傳 None"""
+    if difference.size is None:
+        return None
+    for pattern, limit, reason in known:
+        if fnmatch.fnmatchcase(difference.name, pattern) and (limit is None or difference.size <= limit):
+            return pattern, reason
+    return None
 
 
 def main():
@@ -174,28 +305,38 @@ def main():
     parser.add_argument("b", type=Path, metavar="IMAGE_B")
     options = parser.parse_args()
     known = read_known(options.k)
-    found, total, same = compare(options.a, options.b)
+
+    flash_a, flash_b = read_flash(options.a), read_flash(options.b)
+    blocks = []
+    for name in ("u-boot", "u-boot-env", "rwfs"):
+        if flash_a[name] != flash_b[name]:
+            blocks.append(Difference("不同", name, describe_data(flash_a[name], flash_b[name]),
+                                     count(flash_a[name], flash_b[name])))
+    blocks += compare_kernel(flash_a["kernel"], flash_b["kernel"])
+    files, total = compare_files(options.a, options.b)
 
     unknown = 0
     used = set()
-    for kind, name, detail in found:
-        reasons = [(pattern, reason) for pattern, reason in known if fnmatch.fnmatchcase(name, pattern)]
+    for difference in blocks + files:
+        kind, name, detail, _ = difference
         text = f"{name}  {detail}".rstrip()
-        if reasons:
-            used.add(reasons[0][0])
-            print(f"已知  {kind}：{text}（{reasons[0][1]}）")
+        if kind == "只差編號":
+            print(f"{kind}  {text}")
+        elif known_as := reason_for(difference, known):
+            used.add(known_as[0])
+            print(f"已知  {text}（{known_as[1]}）")
         else:
             unknown += 1
             print(f"{kind}  {text}")
-    for pattern, _ in known:
+    for pattern, *_ in known:
         if pattern not in used:
             print(f"名單上的 {pattern} 沒有用到")
-    different = {name for _, name, _ in found}
-    for name, *_ in BLOCKS:
-        if name != "rofs":
-            print(f"{name}：{'不同' if name in different else '每個 byte 都相同'}")
-    changed = sum(name.startswith("/") for name in different)
-    print(f"檔案系統：總共 {total} 個，{total - changed} 個相同" + ("，連排列的方式都一樣" if same else ""))
+    changed = {difference.name.split("/")[0] for difference in blocks}
+    same = [name for name, *_ in BLOCKS if name != "rofs" and name not in changed]
+    print(f"每個 byte 都相同的區塊：{'、'.join(same) or '沒有'}")
+    numbers = sum(difference.kind == "只差編號" for difference in files)
+    print(f"檔案系統：總共 {total} 個，{total - len(files)} 個相同，{numbers} 個只差編號，"
+          f"{len(files) - numbers} 個不同")
     print(f"名單以外的不同：{unknown} 個")
     return 1 if unknown else 0
 
