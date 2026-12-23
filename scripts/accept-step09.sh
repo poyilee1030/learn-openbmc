@@ -181,7 +181,7 @@ before=$(crashes_so_far)
 configure 's/"Severity": 1/"Severity": 0/' 不等
 for _ in {1..40}; do
     crashes=$(($(crashes_so_far) - before)) # 只算換了設定之後的
-    [ $crashes -lt 2 ] || break
+    [ "$crashes" -lt 2 ] || break
     sleep 2
 done
 code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://127.0.0.1:2443$REDFISH")
@@ -189,7 +189,7 @@ code=$(curl -sk -m 60 -o /dev/null -w '%{http_code}' -u root:0penBmc "https://12
     "Severity=0,Direction=greater than,Value=90" < /dev/null 2> /dev/null
 refused=$?
 # 服務不在時是 404，剛啟動又還沒當掉時是 500
-[ $crashes -ge 2 ] && [[ $code == 404 || $code == 500 ]] && [ $refused -eq 1 ]
+[ "$crashes" -ge 2 ] && [[ $code == 404 || $code == 500 ]] && [ $refused -eq 1 ]
 ok=$?
 row "同一個警告設兩次" "函式庫不收（結束碼 $refused）；hwmontempsensor 當掉 $crashes 次，Redfish 回 $code" $ok
 
