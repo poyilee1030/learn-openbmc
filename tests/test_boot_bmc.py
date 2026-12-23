@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""scripts/boot-bmc.sh 的測試。用假的 QEMU 和 sshpass，幾十秒跑完，不需要 image。
+
+在 repo 根目錄執行：python3 tests/test_boot_bmc.py
+真的開機由 scripts/accept-step01.sh 驗收。
+"""
+import hashlib
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "boot-bmc.sh"
+FAKES = ROOT / "tests" / "fakes"
+IMAGE_BYTES = b"clean image"
+
+
+class BootBmc(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.image = self.dir / "image.mtd"
+        self.image.write_bytes(IMAGE_BYTES)
+        self.tmp = self.dir / "tmp"
+        self.tmp.mkdir()
+        # 每個測試用不同的 sleep 秒數，pgrep 才分得出是誰留下的
+        self.sleep = f"98765.{os.getpid()}{time.monotonic_ns() % 10**6}"
+
+    def start(self, *args, qemu="login", states="Ready"):
+        env = dict(os.environ, PATH=f"{FAKES}:{os.environ['PATH']}", TMPDIR=str(self.tmp),
+                   FAKE_DIR=str(self.dir), FAKE_QEMU=qemu, FAKE_STATES=states, FAKE_SLEEP=self.sleep)
+        return subprocess.Popen([SCRIPT, *map(str, args)], env=env, text=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def run_script(self, *args, **kwargs):
+        proc = self.start(*args, **kwargs)
+        began = time.monotonic()
+        try:
+            self.out, self.err = proc.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            subprocess.run(["pkill", "-f", self.sleep])
+            self.fail("腳本 60 秒內沒有結束")
+        self.seconds = time.monotonic() - began
+        return proc.returncode
+
+    def leftovers(self):
+        return subprocess.run(["pgrep", "-f", self.sleep], capture_output=True, text=True).stdout.split()
+
+    # --- 正常開機 ---
+
+    def test_ready(self):
+        self.assertEqual(self.run_script(self.image), 0, self.err)
+        for line in (r"^QEMU: QEMU emulator version 0\.0\.0",
+                     rf"^SHA-256: {hashlib.sha256(IMAGE_BYTES).hexdigest()}$",
+                     r"^login: \d+\.\d 秒$",
+                     r"^Ready: \d+\.\d 秒$",
+                     r"^VERSION_ID: fake-1\.0$",
+                     r"^CurrentBMCState: xyz\.openbmc_project\.State\.BMC\.BMCState\.Ready$"):
+            self.assertRegex(self.out, re.compile(line, re.M))
+        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(list(self.tmp.iterdir()), [], "成功時不該留下暫存檔")
+
+    def test_waits_through_refused_and_not_ready(self):
+        self.assertEqual(self.run_script(self.image, states="refused NotReady UpdateInProgress Ready"), 0, self.err)
+        self.assertEqual((self.dir / "asked").read_text().strip(), "4")
+
+    def test_original_image_is_never_given_to_qemu(self):
+        self.run_script(self.image)
+        args = (self.dir / "qemu.args").read_text()
+        self.assertIn("if=mtd", args)
+        self.assertNotIn(str(self.image), args)
+        self.assertEqual(self.image.read_bytes(), IMAGE_BYTES)
+
+    def test_ports_only_listen_on_localhost(self):
+        self.run_script(self.image)
+        forwards = re.findall(r"hostfwd=([^,\n]+)", (self.dir / "qemu.args").read_text())
+        self.assertEqual(len(forwards), 3)
+        for forward in forwards:
+            self.assertIn(":127.0.0.1:", forward)
+
+    # --- 到 Ready 之後執行指令 ---
+
+    def test_command_runs_while_bmc_is_up(self):
+        code = self.run_script(self.image, "--", "pgrep", "-c", "-f", f"^sleep {self.sleep}")
+        self.assertEqual(code, 0, self.err)
+        self.assertRegex(self.out, re.compile(r"^1$", re.M))
+        self.assertEqual(self.leftovers(), [])
+
+    def test_failing_command_fails_the_script(self):
+        self.assertEqual(self.run_script(self.image, "--", "false"), 1)
+        self.assertEqual(self.leftovers(), [])
+
+    # --- 開不起來 ---
+
+    def test_silent_image_times_out(self):
+        self.assertEqual(self.run_script("-t", 3, self.image, qemu="silent"), 1)
+        self.assertLess(self.seconds, 10)
+        self.assertIn("3 秒", self.err)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_never_ready_reports_last_state(self):
+        self.assertEqual(self.run_script("-t", 3, self.image, states="NotReady"), 1)
+        self.assertIn("BMCState.NotReady", self.err)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_quiesced_fails_without_waiting(self):
+        # bmc_state_manager.cpp：進了 Quiesced，除了重開 BMC 就出不來，等下去沒有意義
+        self.assertEqual(self.run_script("-t", 50, self.image, states="NotReady Quiesced"), 1)
+        self.assertLess(self.seconds, 20)
+        self.assertIn("Quiesced", self.err)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_qemu_dying_fails_without_waiting(self):
+        self.assertEqual(self.run_script("-t", 50, self.image, qemu="die"), 1)
+        self.assertLess(self.seconds, 10)
+        self.assertIn("device requires 33554432 bytes", self.err)
+
+    def test_failure_keeps_console_log_but_not_image_copy(self):
+        self.run_script("-t", 2, self.image, qemu="silent")
+        kept = [p.name for p in self.tmp.rglob("*") if p.is_file()]
+        self.assertIn("console.log", kept)
+        self.assertNotIn("run.mtd", kept)
+
+    # --- 中途被打斷 ---
+
+    def test_signals_clean_up(self):
+        for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
+            with self.subTest(sig=sig.name):
+                proc = self.start("-t", 50, self.image, qemu="silent")
+                for _ in range(100):
+                    if self.leftovers():
+                        break
+                    time.sleep(0.1)
+                self.assertTrue(self.leftovers(), "QEMU 沒有跑起來")
+                proc.send_signal(sig)
+                proc.communicate(timeout=30)
+                self.assertEqual(proc.returncode, code)
+                self.assertEqual(self.leftovers(), [])
+
+    # --- 用法或環境有問題：一律 2，不能和「BMC 沒開起來」的 1 混在一起 ---
+
+    def test_usage_errors(self):
+        for args in ([], ["-t", "abc", self.image], ["-t", "0", self.image], ["-x", self.image],
+                     [self.dir / "missing.mtd"], [self.image, "extra"],
+                     ["-q", self.dir / "no-such-qemu", self.image]):
+            with self.subTest(args=[str(a) for a in args]):
+                self.assertEqual(self.run_script(*args), 2)
+                self.assertNotEqual(self.err, "")
+
+    def test_qemu_that_cannot_start_shows_why(self):
+        self.assertEqual(self.run_script(self.image, qemu="broken"), 2)
+        self.assertIn("libfdt.so.1", self.err)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

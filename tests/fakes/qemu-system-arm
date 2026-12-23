@@ -1,0 +1,21 @@
+#!/bin/bash
+# 假的 QEMU，讓測試不用真的開機。行為由 FAKE_QEMU 決定：
+#   login   console 印出登入提示後一直跑
+#   silent  什麼都不印，一直跑（像 image 壞掉、CPU 空轉）
+#   die     印一行錯誤就結束（像 image 大小不對）
+#   broken  連 --version 都跑不起來（像缺 libfdt.so.1）
+if [ "$FAKE_QEMU" = broken ]; then
+    echo "error while loading shared libraries: libfdt.so.1" >&2; exit 127
+fi
+[ "$1" = --version ] && { echo "QEMU emulator version 0.0.0 (fake)"; exit 0; }
+printf '%s\n' "$@" > "$FAKE_DIR/qemu.args"
+if [ "$FAKE_QEMU" = die ]; then
+    echo "device requires 33554432 bytes, block backend provides 9 bytes" >&2; exit 1
+fi
+while [ $# -gt 0 ]; do
+    [ "$1" = -serial ] && serial=${2#file:}
+    shift
+done
+[ "$FAKE_QEMU" = login ] && printf '\r\nromulus login: ' >> "$serial"
+# 不用 exec：留一個子 process，才測得出清理有沒有漏掉它
+sleep "$FAKE_SLEEP"
