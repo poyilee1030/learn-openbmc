@@ -187,16 +187,16 @@ scripts/accept-step03.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romul
 
 | 動作 | 次數 | 結果 |
 | --- | --- | --- |
-| `obmcutil poweron`，QEMU 8.2.2 | 34 | 14 次停在主機 `Off`、機殼 `Off`；13 次停在主機 `Quiesced`、機殼 `Off`；7 次機殼卡在 `TransitioningToOff`（6 次主機 `Quiesced`，1 次 `Off`） |
+| `obmcutil poweron`，QEMU 8.2.2 | 43 | 16 次停在主機 `Off`、機殼 `Off`；18 次停在主機 `Quiesced`、機殼 `Off`；9 次機殼卡在 `TransitioningToOff`（8 次主機 `Quiesced`，1 次 `Off`） |
 | 同上，但讓別的程式搶同一顆 CPU | 4 | 都是主機 `Quiesced`、機殼 `Off` |
-| `obmcutil poweron`，QEMU 11.0.2 | 2 | 都是 `Off`、`Off` |
+| `obmcutil poweron`，QEMU 11.0.2 | 3 | 2 次 `Off`、`Off`，1 次主機 `Quiesced`、機殼 `Off` |
 | Redfish 的 `On` | 1 | `Quiesced` |
 | `ipmitool power on` | 1 | 兩個都是 `Off` |
 | `obmcutil chassison` | 5 | 都是 `Off`，約 10 秒後停下來 |
 
 - **開不起來的原因：** `avsbus-disable@0.service` 要寫 I2C 4 號和 5 號線路上的電壓調節器。QEMU 沒有這些晶片（`i2cdetect -y 4` 是空的），`obmc-chassis-poweron@0.target` 就失敗，systemd 接著關機。主機的狀態管理服務最多再試三次。
 - **為什麼主機有時 `Quiesced`、有時 `Off`：** OpenBMC 把 systemd 的上限設成 30 秒內最多啟動 2 次。看另外六次開機，從第一次失敗到第三次啟動，停在 `Quiesced` 的三次隔了 33 到 39 秒，停在 `Off` 的三次隔了 25 到 28 秒。隔得短的被擋下來，log 裡有 `start-limit-hit`。
-- **為什麼機殼有時卡住：** 七次都發生在一直從外面問它的時候，至少 40 秒沒有再變。讀 `chassis_state_manager.cpp` 的推論：關機流程跑完時，服務會再確認那個流程還在，才記成 `Off`，流程剛好被下一個動作停掉就不會記。沒有錄到當時的 log。
+- **為什麼機殼有時卡住：** 九次都發生在一直從外面問它的時候，至少 40 秒沒有再變。讀 `chassis_state_manager.cpp` 的推論：關機流程跑完時，服務會再確認那個流程還在，才記成 `Off`，流程剛好被下一個動作停掉就不會記。沒有錄到當時的 log。
 - **停在 `Quiesced`、`Off` 時：** Redfish 的主機一直是 `On`，IPMI 一直是 `off`，`bmc-status` 一直回 1。`obmcutil poweroff`、Redfish 的 `ForceOff`、`obmcutil chassisoff` 都不會讓它離開。在 BMC 上先 `systemctl reset-failed`，再執行一次 `obmcutil chassison`，15 秒後主機回到 `Off`，三次都是。
 - **容差：** 停在哪裡不能當基線，同一台機器連開兩次也會不同。能比的是驗收的五個 ✅：一開始都是關機、開機途中至少一次不一致、停下來之後工具和 `obmcutil` 的說法相符。
 
