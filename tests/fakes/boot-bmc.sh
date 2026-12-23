@@ -3,7 +3,7 @@
 #   FAKE_BOOT    好的 image 會怎樣：ok、fail、slow（跑很久，等人按 Ctrl+C）
 #   FAKE_REASON  壞 image 失敗的原因：real 照真的腳本印，other 是不相干的原因
 image=${!#}
-echo "$(basename "$image")" >> "$FAKE_DIR/boots"
+basename "$image" >> "$FAKE_DIR/boots"
 case $(basename "$image") in
     short.mtd) reason="qemu-system-arm: device requires 33554432 bytes, block backend provides 9 bytes" ;;
     blank.mtd) reason="等了 2 秒還沒到 Ready。登入提示：沒出現；最後的狀態：還沒問到" ;;
