@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 9：溫度門檻與事件</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><span class="off">Step 10 →</span></nav>
+
+<header>
+<span class="badge">Step 9</span>
+<h1>溫度太高時，誰發現、誰通知、誰說「沒事了」</h1>
+<p class="lead">Step 8 的感測器就算到了 95 度，Redfish 還是說 <code>OK</code>，因為沒有人告訴它多熱算熱。這一章在 JSON 加上兩個門檻，再餵一段溫度，錄下每個警告開始和解除的那一刻。同一段溫度也餵給 Step 2 自己寫的函式庫，逐筆比對。一樣的時候要能證明，不一樣的時候要說得出原因。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">9.2</a></td><td><code>…/entity-manager/qemu-ast2600-evb.json</code></td><td>多了兩個門檻：80 度警告，90 度嚴重警告</td></tr>
+<tr><td><a href="#s3">9.3</a></td><td><code>tools/alarm-trace</code><span class="new">新增</span></td><td>餵一段溫度，錄下警告，和函式庫、Redfish 逐筆比</td></tr>
+<tr><td><a href="#s6">9.6</a></td><td><code>threshold/examples/replay.cpp</code></td><td>Step 2 的小程式，現在一次可以給好幾個門檻</td></tr>
+<tr><td><a href="#s10">9.10</a></td><td><code>scripts/accept-step09.sh</code><span class="new">新增</span></td><td>驗收：一段固定的溫度、六十個隨機的，再故意換掉設定</td></tr>
+<tr><td>—</td><td><code>tools/sensor-path</code></td><td>拆出幾個函式給 <code>alarm-trace</code> 用，做的事沒變</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step09.yml</code>、<code>step09-build.yml</code>、<code>tests/test_alarm_trace.py</code>、<code>test_threshold_replay.py</code>、<code>test_accept_step09.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和這些程式自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>門檻寫在 JSON 裡，比較的是 dbus-sensors，Redfish 只是把結果翻譯成 <code>OK</code>、<code>Warning</code>、<code>Critical</code>。<br>
+<strong>誰和誰互動：</strong>dbus-sensors 每讀到一次溫度就比一次門檻，狀態有變才改 D-Bus 上的警告，同時送出一個通知。bmcweb 被問到時才去看那些警告。<br>
+<strong>這一步不做：</strong>警告之後沒有人採取行動，不會加快風扇，也不會關機，也沒有存成 Redfish 的事件紀錄。</div>
+</header>
+
+<h2 id="s1">9.1 一個警告經過的每一站</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 380" role="img" aria-label="JSON 裡的門檻經過 entity-manager 放上 D-Bus，hwmontempsensor 拿到門檻，每 0.5 秒讀一次溫度並比較。狀態有變時，改 D-Bus 的 WarningAlarmHigh，並送出 ThresholdAsserted。bmcweb 被問到時讀 WarningAlarmHigh，變成 Status.Health。另外一邊，同樣的門檻和溫度餵給 Step 2 的函式庫，兩邊的判斷拿來比對">
+<defs><marker id="h1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<a href="#s2"><rect x="16" y="34" width="170" height="86" rx="10" class="s-box b-linux"/><text class="s-lbl" x="101" y="60" text-anchor="middle" font-weight="700">JSON 的 Thresholds</text><text class="s-sm" x="101" y="82" text-anchor="middle">80 度警告、90 度嚴重，</text><text class="s-sm" x="101" y="100" text-anchor="middle">退 2 度才解除</text></a>
+<rect x="226" y="34" width="160" height="86" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="306" y="60" text-anchor="middle" font-weight="700">entity-manager</text><text class="s-sm" x="306" y="82" text-anchor="middle">一個門檻一個介面，</text><text class="s-sm" x="306" y="100" text-anchor="middle">放上 D-Bus</text>
+<rect x="16" y="166" width="170" height="86" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="101" y="192" text-anchor="middle" font-weight="700">感測器晶片</text><text class="s-sm" x="101" y="214" text-anchor="middle">tmp105，溫度由</text><text class="s-sm" x="101" y="232" text-anchor="middle">alarm-trace 來改</text>
+<rect x="226" y="166" width="160" height="86" rx="10" class="s-box b-linux"/><text class="s-lbl" x="306" y="192" text-anchor="middle" font-weight="700">kernel</text><text class="s-key" x="306" y="214" text-anchor="middle">temp1_input</text><text class="s-sm" x="306" y="234" text-anchor="middle">0.5 度一格</text>
+<a href="#s3"><rect x="426" y="90" width="196" height="106" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="524" y="118" text-anchor="middle" font-weight="700">hwmontempsensor</text><text class="s-sm" x="524" y="140" text-anchor="middle">每 0.5 秒讀一次溫度，</text><text class="s-sm" x="524" y="158" text-anchor="middle">和每一個門檻比，</text><text class="s-sm" x="524" y="176" text-anchor="middle">狀態有變才說話</text></a>
+<a href="#s4"><rect x="672" y="34" width="212" height="70" rx="10" class="s-box b-linux"/><text class="s-lbl" x="778" y="58" text-anchor="middle" font-weight="700">signal：通知一次</text><text class="s-key" x="778" y="82" text-anchor="middle">ThresholdAsserted</text></a>
+<a href="#s4"><rect x="672" y="166" width="212" height="70" rx="10" class="s-box b-linux"/><text class="s-lbl" x="778" y="190" text-anchor="middle" font-weight="700">property：現在的狀態</text><text class="s-key" x="778" y="214" text-anchor="middle">WarningAlarmHigh = true</text></a>
+<a href="#s5"><rect x="672" y="294" width="212" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="778" y="318" text-anchor="middle" font-weight="700">bmcweb</text><text class="s-key" x="778" y="342" text-anchor="middle">"Health": "Warning"</text></a>
+<a href="#s6"><rect x="226" y="294" width="396" height="70" rx="10" class="s-box b-pc"/><text class="s-lbl" x="424" y="318" text-anchor="middle" font-weight="700">Step 2 的函式庫，在你的電腦上</text><text class="s-sm" x="424" y="342" text-anchor="middle">同一份門檻、同一段溫度，看它是不是在同樣的地方警告</text></a>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="188" y1="77" x2="222" y2="77" marker-end="url(#h1)"/><line x1="188" y1="209" x2="222" y2="209" marker-end="url(#h1)"/><path d="M388,77 L422,116" marker-end="url(#h1)"/><path d="M388,209 L422,170" marker-end="url(#h1)"/><path d="M624,124 L668,80" marker-end="url(#h1)"/><path d="M624,162 L668,192" marker-end="url(#h1)"/><line x1="778" y1="238" x2="778" y2="290" marker-end="url(#h1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none" stroke-dasharray="6 5"><line x1="306" y1="254" x2="306" y2="290" marker-end="url(#h1)"/></g>
+</svg>
+<figcaption>圖 9.1 — 做決定的只有 hwmontempsensor。後面的 bmcweb 不比溫度，只看警告是開還是關。虛線是我們自己加的：拿同樣的溫度讓函式庫也判斷一次。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>warning、critical</td><td>兩種嚴重程度。前者要注意，後者要馬上處理</td><td>80 度和 90 度，各自獨立判斷，所以 95 度時兩個都開著</td></tr>
+<tr><td>hysteresis</td><td>退多遠才解除。見 <a href="step02.html#s2">2.2</a></td><td>2 度：80 度開始，要低於 78 才解除</td></tr>
+<tr><td>property、signal</td><td>D-Bus 上的兩種東西：前者是一直在的值，後者是送一次就沒有的通知。見 <a href="step04.html">Step 4</a></td><td>同一個警告兩種都有，用途不同，見 <a href="#s4">9.4</a></td></tr>
+<tr><td>assert</td><td>警告開始。解除叫 deassert</td><td>signal 叫 <code>ThresholdAsserted</code>，但解除時送的也是它</td></tr>
+<tr><td><code>Status.Health</code></td><td>Redfish 規定的欄位，只有 <code>OK</code>、<code>Warning</code>、<code>Critical</code> 三種</td><td>由那兩個警告決定，見 <a href="#s5">9.5</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">9.2 在 JSON 加上兩個門檻</h2>
+<h3>先跑一次：門檻走到了哪裡</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 8 的那一份，跳過下面第一塊指令。</li>
+<li><strong>自己編：</strong>Step 8 編過的話，只有幾個東西要重編。</li>
+</ul>
+<p>指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V45 96-Core Processor，4 核心
+時間: 43 分鐘
+磁碟: 最多比開始前多用了 16 GB
+沿用的快取: 2983 項，總共需要 3382 項
+image: ~/openbmc-lab/build/evb-learn.static.mtd
+SHA-256: f8abfc42811feaa4b4e93b28c80ed1c14982c67b297a71f1e56eba07866de557</pre></div>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl g++ meson libgtest-dev
+[ -d build ] || meson setup build threshold
+meson compile -C build threshold-replay
+scripts/boot-bmc.sh -M ast2600-evb \
+  ~/openbmc-lab/build/evb-learn.static.mtd -- bash</pre></div>
+<p>中間兩行編的是 Step 2 的函式庫，<a href="#s3">9.3</a> 就會用到。等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>bmc() {
+  sshpass -p 0penBmc ssh -n -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+rf() { curl -sk -u root:0penBmc "https://127.0.0.1:2443$1"; }
+EM=xyz.openbmc_project.EntityManager
+BOARD=/xyz/openbmc_project/inventory/system/board/QEMU_Board
+bmc busctl introspect $EM $BOARD/QEMU_Temp \
+  xyz.openbmc_project.Configuration.TMP75.Thresholds0 | grep property
+HWMON=xyz.openbmc_project.HwmonTempSensor
+SENSOR=/xyz/openbmc_project/sensors/temperature/QEMU_Temp
+bmc busctl introspect $HWMON $SENSOR | grep -E 'Warning|Critical'
+S=/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp
+rf $S | grep -A 12 '"Thresholds"'</pre></div>
+<div class="out"><span class="cap">輸出（節錄：少了幾個空白）</span><pre>.Direction  property s  "greater than"  emits-change writable <b class="n">1</b>
+.Hysteresis property d  2  emits-change writable
+.Name  property s  "upper non critical" emits-change writable
+.Severity  property d  0  emits-change writable <b class="n">2</b>
+.Value  property d  80  emits-change writable
+xyz.openbmc_project.Sensor.Threshold.Critical  interface -  -  -
+.CriticalAlarmHigh  property  b  false  emits-change
+.CriticalAlarmLow  property  b  false  emits-change
+.CriticalHigh  property  d  90  emits-change writable
+.CriticalLow  property  d  nan  emits-change writable
+xyz.openbmc_project.Sensor.Threshold.Warning  interface -  -  -
+.WarningAlarmHigh  property  b  false  emits-change <b class="n">3</b>
+.WarningAlarmLow  property  b  false  emits-change
+.WarningHigh  property  d  80  emits-change writable
+.WarningLow  property  d  nan  emits-change writable <b class="n">4</b>
+  "Thresholds": {
+    "LowerCaution": {
+      "Reading": null
+    },
+    "LowerCritical": {
+      "Reading": null
+    },
+    "UpperCaution": { <b class="n">5</b>
+      "Reading": 80.0
+    },
+    "UpperCritical": {
+      "Reading": 90.0
+    }</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>JSON 的每一個門檻變成一個介面，名稱後面加編號：<code>Thresholds0</code>、<code>Thresholds1</code>。</span></li>
+<li><b class="n">2</b><span>整數變成了 <code>d</code>（小數）。清單裡的數字一律這樣，連 <code>Severity</code> 都是。<strong class="warn">自己寫程式讀的時候會碰到。</strong></span></li>
+<li><b class="n">3</b><span>從這裡開始是 dbus-sensors 給的。<code>WarningHigh</code> 是門檻，<code>WarningAlarmHigh</code> 是現在有沒有警告，差一個字。</span></li>
+<li><b class="n">4</b><span>沒有設下限，它還是放了一個，值是 <code>nan</code>（不是數字）。跟 <code>nan</code> 比大小永遠不成立，所以永遠不會警告。</span></li>
+<li><b class="n">5</b><span>Redfish 換了名字：warning 叫 <code>Caution</code>，上限叫 <code>Upper</code>。</span></li>
+</ol>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json:7–22</code> — 這一步只加了這一段</div><pre data-src="meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json" data-a="7" data-b="22"><span class="l" data-n="7">      "Thresholds": [</span><span class="l" data-n="8">        {</span><span class="l hl" data-n="9">          "Direction": "greater than",</span><span class="l hl" data-n="10">          "Hysteresis": 2,</span><span class="l" data-n="11">          "Name": "upper non critical",</span><span class="l hl" data-n="12">          "Severity": 0,</span><span class="l hl" data-n="13">          "Value": 80</span><span class="l" data-n="14">        },</span><span class="l" data-n="15">        {</span><span class="l hl" data-n="16">          "Direction": "greater than",</span><span class="l hl" data-n="17">          "Hysteresis": 2,</span><span class="l" data-n="18">          "Name": "upper critical",</span><span class="l hl" data-n="19">          "Severity": 1,</span><span class="l hl" data-n="20">          "Value": 90</span><span class="l" data-n="21">        }</span><span class="l" data-n="22">      ],</span></pre></figure>
+<table class="nw">
+<thead><tr><th>欄位</th><th>意思</th><th>寫錯或沒寫會怎樣</th></tr></thead>
+<tbody>
+<tr><td><code>Severity</code></td><td>0 是 warning，1 是 critical，另外還有 2 到 4</td><td>寫成 7，那個門檻被跳過，別的不受影響</td></tr>
+<tr><td><code>Direction</code></td><td>往哪邊算太多：<code>greater than</code> 或 <code>less than</code></td><td>寫別的字，一樣被跳過</td></tr>
+<tr><td><code>Value</code></td><td>門檻</td><td class="warn">沒寫的話，它讀到這裡就停，後面的門檻也全部不要</td></tr>
+<tr><td><code>Hysteresis</code></td><td>退多遠才解除</td><td class="warn">可以不寫，但那不是 0，見 <a href="#s7">9.7</a></td></tr>
+<tr><td><code>Name</code></td><td>給人看的名稱</td><td>不影響判斷，但 entity-manager 的格式檢查要求它</td></tr>
+</tbody></table>
+<p>這幾種都在 BMC 上真的試過，結果在 <a href="#s7">9.7</a>。為什麼是 80 和 90：這是練習用的數字，離感測器的上限 127 度還遠，方便兩邊都測到。真的產品要看晶片的規格。</p>
+<h2 id="s3">9.3 餵一段溫度，錄下每個警告</h2>
+<h3>先跑一次：升上去，再慢慢退回來</h3>
+<div class="cmd in"><pre>tools/alarm-trace 79.5 80 79 78 77.5 90 88 87.5 89.5 70 95 70</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻： <b class="n">1</b>
+  WarningAlarmHigh   到 80 度開始，低於 78 度解除
+  CriticalAlarmHigh  到 90 度開始，低於 88 度解除
+
+設定              讀到    D-Bus 的警告                     函式庫                   Redfish
+79.5              79.5                                                              OK
+80                80      WarningAlarmHigh 開始 0.26 秒    WarningAlarmHigh 開始    Warning 0.50 秒 <b class="n">2</b>
+79                79                                                                Warning
+78                78                                                                Warning <b class="n">3</b>
+77.5              77.5    WarningAlarmHigh 解除 0.33 秒    WarningAlarmHigh 解除    OK 0.48 秒
+90                90      WarningAlarmHigh 開始 0.36 秒    WarningAlarmHigh 開始    Critical 0.64 秒 <b class="n">4</b>
+                          CriticalAlarmHigh 開始 0.37 秒   CriticalAlarmHigh 開始
+88                88                                                                Critical
+87.5              87.5    CriticalAlarmHigh 解除 0.32 秒   CriticalAlarmHigh 解除   Warning 0.54 秒 <b class="n">5</b>
+89.5              89.5                                                              Warning <b class="n">6</b>
+70                70      WarningAlarmHigh 解除 0.29 秒    WarningAlarmHigh 解除    OK 0.55 秒
+95                95      WarningAlarmHigh 開始 0.26 秒    WarningAlarmHigh 開始    Critical 0.49 秒
+                          CriticalAlarmHigh 開始 0.26 秒   CriticalAlarmHigh 開始
+70                70      WarningAlarmHigh 解除 0.28 秒    WarningAlarmHigh 解除    OK 0.45 秒
+                          CriticalAlarmHigh 解除 0.28 秒   CriticalAlarmHigh 解除
+
+12 個溫度，每一個都相同。D-Bus 10 個事件，函式庫 10 個
+Redfish 每一次都和 D-Bus 相同</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>門檻是工具去問 entity-manager 的，不是寫在工具裡。兩邊用的一定是同一份。</span></li>
+<li><b class="n">2</b><span>剛好 80 度就開始，不用超過。秒數是從改溫度算起，到收到 D-Bus 的通知。</span></li>
+<li><b class="n">3</b><span><strong class="kw">退到 78 度還沒解除，要再低才行。</strong>中間的 79 和 78 沒有任何事件。</span></li>
+<li><b class="n">4</b><span>一次跳過兩個門檻，就有兩個事件，warning 先、critical 後。</span></li>
+<li><b class="n">5</b><span>critical 解除了，warning 還在，所以 Redfish 從 <code>Critical</code> 變成 <code>Warning</code>，不是 <code>OK</code>。</span></li>
+<li><b class="n">6</b><span>89.5 度以前到過 90，現在又接近，但沒有到，所以沒有事件。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 338" role="img" aria-label="溫度依序是 79.5、80、79、78、77.5、90、88、87.5、89.5、70、95、70 度。warning 從 80 度開到低於 78 度，critical 從 90 度開到低於 88 度。Redfish 依序是 OK、Warning、Warning、Warning、OK、Critical、Critical、Warning、Warning、OK、Critical、OK">
+<rect x="96" y="137.2" width="780" height="12.8" fill="#ffd86b" opacity=".22"/><line x1="96" y1="137.2" x2="876" y2="137.2" stroke="#ffd86b" stroke-width="2"/><text class="s-sm" x="88" y="138.2" text-anchor="end">80 開始</text><text class="s-sm" x="88" y="159.0" text-anchor="end">低於 78 解除</text>
+<rect x="96" y="73.2" width="780" height="12.8" fill="#ff7088" opacity=".22"/><line x1="96" y1="73.2" x2="876" y2="73.2" stroke="#ff7088" stroke-width="2"/><text class="s-sm" x="88" y="74.2" text-anchor="end">90 開始</text><text class="s-sm" x="88" y="95.0" text-anchor="end">低於 88 解除</text>
+<path d="M96,140.4 V140.4 H161 V137.2 H226 V143.6 H291 V150.0 H356 V153.2 H421 V73.2 H486 V86.0 H551 V89.2 H616 V76.4 H681 V201.2 H746 V41.2 H811 V201.2 H876" stroke="#ff9e7a" stroke-width="3" fill="none"/>
+<text x="128.5" y="133.4" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">79.5</text>
+<text x="193.5" y="130.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">80</text>
+<text x="258.5" y="136.6" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">79</text>
+<text x="323.5" y="143.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">78</text>
+<text x="388.5" y="146.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">77.5</text>
+<text x="453.5" y="66.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">90</text>
+<text x="518.5" y="79.0" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">88</text>
+<text x="583.5" y="82.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">87.5</text>
+<text x="648.5" y="69.4" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">89.5</text>
+<text x="713.5" y="194.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">70</text>
+<text x="778.5" y="34.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">95</text>
+<text x="843.5" y="194.2" text-anchor="middle" font-size="12.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">70</text>
+<text class="s-lbl" x="88" y="251" text-anchor="end">warning</text>
+<rect x="162" y="236" width="193" height="20" rx="4" fill="#ffd86b"/>
+<rect x="422" y="236" width="258" height="20" rx="4" fill="#ffd86b"/>
+<rect x="747" y="236" width="63" height="20" rx="4" fill="#ffd86b"/>
+<text class="s-lbl" x="88" y="281" text-anchor="end">critical</text>
+<rect x="422" y="266" width="128" height="20" rx="4" fill="#ff7088"/>
+<rect x="747" y="266" width="63" height="20" rx="4" fill="#ff7088"/>
+<text class="s-lbl" x="88" y="314" text-anchor="end">Redfish</text>
+<text x="128.5" y="314" text-anchor="middle" font-size="12" fill="#9be15d">OK</text>
+<text x="193.5" y="314" text-anchor="middle" font-size="12" fill="#ffd86b">Warning</text>
+<text x="258.5" y="314" text-anchor="middle" font-size="12" fill="#ffd86b">Warning</text>
+<text x="323.5" y="314" text-anchor="middle" font-size="12" fill="#ffd86b">Warning</text>
+<text x="388.5" y="314" text-anchor="middle" font-size="12" fill="#9be15d">OK</text>
+<text x="453.5" y="314" text-anchor="middle" font-size="12" fill="#ff7088">Critical</text>
+<text x="518.5" y="314" text-anchor="middle" font-size="12" fill="#ff7088">Critical</text>
+<text x="583.5" y="314" text-anchor="middle" font-size="12" fill="#ffd86b">Warning</text>
+<text x="648.5" y="314" text-anchor="middle" font-size="12" fill="#ffd86b">Warning</text>
+<text x="713.5" y="314" text-anchor="middle" font-size="12" fill="#9be15d">OK</text>
+<text x="778.5" y="314" text-anchor="middle" font-size="12" fill="#ff7088">Critical</text>
+<text x="843.5" y="314" text-anchor="middle" font-size="12" fill="#9be15d">OK</text>
+</svg>
+<figcaption>圖 9.2 — 上面那次實測畫成圖。黃色和紅色的帶子是「維持原狀」的範圍：從下面進來不會警告，從上面退回來也還不解除。</figcaption>
+</figure>
+<h3>怎麼知道 D-Bus 已經「看完」這個溫度</h3>
+<p>改了溫度之後，要等 dbus-sensors 讀到、比完門檻，才能去看警告。太早看，會把上一個溫度的結果當成這一個的：</p>
+<figure class="code"><div class="cap"><code>tools/alarm-trace:177–188</code> — 等到 Value 是新的，同一個回答裡的警告也是新的</div><pre data-src="tools/alarm-trace" data-a="177" data-b="188"><span class="l" data-n="177">    def wait(self, reading):</span><span class="l" data-n="178">        """等到 D-Bus 是這個溫度，回傳警告的狀態。dbus-sensors 讀到新的值時，馬上就比門檻，</span><span class="l" data-n="179">        做完才回答別人，所以同一個回答裡的警告也是新的。"""</span><span class="l" data-n="180">        deadline = time.monotonic() + self.timeout</span><span class="l" data-n="181">        while True:</span><span class="l hl" data-n="182">            value, alarms = self.read()</span><span class="l hl" data-n="183">            if value == reading:</span><span class="l" data-n="184">                return alarms</span><span class="l" data-n="185">            if time.monotonic() &gt; deadline:</span><span class="l" data-n="186">                raise NoAnswer(f"等了 {self.timeout:g} 秒，D-Bus 還是 {value} 度，該是 {reading:g} 度。"</span><span class="l" data-n="187">                               "用 tools/sensor-path 看是停在哪一層")</span><span class="l" data-n="188">            time.sleep(sensor_path.PAUSE)</span></pre></figure>
+<table>
+<thead><tr><th>你可能會問</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>會不會 <code>Value</code> 變了，警告還沒變</td><td>不會。hwmontempsensor 只有一條執行緒，在同一段程式裡先改 <code>Value</code> 再比門檻，做完才回答別人。一次拿全部的 property，兩個就一定是同一刻的</td></tr>
+<tr><td>為什麼還要另外聽 signal</td><td>狀態只說「現在開著」，說不出是什麼時候開的，中間開了又關也看不出來。要錄事件就要聽</td></tr>
+<tr><td>怎麼知道該聽的都聽到了</td><td>事件和狀態走兩條連線，事件可能晚到。工具在同一個路徑上自己送一個 signal 當記號。D-Bus 照順序送，聽到記號，之前的就都到了</td></tr>
+<tr><td>為什麼一開始先降到 25 度</td><td>函式庫從「沒有警告」開始算，BMC 也要從那裡開始，不然第一列就不同</td></tr>
+<tr><td>為什麼每次的秒數都差不多</td><td>工具看到新的值、問完 Redfish，才改下一個。每次都接在 dbus-sensors 讀完之後差不多的時間，所以等下一輪的時間也差不多</td></tr>
+</tbody></table>
+
+<h2 id="s4">9.4 同一個警告，D-Bus 上說了兩次</h2>
+<h3>先跑一次：把 D-Bus 上的話錄下來</h3>
+<div class="cmd in"><pre>bmc busctl --json=short monitor \
+  --match "\"type='signal',path='$SENSOR'\"" &gt; /tmp/signals &amp;
+sleep 5
+tools/sensor-path 85 &gt; /dev/null; sleep 1
+tools/sensor-path 84 &gt; /dev/null; sleep 1
+tools/sensor-path 70 &gt; /dev/null; sleep 1
+bmc killall busctl
+sed -E 's/.*"member":"([A-Za-z]*)".*"data":(\[.*\])\}\}/\1 \2/; s/xyz.openbmc_project/…/g; s/0{10,}//g' /tmp/signals</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留通知的名稱和內容，<code>xyz.openbmc_project</code> 縮成 …）</span><pre>PropertiesChanged ["….Sensor.Value",{"Value":{"type":"d","data":8.5e+01}},[]] <b class="n">1</b>
+PropertiesChanged ["….Sensor.Threshold.Warning",{"WarningAlarmHigh":{"type":"b","data":true}},[]] <b class="n">2</b>
+ThresholdAsserted ["QEMU_Temp","….Sensor.Threshold.Warning","WarningAlarmHigh",true,8.5e+01] <b class="n">3</b>
+PropertiesChanged ["….Sensor.Value",{"Value":{"type":"d","data":8.4e+01}},[]] <b class="n">4</b>
+PropertiesChanged ["….Sensor.Value",{"Value":{"type":"d","data":7.e+01}},[]]
+PropertiesChanged ["….Sensor.Threshold.Warning",{"WarningAlarmHigh":{"type":"b","data":false}},[]]
+ThresholdAsserted ["QEMU_Temp","….Sensor.Threshold.Warning","WarningAlarmHigh",false,7.e+01]</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>溫度變了，<code>8.5e+01</code> 就是 85。這是 D-Bus 內建的通知，每一個 property 變了都有。</span></li>
+<li><b class="n">2</b><span>警告這個 property 也變了，一樣是內建的。</span></li>
+<li><b class="n">3</b><span><strong class="kw">第三個是 dbus-sensors 自己加的：</strong>哪一顆感測器、哪一個警告、開始還是解除，還有當時的溫度。</span></li>
+<li><b class="n">4</b><span>84 度只有溫度的通知。警告沒有變，就什麼都不說，即使它每半秒都重新比一次。</span></li>
+</ol>
+<table>
+<thead><tr><th></th><th>property <code>WarningAlarmHigh</code></th><th>signal <code>ThresholdAsserted</code></th></tr></thead>
+<tbody>
+<tr><td>回答什麼</td><td>現在有沒有警告</td><td>剛剛發生了什麼</td></tr>
+<tr><td>晚一點才來的人</td><td class="good">問得到</td><td class="warn">錯過就沒有了</td></tr>
+<tr><td>當時幾度</td><td class="warn">不知道，要另外問，問到的可能已經是下一個溫度</td><td class="good">附在裡面</td></tr>
+<tr><td>誰在用</td><td>bmcweb，用來回答 <code>Health</code></td><td>要記錄事件、寄警報的服務</td></tr>
+</tbody></table>
+<h3>那有沒有哪裡存著「幾點幾分超過 80 度」</h3>
+<div class="cmd in"><pre>bmc 'journalctl -b -o cat -u xyz.openbmc_project.hwmontempsensor' \
+  | grep 'high threshold' | sort | uniq -c
+rf /redfish/v1/Systems/system/LogServices/EventLog/Entries | grep count</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 80.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 85.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 87.500000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 88.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 89.500000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 90.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 95.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 90.000000, assert value: 90.000000, raw data: nan
+      1 Sensor name: QEMU_Temp, high threshold: 90.000000, assert value: 95.000000, raw data: nan
+  "Members@odata.count": 0,</pre></div>
+<p><strong class="warn">沒有可靠的紀錄。</strong>Redfish 的事件紀錄是空的：這個 image 裡沒有人聽 <code>ThresholdAsserted</code>。log 裡有幾行，但不能拿來用：</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/dbus-sensors/blob/9cbe163e7f5a52295173a3094a12fdb791bfd87b/src/Thresholds.cpp#L270-L281"><code>dbus-sensors src/Thresholds.cpp:270–281</code></a> — 看起來像事件紀錄，其實不是（Apache-2.0，<code>9cbe163</code>）</div><pre data-ext="dbus-sensors"><span class="l" data-n="270">            if (value &gt;= threshold.value)</span><span class="l" data-n="271">            {</span><span class="l" data-n="272">                thresholdChanges.emplace_back(threshold, true, value);</span><span class="l hl" data-n="273">                if (++cHiTrue &lt; assertLogCount)</span><span class="l" data-n="274">                {</span><span class="l" data-n="275">                    lg2::info(</span><span class="l" data-n="276">                        "Sensor name: {NAME}, high threshold: {THRESHOLD}, "</span><span class="l" data-n="277">                        "assert value: {VALUE}, raw data: {RAW_DATA}",</span><span class="l" data-n="278">                        "NAME", sensor-&gt;name, "THRESHOLD", threshold.value,</span><span class="l" data-n="279">                        "VALUE", value, "RAW_DATA", sensor-&gt;rawValue);</span><span class="l" data-n="280">                }</span><span class="l" data-n="281">            }</span></pre></figure>
+<ul>
+<li>每讀到一次「超過」就印一行，不是狀態改變才印，所以停在 85 度會一直印。</li>
+<li>怕太多，只印前 9 次，之後到服務重新啟動前都不印。前面全被 80 度用掉的話，90 度那次一個字都沒有。</li>
+<li>解除的時候完全不印。</li>
+</ul>
+<p>要把它變成 Redfish 的事件，得再加一支聽這個 signal 的服務，例如上游的 <a href="https://github.com/openbmc/phosphor-sel-logger">phosphor-sel-logger</a>。這一章沒有加。</p>
+
+<h2 id="s5">9.5 bmcweb 怎麼把警告變成 Health</h2>
+<h3>先跑一次：三個溫度，看 Status</h3>
+<div class="cmd in"><pre>for t in 85 95 70; do
+  tools/sensor-path $t &gt; /dev/null
+  echo "$t 度：" $(rf $S | grep -A 3 '"Status"')
+done
+echo "整塊板子：" $(rf /redfish/v1/Chassis/QEMU_Board | grep -A 2 '"Status"')</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>85 度： "Status": { "Health": "Warning", "State": "Enabled" },
+95 度： "Status": { "Health": "Critical", "State": "Enabled" },
+70 度： "Status": { "Health": "OK", "State": "Enabled" },
+整塊板子： "Status": { "State": "StandbyOffline" },</pre></div>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/include/utils/sensor_utils.hpp#L449-L480"><code>bmcweb redfish-core/include/utils/sensor_utils.hpp:449–480</code></a> — 先看 critical，再看 warning（Apache-2.0，<code>7a92009</code>）</div><pre data-ext="bmcweb"><span class="l" data-n="449"><span class="c">        // Check if sensor has critical threshold alarm</span></span><span class="l hl" data-n="450">        if ((criticalAlarmHigh != nullptr &amp;&amp; *criticalAlarmHigh) ||</span><span class="l hl" data-n="451">            (criticalAlarmLow != nullptr &amp;&amp; *criticalAlarmLow))</span><span class="l" data-n="452">        {</span><span class="l" data-n="453">            return resource::Health::Critical;</span><span class="l" data-n="454">        }</span><span class="l" data-n="455">    }</span><span class="l" data-n="456"></span><span class="l" data-n="457"><span class="c">    // Check if associated inventory item is not functional</span></span><span class="l" data-n="458">    if ((inventoryItem != nullptr) &amp;&amp; !(inventoryItem-&gt;isFunctional))</span><span class="l" data-n="459">    {</span><span class="l" data-n="460">        return resource::Health::Critical;</span><span class="l" data-n="461">    }</span><span class="l" data-n="462"></span><span class="l" data-n="463"><span class="c">    // If current health in JSON object is already Warning, return that. This</span></span><span class="l" data-n="464"><span class="c">    // should override the sensor status, which might be less severe.</span></span><span class="l" data-n="465">    if (currentHealth == "Warning")</span><span class="l" data-n="466">    {</span><span class="l" data-n="467">        return resource::Health::Warning;</span><span class="l" data-n="468">    }</span><span class="l" data-n="469"></span><span class="l" data-n="470">    if (success)</span><span class="l" data-n="471">    {</span><span class="l" data-n="472"><span class="c">        // Check if sensor has warning threshold alarm</span></span><span class="l hl" data-n="473">        if ((warningAlarmHigh != nullptr &amp;&amp; *warningAlarmHigh) ||</span><span class="l hl" data-n="474">            (warningAlarmLow != nullptr &amp;&amp; *warningAlarmLow))</span><span class="l" data-n="475">        {</span><span class="l" data-n="476">            return resource::Health::Warning;</span><span class="l" data-n="477">        }</span><span class="l" data-n="478">    }</span><span class="l" data-n="479"></span><span class="l" data-n="480">    return resource::Health::OK;</span></pre></figure>
+<ul>
+<li><strong>它不比溫度。</strong>四個警告有一個開著就算，critical 優先。</li>
+<li><strong>只認得這兩種。</strong><code>Severity</code> 是 2 到 4 的警告，D-Bus 上有，<code>Health</code> 不會變。試過把門檻設成 4，85 度時警告開著，<code>Health</code> 還是 <code>OK</code>。</li>
+<li><strong><code>State</code> 一直是 <code>Enabled</code>。</strong>它說的是感測器能不能用，不是熱不熱。</li>
+<li><strong class="warn">整塊板子的 <code>Status</code> 裡沒有 <code>Health</code>。</strong>只看 <code>Chassis</code> 的監控程式，不會知道裡面有一顆 95 度。要一顆一顆感測器去看。</li>
+</ul>
+<h3>警告開著的時候，感測器壞了</h3>
+<div class="cmd in"><pre>tools/sensor-path 85 &gt; /dev/null
+bmc 'echo 8-004d &gt; /sys/bus/i2c/drivers/lm75/unbind'
+sleep 5
+rf $S | grep -A 3 -E '"Reading":|"Status"' | head -n 8
+bmc 'echo 8-004d &gt; /sys/bus/i2c/drivers/lm75/bind
+  systemctl reset-failed
+  systemctl restart xyz.openbmc_project.hwmontempsensor'
+sleep 10</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>  "Reading": null,
+  "ReadingRangeMax": 127.0,
+  "ReadingRangeMin": -128.0,
+  "ReadingType": "Temperature",
+--
+  "Status": {
+    "Health": "Warning",
+    "State": "Enabled"</pre></div>
+<p>溫度讀不到了，<code>Reading</code> 是 <code>null</code>，警告卻留著。<strong class="good">這樣是對的：</strong>不知道現在幾度，就不能說「沒事了」。Step 2 的函式庫也是這樣，讀不到就維持原狀。反過來說，壞掉之前沒有警告，就一直是 <code>OK</code>，那是 <a href="step08.html#s7">8.7</a> 看到的樣子。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">從感測器過熱到 Redfish 顯示 Critical，中間發生了什麼事？</p>
+<p>dbus-sensors 每 0.5 秒讀一次 kernel 的 hwmon 檔案，和 entity-manager 給它的每個門檻比。到了門檻就把 <code>CriticalAlarmHigh</code> 設成 true，同時送出 <code>ThresholdAsserted</code>。bmcweb 自己不判斷，有人來問這顆感測器時，才讀那幾個警告，critical 優先，換成 <code>Status.Health</code>。我量過，從改溫度到 Redfish 變，中位數大約 0.6 秒。要小心的是機殼那一層沒有把感測器的狀態往上合併，所以不能只看 <code>Chassis</code>。</p></div>
+
+<h2 id="s6">9.6 同樣的溫度，給自己寫的函式庫判斷</h2>
+<h3>先跑一次：不用 BMC，只用函式庫</h3>
+<div class="cmd in"><pre>printf '%s\n' 79.5 80 78 77.5 95 70 | build/threshold-replay \
+  "Severity=0,Direction=greater than,Value=80,Hysteresis=2" \
+  "Severity=1,Direction=greater than,Value=90,Hysteresis=2"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>  79.5
+    80  WarningAlarmHigh 開始
+    78
+  77.5  WarningAlarmHigh 解除
+    95  WarningAlarmHigh 開始  CriticalAlarmHigh 開始
+    70  WarningAlarmHigh 解除  CriticalAlarmHigh 解除
+共 6 個事件</pre></div>
+<p>Step 2 的小程式一次只能給一個門檻。現在一個參數是一個門檻，欄位的名稱和 JSON 相同，沒寫的就是沒有。這樣設定寫錯時，兩邊拿到的也是同一份錯的：</p>
+<figure class="code"><div class="cap"><code>threshold/examples/replay.cpp:64–80</code> — 把一個參數拆成設定</div><pre data-src="threshold/examples/replay.cpp" data-a="64" data-b="80"><span class="l" data-n="64"><span class="c">// "Severity=0,Value=80" 變成 {Severity: 0, Value: 80}</span></span><span class="l" data-n="65">std::optional&lt;Config&gt; toConfig(const std::string&amp; text)</span><span class="l" data-n="66">{</span><span class="l" data-n="67">    Config config;</span><span class="l" data-n="68">    std::istringstream items(text);</span><span class="l" data-n="69">    std::string item;</span><span class="l hl" data-n="70">    while (std::getline(items, item, ','))</span><span class="l" data-n="71">    {</span><span class="l" data-n="72">        const auto equal = item.find('=');</span><span class="l" data-n="73">        if (equal == std::string::npos || equal == 0)</span><span class="l" data-n="74">        {</span><span class="l" data-n="75">            return std::nullopt;</span><span class="l" data-n="76">        }</span><span class="l hl" data-n="77">        config[item.substr(0, equal)] = toValue(item.substr(equal + 1));</span><span class="l" data-n="78">    }</span><span class="l" data-n="79">    return config;</span><span class="l" data-n="80">}</span></pre></figure>
+<h3>六十個隨機的溫度，一個都不能不同</h3>
+<div class="cmd in"><pre>curve=$(for i in $(seq 60); do echo $((RANDOM % 22 + 74)).$((RANDOM % 10)); done)
+tools/alarm-trace $curve | tail -n 2</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>60 個溫度，每一個都相同。D-Bus 51 個事件，函式庫 51 個
+Redfish 每一次都和 D-Bus 相同</pre></div>
+<p>溫度在 74 到 95.9 之間亂跳，所以兩個門檻都會來回很多次。每一個溫度，都要兩邊的事件完全相同才算。</p>
+<figure class="code"><div class="cap"><code>tools/alarm-trace:302–305</code> — 比的是事件的順序和內容，不是最後的狀態</div><pre data-src="tools/alarm-trace" data-a="302" data-b="305"><span class="l" data-n="302">        expected = [event for row in rows for event in row.said]</span><span class="l hl" data-n="303">        if said is None or [event[1:] for event in heard] != expected:</span><span class="l" data-n="304">            row.verdict = "  ← 不同"</span><span class="l" data-n="305">            different.append(target)</span></pre></figure>
+<table>
+<thead><tr><th>比的時候要注意</th><th>這裡怎麼做</th></tr></thead>
+<tbody>
+<tr><td>兩邊看到的溫度要相同</td><td>kernel 0.5 度一格，設 79.9 度讀到的是 79.5。所以給函式庫的是 79.5，不是 79.9</td></tr>
+<tr><td>「兩邊都沒有事件」也是相同</td><td>驗收另外要求事件要夠多，不然什麼都沒發生也會通過</td></tr>
+<tr><td>兩邊一起錯也是相同</td><td>驗收有一段固定的溫度，每一列該是什麼先寫死在腳本裡</td></tr>
+</tbody></table>
+<h3>為什麼要和自己的函式庫比，不直接信 dbus-sensors</h3>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>確認自己真的懂規則</td><td>規則是讀它的原始碼抄過來的。逐筆比過，才知道沒有看漏</td></tr>
+<tr><td>找出沒寫在文件裡的行為</td><td>下一節的差異，有一個就是讀原始碼時猜錯，跑了才知道的</td></tr>
+<tr><td>代價</td><td>兩份都要維護。所以函式庫只拿來對照，不放進 BMC</td></tr>
+</tbody></table>
+
+<h2 id="s7">9.7 兩邊不同的時候，說得出為什麼</h2>
+<h3>先跑一次：把 Hysteresis 拿掉</h3>
+<div class="cmd in"><pre>FILE=/usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json
+bmc "cp $FILE /tmp/original.json"
+configure() {
+  bmc "sed '$1' /tmp/original.json &gt; $FILE
+    systemctl stop xyz.openbmc_project.EntityManager
+    rm -f /var/configuration/system.json
+    systemctl reset-failed
+    systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor"
+  sleep 25
+}
+configure '/Hysteresis/d'
+tools/alarm-trace 80 79.5 78 77.5 77
+tools/alarm-trace -d 2.55 80 79.5 78 77.5 77 | tail -n 2</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻：
+  WarningAlarmHigh   到 80 度開始，沒寫 Hysteresis
+  CriticalAlarmHigh  到 90 度開始，沒寫 Hysteresis
+
+設定              讀到    D-Bus 的警告                     函式庫                   Redfish
+80                80      WarningAlarmHigh 開始 0.74 秒    WarningAlarmHigh 開始    Warning 1.35 秒
+79.5              79.5                                     WarningAlarmHigh 解除    Warning  ← 不同 <b class="n">1</b>
+78                78                                                                Warning
+77.5              77.5                                                              Warning
+77                77      WarningAlarmHigh 解除 0.21 秒                             OK 0.40 秒  ← 不同 <b class="n">2</b>
+
+5 個溫度，2 個不同。D-Bus 2 個事件，函式庫 2 個
+Redfish 每一次都和 D-Bus 相同
+5 個溫度，每一個都相同。D-Bus 2 個事件，函式庫 2 個 <b class="n">3</b>
+Redfish 每一次都和 D-Bus 相同</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>函式庫把「沒寫」當成 0，所以一低於 80 就解除。</span></li>
+<li><b class="n">2</b><span>dbus-sensors 要到 77 度才解除。差一個事件，看起來像兩個溫度都不同。</span></li>
+<li><b class="n">3</b><span><strong class="good">告訴函式庫「沒寫就當 2.55」，就完全相同。</strong>這樣才算說得出原因，不是猜的。</span></li>
+</ol>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/dbus-sensors/blob/9cbe163e7f5a52295173a3094a12fdb791bfd87b/src/sensor.hpp#L293-L296"><code>dbus-sensors src/sensor.hpp:293–296</code></a> — 沒寫的時候用量程的百分之一（Apache-2.0，<code>9cbe163</code>）</div><pre data-ext="dbus-sensors"><span class="l" data-n="293">            if (std::isnan(threshold.hysteresis))</span><span class="l" data-n="294">            {</span><span class="l hl" data-n="295">                threshold.hysteresis = hysteresisTrigger;</span><span class="l" data-n="296">            }</span></pre></figure>
+<p>溫度感測器的量程是 −128 到 127 度，255 的 1% 是 2.55 度，所以要低於 77.45 才解除，而下一格剛好是 77。</p>
+<figure class="fig">
+<svg viewBox="0 0 900 210" role="img" aria-label="溫度從 80 退到 77。函式庫的警告只在 80 度時開著，79.5 就解除。dbus-sensors 的警告一直開到 77.5，77 度才解除">
+<text class="s-sm" x="170" y="26" text-anchor="middle">80 度</text><text class="s-sm" x="330" y="26" text-anchor="middle">79.5 度</text><text class="s-sm" x="490" y="26" text-anchor="middle">78 度</text><text class="s-sm" x="650" y="26" text-anchor="middle">77.5 度</text><text class="s-sm" x="810" y="26" text-anchor="middle">77 度</text>
+<g stroke="#33466e" stroke-width="1"><line x1="250" y1="36" x2="250" y2="170"/><line x1="410" y1="36" x2="410" y2="170"/><line x1="570" y1="36" x2="570" y2="170"/><line x1="730" y1="36" x2="730" y2="170"/></g>
+<text class="s-lbl" x="12" y="66">函式庫</text><rect x="92" y="48" width="156" height="28" rx="5" fill="#ffd86b"/><text x="170" y="67" text-anchor="middle" font-size="13" fill="#1b1500">警告</text>
+<text class="s-lbl" x="12" y="126">D-Bus</text><rect x="92" y="108" width="636" height="28" rx="5" fill="#ffd86b"/><text x="410" y="127" text-anchor="middle" font-size="13" fill="#1b1500">警告</text>
+<text class="s-sm" x="92" y="196">沒寫 Hysteresis：函式庫用 0，dbus-sensors 用 2.55，要低於 77.45</text>
+</svg>
+<figcaption>圖 9.3 — 開始的地方相同，差在什麼時候解除。hysteresis 從來不影響警告什麼時候開始。</figcaption>
+</figure>
+<h3>同一個警告設兩次，整支服務當掉</h3>
+<p>Step 2 讀原始碼時寫下「兩個都收」。<strong class="warn">實際跑，不是這樣：</strong></p>
+<div class="cmd in"><pre>configure 's/"Severity": 1/"Severity": 0/'
+bmc 'systemctl show xyz.openbmc_project.hwmontempsensor -p NRestarts
+  journalctl -b -o cat -u xyz.openbmc_project.hwmontempsensor | grep -A 1 "terminate called" | tail -n 2'
+rf $S | grep '"Message"'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>NRestarts=2
+terminate called after throwing an instance of 'sdbusplus::exception::SdBusError'
+  what():  sd_bus_add_object_vtable: org.freedesktop.DBus.Error.FileExists: File exists
+        "Message": "The requested resource of type Sensor named 'temperature_QEMU_Temp' was not found.",</pre></div>
+<p>它替每一個門檻登記一個叫 <code>WarningAlarmHigh</code> 的 property，同一個名稱登記兩次，D-Bus 的程式庫不肯，丟出例外，沒有人接。systemd 過 5 秒重新啟動它，又讀到同一份設定，又當掉。30 秒內啟動太多次，systemd 就放棄，QEMU 慢的時候湊不到那個次數，會一直試下去。</p>
+<p>這段時間 Redfish 回的是 500 或 404，看剛好在哪一刻問：服務剛啟動、還沒當掉時是 500，服務不在時是 404。</p>
+<p><strong class="kw">所有溫度感測器都由這一支服務讀。</strong>真的板子上有幾十顆，其中一顆的門檻多寫一次，全部的溫度都會不見。</p>
+<h3>設定寫錯的每一種，兩邊各怎麼做</h3>
+<table>
+<thead><tr><th>JSON 怎麼寫</th><th>Step 2 的函式庫</th><th>dbus-sensors</th></tr></thead>
+<tbody>
+<tr><td>沒寫 <code>Hysteresis</code></td><td>當成 0</td><td>當成量程的 1%，溫度是 2.55 度</td></tr>
+<tr><td><code>Hysteresis</code> 是負的</td><td>整份不收</td><td>收下，不報錯</td></tr>
+<tr><td><code>Severity</code> 是 7</td><td>整份不收</td><td>跳過那一個，別的照樣警告</td></tr>
+<tr><td><code>Direction</code> 寫別的字</td><td>整份不收</td><td>跳過那一個，別的照樣警告</td></tr>
+<tr><td>少了 <code>Value</code></td><td>整份不收</td><td class="warn">讀到它就停。寫在最後，前面的還在；寫在第一個，一個門檻都沒有。log 有一行 <code>Malformed threshold</code></td></tr>
+<tr><td><code>Value</code> 寫成文字</td><td>整份不收</td><td class="warn">整支服務當掉</td></tr>
+<tr><td>同一個警告設兩次</td><td>整份不收</td><td class="warn">整支服務當掉</td></tr>
+</tbody></table>
+<p>兩種做法各有道理。dbus-sensors 盡量讓其他的門檻還能用，代價是少了一個警告，只有 log 裡看得到，有的連 log 都沒有。函式庫整份不收，早一點知道，但一個錯字就什麼都沒有。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你說你的實作和上游行為一致，怎麼證明？不一致的地方怎麼處理？</p>
+<p>用同一份設定、同一段輸入，逐筆比事件，不是比最後的狀態。我用一段固定的溫度，每一列的答案先寫好，再加六十個隨機的，全部相同。不同的地方，每一個都要找到原因，再把原因補上，看它是不是就一致了。例如沒寫 hysteresis 時上游用量程的 1%，我用 0。把 2.55 給我的程式之後，就沒有差異。另外有一個我讀原始碼時判斷錯了：同一個警告設兩次，我以為兩個都收，實際上那支服務會當掉。所以光讀不夠，要跑。</p></div>
+
+<h2 id="s8">9.8 它可能漏掉的兩種情況</h2>
+<h3>先跑一次：只熱 0.1 秒</h3>
+<div class="cmd in"><pre>configure ''
+tools/alarm-trace 70 95:0.1 70
+tools/alarm-trace 70 95:1 70</pre></div>
+<div class="out"><span class="cap">輸出（<code>95:0.1</code> 是只停 0.1 秒）</span><pre>門檻：
+  WarningAlarmHigh   到 80 度開始，低於 78 度解除
+  CriticalAlarmHigh  到 90 度開始，低於 88 度解除
+
+設定              讀到    D-Bus 的警告                     函式庫                   Redfish
+70                70                                                                OK
+95 停 0.1 秒      95                                       WarningAlarmHigh 開始    沒有等
+                                                           CriticalAlarmHigh 開始
+70                70                                       WarningAlarmHigh 解除    OK  ← 不同
+                                                           CriticalAlarmHigh 解除
+
+2 個溫度，1 個不同。D-Bus 0 個事件，函式庫 4 個
+Redfish 每一次都和 D-Bus 相同
+門檻：
+  WarningAlarmHigh   到 80 度開始，低於 78 度解除
+  CriticalAlarmHigh  到 90 度開始，低於 88 度解除
+
+設定              讀到    D-Bus 的警告                     函式庫                   Redfish
+70                70                                                                OK
+95 停 1 秒        95      WarningAlarmHigh 開始 0.24 秒    WarningAlarmHigh 開始    沒有等
+                          CriticalAlarmHigh 開始 0.25 秒   CriticalAlarmHigh 開始
+70                70      WarningAlarmHigh 解除 0.46 秒    WarningAlarmHigh 解除    OK
+                          CriticalAlarmHigh 解除 0.46 秒   CriticalAlarmHigh 解除
+
+2 個溫度，每一個都相同。D-Bus 4 個事件，函式庫 4 個
+Redfish 每一次都和 D-Bus 相同</pre></div>
+<figure class="fig">
+<svg viewBox="0 0 900 190" role="img" aria-label="hwmontempsensor 每 0.5 秒讀一次。0.1 秒的高溫落在兩次讀取之間，沒有人看到。1 秒的高溫至少會被讀到一次">
+<text class="s-sm" x="20" y="28">hwmontempsensor 什麼時候去讀</text>
+<line x1="180" y1="60" x2="880" y2="60" stroke="#33466e" stroke-width="2"/>
+<g fill="#c7a8ff"><circle cx="220" cy="60" r="8"/><circle cx="370" cy="60" r="8"/><circle cx="520" cy="60" r="8"/><circle cx="670" cy="60" r="8"/><circle cx="820" cy="60" r="8"/></g>
+<text class="s-sm" x="295" y="82" text-anchor="middle">0.5 秒</text>
+<text class="s-lbl" x="20" y="120">95 度 0.1 秒</text><path d="M180,126 H262 V104 H292 V126 H880" stroke="#ff9e7a" stroke-width="3" fill="none"/><text class="s-sm" x="306" y="112">兩次讀都是 70 度，沒有人知道</text>
+<text class="s-lbl" x="20" y="168">95 度 1 秒</text><path d="M180,174 H262 V152 H562 V174 H880" stroke="#ff9e7a" stroke-width="3" fill="none"/><text class="s-sm" x="576" y="162">中間至少讀到一次</text>
+</svg>
+<figcaption>圖 9.4 — 停不到 0.5 秒的，看得到看不到是碰運氣。各試 15 次：〔SPIKE〕。</figcaption>
+</figure>
+<p>溫度通常不會這樣跳，所以 0.5 秒夠用。電壓就不一定了，那要靠硬體自己記下來，不能靠軟體輪流問。</p>
+<h3>在 79 度重新啟動服務，警告不見了</h3>
+<div class="cmd in"><pre>alarm() {
+  bmc busctl get-property $HWMON $SENSOR \
+    xyz.openbmc_project.Sensor.Threshold.Warning WarningAlarmHigh
+}
+tools/alarm-trace 85 79 | grep Alarm | tail -n 1
+alarm
+bmc 'systemctl reset-failed; systemctl restart xyz.openbmc_project.hwmontempsensor'
+sleep 10
+alarm
+rf $S | grep -m 2 -E '"Reading": [0-9]*\.|"Health"'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>85                85      WarningAlarmHigh 開始 0.62 秒    WarningAlarmHigh 開始    Warning 0.87 秒
+b true
+b false
+  "Reading": 79.0,
+    "Health": "OK",
+      "Reading": 80.0
+      "Reading": 90.0</pre></div>
+<p>79 度在「維持原狀」的範圍裡，有沒有警告要看之前到過哪裡。<strong class="warn">這個「之前」只記在服務的記憶體裡，</strong>重新啟動就忘了，從沒有警告開始。溫度還在 80 度以上的話，重新啟動後第一次讀就會再警告，所以不會漏掉真正過熱的。</p>
+
+<h2 id="s9">9.9 Step 8 留下的問題：Redfish 為什麼偶爾要好幾秒</h2>
+<p>Step 8 每量四十次，常有一次要 3 到 6 秒，那時沒有查。這次邊量邊錄 bmcweb 在 D-Bus 上說的話，八台機器都是同一個樣子：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 236" role="img" aria-label="時間軸。BMC 到 Ready 之後 15 到 35 秒之間，systemd-hostnamed 和 systemd-timedated 閒置太久，自己結束。結束時 kernel 要收拾，兩顆 CPU 都很忙。這時候問 Redfish，bmcweb 過 3 到 7 秒才開始做事。之後就不再發生">
+<line x1="30" y1="60" x2="880" y2="60" stroke="#33466e" stroke-width="2"/>
+<text class="s-lbl" x="60" y="44" text-anchor="middle">Ready</text><circle cx="60" cy="60" r="7" fill="#5fd6b5"/>
+<rect x="300" y="48" width="130" height="24" rx="5" fill="#ff7088"/><rect x="500" y="48" width="110" height="24" rx="5" fill="#ff7088"/>
+<text class="s-sm" x="365" y="36" text-anchor="middle">hostnamed 結束</text><text class="s-sm" x="555" y="36" text-anchor="middle">timedated 結束</text>
+<text class="s-sm" x="760" y="44" text-anchor="middle">之後都正常</text>
+<text class="s-sm" x="180" y="84" text-anchor="middle">約 15 到 35 秒</text>
+<text class="s-lbl" x="30" y="128">這時問一次 Redfish：</text>
+<rect x="190" y="112" width="560" height="26" rx="5" fill="#33466e"/><text class="s-sm" x="470" y="130" text-anchor="middle">bmcweb 還沒輪到 CPU，3 到 7 秒</text>
+<rect x="752" y="112" width="24" height="26" rx="4" fill="#c7a8ff"/><text class="s-sm" x="786" y="130">問 D-Bus，0.1 秒</text>
+<text class="s-lbl" x="30" y="182">平常問一次：</text><rect x="190" y="166" width="24" height="26" rx="4" fill="#c7a8ff"/><text class="s-sm" x="224" y="184">0.2 秒</text>
+<text class="s-sm" x="30" y="222">示意圖，長短沒有照比例</text>
+</svg>
+<figcaption>圖 9.5 — 慢的不是感測器那條路，是整台 BMC 那幾秒都沒有空。D-Bus 上的每一次問答還是很快。</figcaption>
+</figure>
+<p><strong class="kw">為了確定是它們造成的，另外故意把它們停掉：</strong>兩台機器、兩種 QEMU，一共 12 次，每次停掉之後，最慢的那次 Redfish 都要 3.5 到 6.9 秒，停之前最慢 0.5 秒。換成停別的服務，24 次裡最慢 0.6 秒。那段時間 CPU 完全沒有閒著，七成是 kernel 在忙。<strong class="warn">為什麼收拾這兩支特別貴，沒有再往下查。</strong></p>
+<p>所以這和感測器、門檻都沒有關係，也不用修。<strong>要做的是量的人自己避開：</strong>剛到 <code>Ready</code> 的前一分鐘量到的時間不算數，或看中位數，不看最慢的。</p>
+
+<h2 id="s10">9.10 驗收</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>先離開前面那個 shell（<code>exit</code>），再執行。它自己會開機，約五分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step09.sh qemu-system-arm \
+  ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: f8abfc42811feaa4b4e93b28c80ed1c14982c67b297a71f1e56eba07866de557
+login: 57.8 秒
+Ready: 83.2 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 62.9 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 感測器出現了 | 有 | ✅ |
+| 門檻從 JSON 走到 Redfish | D-Bus：d 80 d 90；Redfish：80.0 90.0 | ✅ |
+| 警告和 Health 在該變的時候變
+      | 12 個溫度，每一個都相同。
+      D-Bus 10 個事件，函式庫 10 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
+| 隨機的溫度和函式庫相同
+      | 60 個溫度，每一個都相同。
+      D-Bus 37 個事件，函式庫 37 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
+| 改溫度後幾秒看得到（最快／中位數／最慢）
+      | D-Bus 的警告 0.17／0.27／0.36，Redfish 的 Health 0.40／0.51／0.91
+      | ✅ |
+| 沒寫 Hysteresis，差在解除的時候 | 不同的溫度：79.5 77 89.5 87 | ✅ |
+| 把 2.55 給函式庫，就沒有不同
+      | 11 個溫度，每一個都相同。
+      D-Bus 6 個事件，函式庫 6 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
+| 看不懂的 Severity | 函式庫不收；D-Bus：CriticalAlarmHigh 開始 CriticalAlarmHigh 解除 | ✅ |
+| 同一個警告設兩次 | 函式庫不收（結束碼 1）；hwmontempsensor 當掉 2 次，Redfish 回 404 | ✅ |</pre></div>
+<ul>
+<li><strong>固定的那一段，答案寫死在腳本裡。</strong>工具自己說「相同」不算，它要是壞了也會說相同。</li>
+<li><strong>後面四列是故意弄壞的。</strong>差異要剛好出現在算得出來的地方，多一個、少一個都不行。</li>
+<li><strong>最後一列，紅了不一定是壞事。</strong>上游哪天修好了，服務不再當掉，這一列會紅，提醒我們這一頁過時了。</li>
+</ul>
+
+<h2 id="s11">9.11 常見錯誤</h2>
+<div class="traps">
+<section><h4>以為 <code>WarningHigh</code> 是警告</h4><dl><dt>症狀</dt><dd>程式讀 <code>WarningHigh</code>，永遠是 80</dd><dt>後果</dt><dd>那是門檻。有沒有警告要看 <code>WarningAlarmHigh</code></dd><dt>正解</dt><dd>名稱裡有 <code>Alarm</code> 的才是狀態</dd></dl></section>
+<section><h4>不寫 <code>Hysteresis</code>，以為是 0</h4><dl><dt>症狀</dt><dd>溫度降到 78 度，警告還在</dd><dt>後果</dt><dd>預設是量程的 1%。溫度是 2.55 度，換成量程很大的感測器，可能是幾百</dd><dt>正解</dt><dd>每一個門檻都寫清楚。這個 repo 的測試會檢查</dd></dl></section>
+<section><h4>同一個警告寫兩次</h4><dl><dt>症狀</dt><dd>所有溫度感測器都不見，Redfish 回 500 或 404</dd><dt>後果</dt><dd>hwmontempsensor 一直當掉，重新啟動也沒有用</dd><dt>正解</dt><dd>看 <code>coredumpctl</code> 或服務的 log。放進 image 之前先檢查有沒有重複的 <code>Severity</code> 加 <code>Direction</code></dd></dl></section>
+<section><h4>用 log 數警告幾次</h4><dl><dt>症狀</dt><dd>停在 85 度，log 有 9 行，之後再熱也沒有</dd><dt>後果</dt><dd>數字和事件完全對不上</dd><dt>正解</dt><dd>聽 <code>ThresholdAsserted</code></dd></dl></section>
+<section><h4>照文件想像的 JSON 寫測試</h4><dl><dt>症狀</dt><dd>工具的測試全過，碰到真的 BMC 就停在第一步</dd><dt>後果</dt><dd>以為 <code>Severity</code> 是整數 0，entity-manager 給的是 0.0，拿來當編號就出錯。寫這一章時真的發生</dd><dt>正解</dt><dd>先從真的 BMC 錄一份回答，假資料照著它寫</dd></dl></section>
+<section><h4>只看 <code>Chassis</code> 的狀態</h4><dl><dt>症狀</dt><dd>感測器已經 <code>Critical</code>，機殼那一頁什麼都沒說</dd><dt>後果</dt><dd>監控以為沒事</dd><dt>正解</dt><dd>走到 <code>Sensors</code> 底下，看每一顆的 <code>Health</code></dd></dl></section>
+</div>
+
+<h2 id="s12">9.12 小結與下一步</h2>
+<ul>
+<li>門檻寫在 JSON，判斷的是 dbus-sensors，bmcweb 只是翻譯。查「為什麼沒有警告」時，看 D-Bus 的 <code>WarningAlarmHigh</code> 就知道是前半段還是後半段的問題。</li>
+<li>到門檻馬上開始，退過 hysteresis 才解除。中間維持原狀，讀不到也維持原狀。</li>
+<li>property 說「現在怎樣」，signal 說「剛剛發生了什麼」。要紀錄就要有人聽 signal，這個 image 沒有。</li>
+<li>設定寫錯時，後果從「少一個警告」到「所有溫度都不見」都有，而且多半不會告訴你。</li>
+</ul>
+<p><strong>目前的限制：</strong>感測器是 QEMU 模擬的，沒有雜訊，真的感測器在門檻附近會抖。只測了上限，沒有測太冷的警告。警告出現之後沒有人處理，也沒有存下來。板子上有什麼還是寫死的（<code>Probe</code> 是 <code>TRUE</code>），下一步用 EEPROM 裡的資料來認。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>門檻 80 和 90，hysteresis 都是 2。溫度依序是 85、95、89、87、79，<code>Health</code> 各是什麼？</summary><p><code>Warning</code>、<code>Critical</code>、<code>Critical</code>、<code>Warning</code>、<code>Warning</code>。89 還沒低於 88，critical 維持；87 解除，剩下 warning；79 還沒低於 78，warning 維持。可以用 <code>tools/alarm-trace 85 95 89 87 79</code> 對答案。</p></details>
+<details><summary>有人說「警告響過，但去看的時候已經沒有了」，要從哪裡查？</summary><p>這個 image 查不到。property 只有現在的狀態，signal 沒有人聽就沒了，log 只有前 9 次。要事先放一支聽 <code>ThresholdAsserted</code> 的服務，把它存下來。</p></details>
+<details><summary>Redfish 說 <code>OK</code>，溫度是 79 度，一分鐘前是 85 度。警告應該還在，為什麼沒有？</summary><p>最可能是 hwmontempsensor 在這中間重新啟動過，它把「之前警告過」忘了。看 <code>systemctl show -p NRestarts</code> 和 log。</p></details>
+<details><summary>把 <code>Value</code> 寫成 79.7，溫度設 79.9 度，會不會警告？</summary><p>不會。kernel 0.5 度一格，79.9 讀到的是 79.5，低於 79.7。門檻最好設在感測器讀得到的格子上。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step08.html">← Step 8</a><span class="off">Step 10 →</span></nav>
+</div>
+</body>
+</html>
