@@ -174,8 +174,9 @@ qemu_running || fail "QEMU 在第 $ready 秒自己結束了"
 
 echo "Ready: $ready 秒"
 echo "CurrentBMCState: $state"
-# 上面的 Ready 包含最後一次 SSH。開機途中 BMC 很忙，一次要 3 到 20 秒，所以每次差很多。
-# systemd 自己記的時間準得多，但它從 kernel 啟動算起，不含 U-Boot 那幾秒
+# 上面的 Ready 從啟動 QEMU 算起，還包含最後一次 SSH（開機途中 BMC 很忙，實測要 3 到 20 秒）。
+# 這裡印 systemd 自己記的時間，從 kernel 啟動算起，不含 U-Boot 和 SSH。
+# 兩個一起看，才分得出是 BMC 變慢，還是 SSH 變慢
 entered=$(bmc 20 systemctl show multi-user.target -p ActiveEnterTimestampMonotonic --value)
 if [[ $entered =~ ^[0-9]+$ ]]; then
     echo "multi-user: $((entered / 1000000)).$((entered / 100000 % 10)) 秒"
