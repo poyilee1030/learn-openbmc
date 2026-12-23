@@ -144,7 +144,7 @@ sleep 1
 busctl --user get-property $N $O $N Count
 cat /tmp/bc/count</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>t 1 <b class="n">1</b>
-1 fde72140-834b-45b2-8a74-a90154d009db <b class="n">2</b></pre></div>
+1 c0991618-5019-4d5c-a550-6e8675367218 <b class="n">2</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><code>t</code> 是 64 位元的正整數，值是 1。<strong class="good">你的程式在 D-Bus 上了。</strong>四個參數和 Step 4 一樣：service、object、interface、property。</span></li>
 <li><b class="n">2</b><span>次數檔只有一行：次數，和這次開機的 boot ID。你的編號會不同。</span></li>
@@ -412,11 +412,11 @@ Failed to get property Count on interface ...: The name ... was not provided by 
 sleep 1
 grep '/tmp/bc' /tmp/bc/trace.txt | sed 's/AT_FDCWD<[^&gt;]*&gt;/AT_FDCWD/'</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>openat(AT_FDCWD, "/tmp/bc/new", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory) <b class="n">1</b>
-openat(AT_FDCWD, "/tmp/bc/new.tmp", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 3&lt;/tmp/bc/new.tmp&gt;
-write(3&lt;/tmp/bc/new.tmp&gt;, "1 fde72140-834b-45b2-8a74-a90154"..., 39) = 39 <b class="n">2</b>
-fsync(3&lt;/tmp/bc/new.tmp&gt;)               = 0 <b class="n">3</b>
-rename("/tmp/bc/new.tmp", "/tmp/bc/new") = 0 <b class="n">4</b>
 openat(AT_FDCWD, "/tmp/bc", O_RDONLY|O_CLOEXEC|O_DIRECTORY) = 3&lt;/tmp/bc&gt;
+openat(AT_FDCWD, "/tmp/bc/new.tmp", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 4&lt;/tmp/bc/new.tmp&gt;
+write(4&lt;/tmp/bc/new.tmp&gt;, "1 c0991618-5019-4d5c-a550-6e8675"..., 39) = 39 <b class="n">2</b>
+fsync(4&lt;/tmp/bc/new.tmp&gt;)               = 0 <b class="n">3</b>
+rename("/tmp/bc/new.tmp", "/tmp/bc/new") = 0 <b class="n">4</b>
 fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>先看有沒有舊的。沒有，所以是第一次。</span></li>
@@ -499,8 +499,8 @@ done</pre></div>
 <div class="cmd"><pre>scripts/accept-step05.sh 2&gt; /dev/null</pre></div>
 <div class="out"><span class="cap">輸出（節錄：開 sanitizer 再跑一次的那幾列只留第一列）</span><pre>| 檢查 | 結果 | 符合 |
 | --- | --- | --- |
-| 單元測試 | 過 29 條 | ✅ | <b class="n">1</b>
-| 單元測試，開 ASan 和 UBSan | 過 29 條 | ✅ | <b class="n">2</b>
+| 單元測試 | 過 30 條 | ✅ | <b class="n">1</b>
+| 單元測試，開 ASan 和 UBSan | 過 30 條 | ✅ | <b class="n">2</b>
 | D-Bus 上看得到的介面 | Count、Reset、Cleared | ✅ |
 | 第一次啟動、kill -9 後重啟、重開機兩次 | Count 是 1、1、2、3 | ✅ |
 | 從外面改 Count | 被拒絕，還是 3 | ✅ |
@@ -513,6 +513,7 @@ done</pre></div>
 | 次數檔讀不到 | 不啟動，結束碼 1 | ✅ |
 | 存檔的順序 | write fsync rename fsync目錄 | ✅ | <b class="n">5</b>
 | 在存檔的五個步驟各砍一次 | 次數檔裡是 7 7 7 7 8，再啟動都是 8 | ✅ |
+| Reset 途中 fsync 失敗，暫存檔和目錄各一次 | Count 是 1 0，都和次數檔相同 | ✅ |
 | ASan 和 UBSan：D-Bus 上看得到的介面 | Count、Reset、Cleared | ✅ | <b class="n">6</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>規則、格式和存檔的單元測試。</span></li>
