@@ -29,7 +29,8 @@ shift
 #   trusting   WriteFru 什麼都收           careful  WriteFru 也看開頭的 checksum
 #   sneaky     WriteFru 說不收，其實寫進去了
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
-#   forgets    重開機後 EEPROM 是空的       away     重開機後永遠沒有回來
+#   forgets    重開機後 EEPROM 是空的       away     其實沒有重開機
+#   stuck      重開機後一直是 NotReady
 #   down       每次問物件都斷線             no-redfish  Redfish 上一直沒有
 #   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  剛好相反
 SSHPASS = r"""#!/usr/bin/env python3
@@ -102,9 +103,9 @@ elif "touch" in command:
         mark.unlink()
     sys.exit(255)  # 連線被重開機切斷
 elif "obmcutil" in command:
-    if mark.exists():
+    if mark.exists() and "test ! -e /run/before-reboot" in command:
         sys.exit(1)
-    print("CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready")
+    print(f"CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.{'NotReady' if bug == 'stuck' else 'Ready'}")
 else:
     sys.exit(f"假的 BMC 看不懂：{command}")
 """
@@ -191,6 +192,7 @@ class AcceptStep10(unittest.TestCase):
     def test_reboot(self):
         self.assertEqual(self.rejected("forgets"), ["重開機之後，沒有人寫也認得"])
         self.assertEqual(self.rejected("away"), ["重開機之後，沒有人寫也認得"])
+        self.assertEqual(self.rejected("stuck"), ["重開機之後，沒有人寫也認得"])
 
     def test_redfish_matters_too(self):
         self.assertIn("名稱對，感測器出現", self.rejected("no-redfish"))
