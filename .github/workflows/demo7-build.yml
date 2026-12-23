@@ -1,0 +1,60 @@
+name: demo7 build
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-build.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 squashfs-tools > /dev/null
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+      - uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-x
+          restore-keys: sstate-romulus-
+      - name: Plain
+        run: timeout --signal=INT --kill-after=10m 60m scripts/build-image.sh ~/bb
+      - name: Learn
+        run: timeout --signal=INT --kill-after=10m 40m scripts/build-image.sh -L ~/bb
+      - name: Log
+        if: always()
+        run: tail -n 60 ~/bb/romulus-learn.log
+      - name: Keep the images
+        uses: actions/upload-artifact@v4
+        with:
+          name: romulus-own
+          path: |
+            /home/runner/bb/*.static.mtd
+            /home/runner/bb/*.txt
+            /home/runner/bb/*.log
+      - name: Look around
+        if: always()
+        run: |
+          tools/image-diff ~/bb/romulus.static.mtd ~/bb/romulus-learn.static.mtd || true
+          cd ~/bb/openbmc && set +u && . ./setup romulus > /dev/null
+          echo "@@ show-layers"; bitbake-layers show-layers 2>&1 | tail -20
+          echo "@@ create-layer"; bitbake-layers create-layer /tmp/x/meta-learn 2>&1; find /tmp/x -type f; cat /tmp/x/meta-learn/conf/layer.conf
+          echo "@@ appends"; bitbake-layers show-appends obmc-phosphor-image 2>&1 | tail
+          echo "@@ pkgfiles"; oe-pkgdata-util list-pkg-files boot-counter; oe-pkgdata-util list-pkg-files -l boot-counter
+          echo "@@ depends"; oe-pkgdata-util read-value RDEPENDS boot-counter; cat tmp/pkgdata/romulus/runtime/boot-counter | head -40
+          echo "@@ perms"; grep -E 'dbus|boot-counter' tmp/deploy/images/romulus/*.manifest
+          echo "@@ who"; grep -lE '^RDEPENDS:.* dbus-perms' tmp/pkgdata/romulus/runtime/* | head -40
+          echo "@@ tasks"; bitbake -n boot-counter 2>&1 | tail -5; bitbake -c listtasks boot-counter 2>&1 | grep '^do_' | head -40
+          echo "@@ devtool"; devtool status 2>&1 | tail -3
+          echo "@@ add-layer again"; bitbake-layers add-layer $GITHUB_WORKSPACE/meta-learn 2>&1 | tail -3; tail -20 conf/bblayers.conf
