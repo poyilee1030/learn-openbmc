@@ -45,17 +45,22 @@ jobs:
           echo 'kernel.apparmor_restrict_unprivileged_userns = 0' | sudo tee /etc/sysctl.d/99-bitbake.conf
           sudo sysctl -p /etc/sysctl.d/99-bitbake.conf
       - name: Configure (stage 6)
+        # OpenBMC 附的私鑰是公開的，evb-ast2600 不准用它簽 image。
+        # 每次產生一把自己的，用完隨 runner 丟掉。檔名帶 run id，快取才不會拿到舊的公鑰。
         run: |
-          mkdir -p ~/bb/sstate
+          mkdir -p ~/bb/sstate ~/signing
+          openssl genrsa -out ~/signing/evb-lab-$GITHUB_RUN_ID.pem 2048
           cd openbmc && . setup evb-ast2600 > /dev/null
-          cat >> conf/local.conf <<'CONF'
+          cat >> conf/local.conf <<CONF
           VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
           VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
           INHERIT += "rm_work"
           DL_DIR = "/home/runner/bb/downloads"
           SSTATE_DIR = "/home/runner/bb/sstate"
           BB_HASHSERVE_DB_DIR = "/home/runner/bb/sstate"
+          SIGNING_KEY = "/home/runner/signing/evb-lab-$GITHUB_RUN_ID.pem"
           CONF
+          grep SIGNING_KEY conf/local.conf
           bitbake -e phosphor-state-manager | grep ^SRC_URI=
       - name: Where does the zlib source still match its checksum?
         continue-on-error: true
@@ -87,7 +92,7 @@ jobs:
           echo "exit code $rc after $(( (SECONDS - START) / 60 )) minutes"
           grep "Sstate summary" ~/bitbake.log | tail -1
           grep -E "Running task [0-9]+ of" ~/bitbake.log | tail -1; tail -30 ~/bitbake.log; df -h /; du -sh ~/bb/*
-          ls -l tmp/deploy/images/evb-ast2600/ | grep static.mtd
+          ls -l tmp/deploy/images/evb-ast2600/ | grep static.mtd || true
           exit $rc
       - name: Save shared state
         if: always()
