@@ -40,7 +40,8 @@ DAEMON = "xyz.openbmc_project.HwmonTempSensor"
 SENSOR = "/xyz/openbmc_project/sensors/temperature/QEMU_Temp"
 # 介面給空的，就是一次拿全部。Value 和警告在同一個回答裡，才不會一個是新的、一個是舊的
 READ = f"busctl --json=short call {DAEMON} {SENSOR} org.freedesktop.DBus.Properties GetAll s ''"
-LISTEN = f"""busctl --json=short monitor --match "type='signal',path='{SENSOR}'" """
+# 這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉。不然它會留在 BMC 上，跑幾十次之後 BMC 就連不進去了
+LISTEN = f"""busctl --json=short monitor --match "type='signal',path='{SENSOR}'" & read -r _; kill $!"""
 CONFIG = ("busctl --json=short call xyz.openbmc_project.EntityManager /xyz/openbmc_project/inventory "
           "org.freedesktop.DBus.ObjectManager GetManagedObjects")
 

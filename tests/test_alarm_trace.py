@@ -305,6 +305,24 @@ class AlarmTrace(unittest.TestCase):
         self.daemon.lag = 0.3
         self.assertEqual(self.trace(85, 70, 95), 0, self.out + self.err)
 
+    def test_nothing_is_left_running_on_the_bmc(self):
+        # 真的發生過：SSH 斷了，BMC 上的 busctl monitor 還在等下一個 signal。跑過幾十次之後，BMC 就不收新的連線了
+        self.assertEqual(self.trace(70), 0, self.err)
+        listen = next(command for command in self.commands if "monitor" in command)
+        (self.dir / "bin/busctl").write_text("#!/bin/sh\necho $$ > $FAKE_DIR/pid\nexec sleep 60\n")
+        (self.dir / "bin/busctl").chmod(0o755)
+        env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir)}
+        shell = subprocess.Popen(["sh", "-c", listen], env=env, stdin=subprocess.PIPE)
+        while not (self.dir / "pid").exists() or not (self.dir / "pid").read_text():
+            time.sleep(0.01)
+        self.assertIsNone(shell.poll(), "還沒斷線就停了")
+        shell.stdin.close()  # 斷線時，BMC 上那一端會讀到結尾
+        shell.wait(timeout=5)
+        time.sleep(0.2)
+        # Z：已經結束，只是還沒有人收走它的結束碼
+        state = subprocess.run(["ps", "-o", "stat=", "-p", (self.dir / "pid").read_text().strip()], text=True, capture_output=True)
+        self.assertIn(state.stdout.strip()[:1], ("", "Z"))
+
     # --- 兩邊不同 ---
 
     def test_missing_hysteresis(self):
