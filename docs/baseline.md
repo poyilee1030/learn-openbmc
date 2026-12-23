@@ -230,3 +230,79 @@ BMC 到 Ready 之後，在同一台機器上各問五次：
 | 開機五六次，就看得到所有的結局 | 前 12 次只看到兩種，機殼卡住是之後才出現的。驗收因為比的是 BMC 自己的說法，所以沒有誤判 |
 | 測試全過，工具就不會當掉 | 連結裡有中文時，`http.client` 丟的是 `UnicodeEncodeError`，不在原本接住的例外裡。寫教學頁時重讀才發現，補了測試 |
 | 把指令一行行餵給 `bash` 的 stdin 就能重跑 | `ssh` 會把後面的指令當成自己的輸入讀掉。要放進檔案，或給 `ssh` 接上 `< /dev/null` |
+
+## Step 4：從 Redfish 追到 D-Bus
+
+### 環境
+
+和 Step 3 相同：GitHub Actions `ubuntu-24.04`，Romulus `3.2.0-dev-412-g851a1c4d56`，QEMU 8.2.2 和 11.0.2。
+
+這個 image 用的 bmcweb 剛好就是 `7a92009`：`VERSION_ID` 的 `g851a1c4d56` 是 openbmc 的 commit，那一版的 `bmcweb_git.bb` 寫著它。追蹤表的行號都是這一版的。
+
+### 驗收
+
+| 檢查 | 結果 |
+| --- | --- |
+| 七個欄位，Redfish 和 D-Bus 換算後相等，而且 bmcweb 真的問過那個 property | ✅ 兩種 QEMU 都是七個 |
+| 追蹤表的七個行號，那一行有那個 property 的名稱 | ✅ 從 GitHub 抓那一版來比 |
+| 只在 D-Bus 上把 `PowerRestorePolicy` 改成 `Restore` | ✅ Redfish 變成 `LastState` |
+| 七個 daemon 各停一次 | ✅ 每次都和下表相同，其他欄位不受影響，啟動後全部恢復 |
+| 錄一次狀態改變的 signal | ✅ `TransitioningToOn`、`TransitioningToOff`、`Off` |
+
+重跑方式：在 Actions 頁手動觸發 [Step 4](../.github/workflows/step04.yml)，或在自己的電腦上執行：
+
+```bash
+sudo apt install qemu-system-arm sshpass curl
+scripts/accept-step04.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+```
+
+### 停掉一個 daemon，Redfish 會怎樣
+
+| 停掉 | 那一頁 | 變了什麼 |
+| --- | --- | --- |
+| `State.Host@0` | 200 | 少了 `PowerState`，`Status.State` 從 `Disabled` 變成 `Enabled` |
+| `State.Chassis@0` | 200 | 機殼少了 `PowerState`，`Status.State` 從 `StandbyOffline` 變成 `Enabled`。主機那一頁少了 `LastResetTime` |
+| `State.BMC` | 200 | 少了 `LastResetTime` |
+| `Settings` | 500 | 內容還在，只少了 `Settings` 給的欄位 |
+| `User.Manager` | 500 | 內容是空的。用帳號密碼登入時，連 `/redfish/v1` 都是 |
+| `Network` | 404 | 說沒有 `eth0` |
+| `Software.BMC.Updater` | 404 | 說沒有這個韌體 |
+
+`ObjectMapper` 停了會被 D-Bus 叫起來，所以沒有放進驗收。手動停了六次，第一個請求都回 500，接下來那一頁有時回 404。30 秒內停第三次時，systemd 不再啟動它。
+
+### 一頁背後問了幾次
+
+BMC 剛到 Ready，各拿一次。次數只算 bmcweb 發出去的：
+
+| 頁面 | 次數 | 秒 |
+| --- | --- | --- |
+| `/redfish/v1/Systems/system` | 25 | 0.77 |
+| `/redfish/v1/Chassis/chassis` | 12 | 0.40 |
+| `/redfish/v1/Managers/bmc` | 10 | 0.34 |
+| `/redfish/v1/UpdateService/FirmwareInventory/3f02c098` | 8 | 0.27 |
+| `/redfish/v1/AccountService` | 4 | 0.26 |
+| `/redfish/v1/Chassis/chassis/Sensors` | 3 | 0.25 |
+| `/redfish/v1/Managers/bmc/EthernetInterfaces/eth0` | 2 | 0.28 |
+| `/redfish/v1/Systems/system/LogServices/EventLog/Entries` | 1 | 0.23 |
+
+**容差：** 驗收的每一項都應該相同，和電腦快慢無關。換了 image，行號和次數可能會變。signal 的結局不能當基線，Step 3 量到機殼偶爾會停在 `TransitioningToOff`。
+
+### 還沒量
+
+- 自己電腦上的結果。
+- 別的 machine。追蹤表的名稱在 `evb-ast2600` 上不一定相同。
+- Redfish 的 EventService，也就是讓外面的程式訂閱改變。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 兩邊的值一樣，就找到來源了 | 主機和機殼平常都是 `Off`，寫反了也會「相符」。要錄下 bmcweb 問了什麼才算數 |
+| Redfish 的資料都從 D-Bus 來 | `DateTime`、NetworkProtocol 的 `HostName`、EventLog 都不是。見 [redfish-dbus.md](redfish-dbus.md) |
+| 回 200 就沒事 | 問不到主機狀態時也是 200，而且 `Status.State` 留著預設的 `Enabled` |
+| 頁面變成 404，就是停掉 daemon 造成的 | 第一次在真的 BMC 上驗收時，韌體的編號取錯，那一頁本來就是 404，卻通過了。現在停之前先確認那一頁是 200 |
+| `busctl monitor` 一啟動就在聽 | 它連上 bus 要一點時間，之前的訊息會漏掉。工具一直送記號，聽見了才開始 |
+| 等一秒就能把兩頁的訊息分開 | 忙的時候會切錯。改成在兩頁之間送記號，訊息的順序是固定的 |
+| `row "$(...)" $?` 的 `$?` 是前一行的結果 | 同一行的 `$(...)` 先執行，`$?` 變成它的結束碼，所以永遠是通過。測試抓到的 |
+| BMC 上有一般 Linux 的指令 | 沒有 `timeout`、`jq`、Python，`head` 要寫 `-n 1` |
+| 停掉的 service 會一直停著 | 登記過 D-Bus activation 的，有人找就會再啟動，例如 ObjectMapper |
