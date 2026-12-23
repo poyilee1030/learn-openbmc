@@ -64,15 +64,15 @@ class AcceptStep05(unittest.TestCase):
     def test_all_good(self):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assertEqual(self.failed(), [])
-        self.assertEqual(self.out.count("✅"), 24)
+        self.assertEqual(self.out.count("✅"), 25)
 
     def test_no_cleared_signal(self):
-        self.change(MAIN, "cleared(previous);", "")
+        self.change(MAIN, "cleared(previous);", "static_cast<void>(previous);")
         self.assertEqual(self.run_script(), 1)
         self.assertEqual(self.failed(), ["monitor 看到的 signal"])
 
     def test_cleared_with_the_wrong_number(self):
-        self.change(MAIN, "cleared(previous);", "cleared(count());")
+        self.change(MAIN, "cleared(previous);", "cleared(previous * 0);")
         self.assertEqual(self.run_script(), 1)
         self.assertEqual(self.failed(), ["monitor 看到的 signal"])
 
@@ -101,12 +101,25 @@ class AcceptStep05(unittest.TestCase):
         # 單元測試抓不到，因為 kernel 還活著，資料還在它手上
         self.change(STATE_FILE, "if (fsync(out.get()) != 0)", "if (false)")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次"])
+        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次",
+                                         "Reset 途中 fsync 失敗，暫存檔和目錄各一次"])
 
     def test_no_fsync_of_the_directory(self):
-        self.change(STATE_FILE, "|| fsync(directory.get()) != 0", "")
+        self.change(STATE_FILE, "if (fsync(directory.get()) != 0)", "if (false)")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次"])
+        self.assertEqual(self.failed(), ["存檔的順序", "在存檔的五個步驟各砍一次",
+                                         "Reset 途中 fsync 失敗，暫存檔和目錄各一次"])
+
+    def test_says_not_saved_after_the_file_has_changed(self):
+        self.change(STATE_FILE, "        const std::string reason", "        fail(parent.string());\n        const std::string reason")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["Reset 途中 fsync 失敗，暫存檔和目錄各一次"])
+
+    def test_unreadable_is_taken_for_missing(self):
+        # 服務會跑起來，不會自己結束。驗收不能跟著卡住
+        self.change(COUNTER, "= file.read();", "= std::filesystem::is_directory(file.path())\n        ? std::nullopt : file.read();")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試", "次數檔讀不到"])
 
     def test_writing_in_place(self):
         self.change(STATE_FILE, 'file.string() + ".tmp";', "file.string();")

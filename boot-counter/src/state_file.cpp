@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cerrno>
+#include <iostream>
 #include <system_error>
 #include <utility>
 
@@ -108,6 +109,16 @@ void StateFile::write(std::string_view text) const
     // 暫存檔要在同一個目錄，因為 rename() 不能跨檔案系統。
     // 名稱是固定的，斷電留下來的那個，下次就會被蓋掉，不會越積越多
     const std::string temporary = file.string() + ".tmp";
+
+    // 最後要 fsync 目錄，先打開它。打不開的話，現在失敗什麼都還沒動
+    const std::filesystem::path parent =
+        file.has_parent_path() ? file.parent_path() : ".";
+    const Descriptor directory(parent, O_RDONLY | O_DIRECTORY);
+    if (!directory.isOpen())
+    {
+        fail("開啟 " + parent.string());
+    }
+
     try
     {
         const Descriptor out(temporary, O_WRONLY | O_CREAT | O_TRUNC);
@@ -135,13 +146,13 @@ void StateFile::write(std::string_view text) const
     }
 
     // 「這個名字指到哪個檔案」記在目錄裡，目錄也要 fsync，
-    // 不然斷電後可能又變回舊的那一份
-    const std::filesystem::path parent =
-        file.has_parent_path() ? file.parent_path() : ".";
-    const Descriptor directory(parent, O_RDONLY | O_DIRECTORY);
-    if (!directory.isOpen() || fsync(directory.get()) != 0)
+    // 不然斷電後可能又變回舊的那一份。
+    // 這裡失敗不能丟例外：名字已經換了，說「沒存成」就和檔案對不起來
+    if (fsync(directory.get()) != 0)
     {
-        fail("fsync " + parent.string());
+        const std::string reason = std::generic_category().message(errno);
+        std::cerr << file.string() << " 已經是新的，但斷電後可能變回舊的："
+                  << reason << '\n';
     }
 }
 

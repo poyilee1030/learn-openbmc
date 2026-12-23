@@ -111,6 +111,24 @@ TEST_F(CounterTest, DamagedFileThatCannotBeMovedIsNotOverwritten)
     EXPECT_FALSE(errors.empty());
 }
 
+TEST_F(CounterTest, ResetDoesNotOverwriteADamagedFileEither)
+{
+    spill(file, "7 boo");
+    std::filesystem::create_directories(dir / "count.corrupt/x");
+    auto counter = start("boot-b");
+    EXPECT_THROW(counter.reset(), std::system_error);
+    EXPECT_EQ(counter.count(), 1);
+    EXPECT_EQ(slurp(file), "7 boo");
+
+    std::filesystem::remove_all(dir / "count.corrupt");
+    EXPECT_EQ(counter.reset(), 1);
+    EXPECT_EQ(slurp(file), "0 boot-b\n");
+    EXPECT_EQ(slurp(dir / "count.corrupt"), "7 boo");
+    // 損壞的只有一次，下次歸零不能把好的檔案也搬走
+    EXPECT_EQ(counter.reset(), 0);
+    EXPECT_EQ(slurp(dir / "count.corrupt"), "7 boo");
+}
+
 TEST_F(CounterTest, UnwritableFileStillCountsThisBoot)
 {
     start("boot-a");
