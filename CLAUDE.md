@@ -52,6 +52,11 @@ tools/sensor-path 42 25 61.5                         # 在那個 shell 裡改溫
 python3 tests/test_sensor_path.py                    # Step 8 的工具，約一分鐘
 python3 tests/test_accept_step08.py                  # Step 8 驗收腳本自己的測試，約十秒
 scripts/accept-step08.sh qemu-system-arm IMAGE       # Step 8 驗收，約五分鐘
+python3 tests/test_threshold_replay.py               # threshold-replay 給好幾個門檻的用法，約十秒
+tools/alarm-trace 79.5 80 78 77.5 95 70              # 在 BMC_QMP 的 shell 裡餵一段溫度，和函式庫逐筆比。要先編好 build/
+python3 tests/test_alarm_trace.py                    # Step 9 的工具，約半分鐘
+python3 tests/test_accept_step09.py                  # Step 9 驗收腳本自己的測試，約半分鐘
+scripts/accept-step09.sh qemu-system-arm IMAGE       # Step 9 驗收，約五分鐘
 ```
 
 ## 慣例
@@ -73,10 +78,14 @@ scripts/accept-step08.sh qemu-system-arm IMAGE       # Step 8 驗收，約五分
 - 不要替使用者關掉 AppArmor 的限制。`image/bitbake.apparmor` 只放行一份 openbmc 裡的 bitbake 和 devtool。
 - 改了 `boot-counter/`，要先 commit、push，再把 `meta-learn` 裡 recipe 的 `SRCREV` 換成那個 commit。忘了換編得過，但 image 裡是舊的程式，`tests/test_meta_learn.py` 會抓。
 - 自己的東西放 `meta-learn`，不改 openbmc 的 layer。拿掉這個 layer，image 要和 Step 6 的每個 byte 都相同。
-- `meta-learn` 兩個 machine 共用。只給 `evb-ast2600` 的都要加 `:evb-ast2600`，`step08-build.yml` 會確認 Romulus 的 image 沒有變。
+- `meta-learn` 兩個 machine 共用。只給 `evb-ast2600` 的都要加 `:evb-ast2600`，`step08-build.yml` 和 `step09-build.yml` 會確認 Romulus 的 image 沒有變。
 - `evb-ast2600` 的 image 要用自己的私鑰簽，放在編譯目錄的 `signing/`。不要 commit，也不要放進 artifact。
 - BMC 到不了 `Ready` 時，先看 `systemctl list-jobs` 裡狀態是 `running` 的。等不到東西的服務不會出現在 `--failed`，也不會有 log。
 - 比溫度時用 0.5 度一格往下捨去的值，不要用「差不到一度」。感測器的解析度由 kernel 驅動決定，不是 JSON 的 `Type`。
 - BMC 上的服務，30 秒內第三次啟動會被 systemd 拒絕。測試裡連續重新啟動時，先 `systemctl reset-failed`。
+- JSON 的門檻一定要寫 `Hysteresis`，同一個 `Severity` 加 `Direction` 只能有一個。重複的話，讀溫度的服務會當掉，所有溫度感測器都不見。
+- entity-manager 放上 D-Bus 的清單，裡面的數字一律是小數，`Severity` 也是 `0.0`。
+- 在 BMC 上用 `busctl monitor` 時，斷線前要自己把它關掉，不然會一直留著。
+- 量時間時看中位數。最慢的那一次，BMC 到 `Ready` 後的頭一分鐘不算：有兩支 systemd 的服務會自己結束，那幾秒整台都很慢。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml`、`step07-build.yml` 和 `step08-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step09-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。

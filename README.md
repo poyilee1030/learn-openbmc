@@ -19,7 +19,8 @@
 | 6 自己編出 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 和官方的 image 對照，還沒在別的電腦上編過 |
 | 7 把服務放進 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 開機驗收，斷電是把 QEMU 砍掉。沒有真的板子，也沒有更新過韌體 |
 | 8 一顆感測器，從硬體走到 Redfish | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。感測器是 QEMU 模擬的，沒有真的晶片 |
-| 9 到 18 | 還沒開始 |
+| 9 溫度門檻與事件 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只測過太熱，沒有測太冷。警告只在 D-Bus 和 Redfish 的狀態上，沒有存成事件紀錄 |
+| 10 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -155,3 +156,15 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 它會在 QEMU 裡把溫度改成 42、25、61.5 度，每次都等 sysfs、D-Bus、Redfish 看到新的值，並印出各等了幾秒。
 
 編的時候會在 `~/openbmc-lab/build/signing` 產生一把簽 image 用的私鑰，不要給別人，也不要 commit。
+
+## 加熱到警告，看 D-Bus 和 Redfish 怎麼說
+
+門檻是 80 度警告、90 度嚴重。image 用上一節的指令編，或從 [Actions 的 Step 9 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step09-build.yml) 下載 `evb-learn`。Step 8 的那一份沒有門檻，不能用：
+
+```bash
+sudo apt install g++ meson libgtest-dev
+meson setup build threshold && meson compile -C build threshold-replay     # 已經有 build 就只要後半
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/alarm-trace 79.5 80 78 77.5 95 87.5 70
+```
+
+它會印出每個警告在改溫度之後幾秒開始或解除、Step 2 的函式庫怎麼判斷，和 Redfish 的 `Health`。三個都一致時結束碼是 0。

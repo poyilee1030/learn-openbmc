@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><span class="off">Step 9 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><a href="step09.html">Step 9 →</a></nav>
 
 <header>
 <span class="badge">Step 8</span>
@@ -522,7 +522,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 <details><summary>想讓 Redfish 快一點看到新的溫度，要改哪裡？改 bmcweb 有用嗎？</summary><p>在 JSON 加 <code>PollRate</code>，讓 hwmontempsensor 讀得勤一點。bmcweb 本來就是被問到才去拿，改它沒有用。代價是 I2C 和 CPU 都更忙。</p></details>
 <details><summary><code>systemctl --failed</code> 是空的，BMC 卻還是 <code>NotReady</code>，可能嗎？</summary><p>可能，這一章就是。一直在等的服務不算失敗，要用 <code>systemctl list-jobs</code> 看。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><span class="off">Step 9 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step07.html">← Step 7</a><a href="step09.html">Step 9 →</a></nav>
 </div>
 </body>
 </html>
