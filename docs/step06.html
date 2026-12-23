@@ -171,8 +171,8 @@ sudo rm /etc/apparmor.d/openbmc-bitbake</pre></div>
 <div class="cmd"><pre>scripts/build-image.sh ~/openbmc-lab/build</pre></div>
 <div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上，已經有快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
 版本: 3.2.0-dev-412-g851a1c4d56 <b class="n">1</b>
-CPU: Intel(R) Xeon(R) 6975P-C，4 核心
-時間: 4 分鐘 <b class="n">2</b>
+CPU: AMD EPYC 9V45 96-Core Processor，4 核心
+時間: 5 分鐘 <b class="n">2</b>
 磁碟: 最多比開始前多用了 4 GB
 沿用的快取: 3470 項，總共需要 3496 項 <b class="n">3</b>
 image: /home/runner/openbmc-lab/build/romulus.static.mtd
@@ -187,7 +187,7 @@ SHA-256: 23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130</pre><
 <thead><tr><th>情況</th><th>沿用快取</th><th class="num">時間</th></tr></thead>
 <tbody>
 <tr><td>第一次編 Romulus，手上只有另一塊板子 <code>evb-ast2600</code> 的快取</td><td>3,496 項裡的 1,548 項</td><td class="num">158 分鐘</td></tr>
-<tr><td>什麼都沒改，在另一台機器上重編</td><td>3,496 項裡的 3,470 項</td><td class="num">4 分鐘</td></tr>
+<tr><td>什麼都沒改，在另一台機器上重編</td><td>3,496 項裡的 3,470 項</td><td class="num">4 到 5 分鐘</td></tr>
 <tr><td>接著改一支服務的一行（<a href="#s6">6.6</a>）</td><td>只重做變了的</td><td class="num">6 到 8 分鐘</td></tr>
 </tbody></table>
 <p>都是 GitHub 的 4 核心、16 GB 記憶體的機器。完全沒有快取的 Romulus 沒有量過，會比 158 分鐘久：之前從零開始編 <code>evb-ast2600</code>，320 分鐘還沒編完。磁碟最多多用 27 GB，結束時下載的原始碼佔 12 GB，快取 3.8 GB。</p>
@@ -232,7 +232,7 @@ phosphor-state-manager_git.bb:
 #     "-Dwarm-reboot=disabled"
 # pre-expansion value:
 #   " -Dwarm-reboot=disabled -Db_lto=true ${PACKAGECONFIG_CONFARGS} -Dtests=disabled"
-EXTRA_OEMESON=" -Dwarm-reboot=disabled -Db_lto=true  -Dauto-reboot-on-bmc-quiesce=disabled -Dcheck-fwupdate-before-do- ... <b class="n">5</b></pre></div>
+EXTRA_OEMESON=" -Dwarm-reboot=disabled -Db_lto=true  -Dauto-reboot-on-bmc-quiesce=disabled -Dcheck-fwupd ... <b class="n">5</b></pre></div>
 <p>傳給 Meson 的這串參數，被四個檔案各加過一次，來自三個 layer：</p>
 <ol class="read">
 <li><b class="n">1</b><span><code>meta-phosphor</code> 的共同設定：OpenBMC 的程式都開 LTO，也就是連結時再最佳化一次。</span></li>
@@ -285,16 +285,17 @@ EXTRA_OEMESON=" -Dwarm-reboot=disabled -Db_lto=true  -Dauto-reboot-on-bmc-quiesc
 <div class="cmd oe"><pre>sudo apt install squashfs-tools
 "$REPO/tools/image-diff" ~/openbmc-lab/official.static.mtd \
   ~/openbmc-lab/build/romulus.static.mtd</pre></div>
-<div class="out"><span class="cap">輸出（節錄：「只差編號」有 40 行，只留第一行）</span><pre>不同  kernel/kernel-1  內容，大小都是 11942216，有 24 個 byte 不同 <b class="n">1</b>
-不同  /usr/bin/bmcweb  內容，大小都是 3618332，有 44 個 byte 不同
+<div class="out"><span class="cap">輸出（節錄：「只差編號」有 40 行，只留第一行）</span><pre>已知  kernel/kernel-1  內容，大小都是 11942216，有 24 個 byte 不同（編譯器的選擇不同，其中 20 個 byte 是 build ID） <b class="n">1</b>
+已知  kernel/kernel-1/解壓縮程式  內容，大小 26584 變成 26580，有 60 個 byte 不同（壓縮後的長度不同，寫在裡面的位址跟著移）
+已知  /usr/bin/bmcweb  內容，大小都是 3618332，有 44 個 byte 不同（編譯器的選擇不同）
 只差編號  /usr/bin/buttons  程式碼相同，只有除錯用的編號不同 <b class="n">2</b>
-不同  /usr/bin/phosphor-inventory  內容，大小都是 1161836，有 987436 個 byte 不同
-不同  /usr/lib/libstdc++.so.6.0.36  內容，大小都是 2217792，有 8 個 byte 不同
+已知  /usr/bin/phosphor-inventory  內容，大小都是 1161836，有 987436 個 byte 不同（pimgen.py 產生的順序不固定）
+已知  /usr/lib/libstdc++.so.6.0.36  內容，大小都是 2217792，有 8 個 byte 不同（編譯器的選擇不同）
 已知  /usr/lib/os-release  內容，大小都是 437，有 6 個 byte 不同（BUILD_ID 是編譯的時間）
-不同  /usr/libexec/phosphor-logging/phosphor-log-manager  內容，大小都是 416024，有 321388 個 byte 不同
+已知  /usr/libexec/phosphor-logging/phosphor-log-manager  內容，大小都是 416024，有 321388 個 byte 不同（elog-gen.py 產生的順序不固定）
 每個 byte 都相同的區塊：u-boot、u-boot-env、rwfs <b class="n">3</b>
 檔案系統：總共 2658 個，2613 個相同，40 個只差編號，5 個不同 <b class="n">4</b>
-名單以外的不同：5 個 <b class="n">5</b></pre></div>
+名單以外的不同：0 個 <b class="n">5</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>已知名單上的，後面是原因。kernel 是解開之後才比的。</span></li>
 <li><b class="n">2</b><span>除錯資訊打包時拿掉了，只留下「它是哪一份」的編號（build ID）。程式碼每個 byte 都相同，執行起來沒有差別。</span></li>
@@ -370,7 +371,7 @@ index a0afe87..bba0ed6 100644
 <div class="cmd oe"><pre>time bitbake obmc-phosphor-image</pre></div>
 <div class="out"><span class="cap">輸出（節錄：只留統計）</span><pre>Sstate summary: Wanted 642 Local 581 Mirrors 0 Missed 61 Current 2854 (90% match, 98% complete) <b class="n">1</b>
 NOTE: Tasks Summary: Attempted 6705 tasks of which 6573 didn't need to be rerun and all succeeded. <b class="n">2</b>
-real	5m57.545s <b class="n">3</b></pre></div>
+real	6m49.483s <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>要重新準備的有 642 項，581 項在快取裡。真的要重做的只有 61 項。</span></li>
 <li><b class="n">2</b><span>6,705 個 task 裡，132 個真的跑了。</span></li>
@@ -384,12 +385,12 @@ real	5m57.545s <b class="n">3</b></pre></div>
     -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
 }
 bmc journalctl --no-pager -u xyz.openbmc_project.State.BMC.service</pre></div>
-<div class="out"><span class="cap">輸出（節錄：拿掉 JSON 那幾行，太長的一行縮成 ...）</span><pre>Dec 23 14:31:52 romulus systemd[1]: Starting Phosphor BMC State Manager...
-Dec 23 14:31:53 romulus phosphor-bmc-state-manager[328]: Setting the BMCState field to xyz.openbmc_project.State.BMC.BMCState.No ...
-Dec 23 14:31:54 romulus phosphor-bmc-state-manager[328]: Hello World <b class="n">1</b>
-Dec 23 14:31:54 romulus systemd[1]: Started Phosphor BMC State Manager.
-Dec 23 14:31:59 romulus phosphor-bmc-state-manager[328]: BMC_READY <b class="n">2</b>
-Dec 23 14:31:59 romulus phosphor-bmc-state-manager[328]: Setting the BMCState field to xyz.openbmc_project.State.BMC.BMCState.Re ...</pre></div>
+<div class="out"><span class="cap">輸出（節錄：拿掉 JSON 那幾行，太長的一行縮成 ...）</span><pre>Dec 23 15:26:07 romulus systemd[1]: Starting Phosphor BMC State Manager...
+Dec 23 15:26:09 romulus phosphor-bmc-state-manager[327]: Setting the BMCState field to xyz.openbmc_project.S ...
+Dec 23 15:26:09 romulus phosphor-bmc-state-manager[327]: Hello World <b class="n">1</b>
+Dec 23 15:26:09 romulus systemd[1]: Started Phosphor BMC State Manager.
+Dec 23 15:26:12 romulus phosphor-bmc-state-manager[327]: BMC_READY <b class="n">2</b>
+Dec 23 15:26:12 romulus phosphor-bmc-state-manager[327]: Setting the BMCState field to xyz.openbmc_project.S ...</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span class="good"><strong>你改的那一行，在 BMC 上執行了。</strong></span></li>
 <li><b class="n">2</b><span>幾秒後，同一支服務說 BMC 準備好了。Step 1 的腳本等的就是這一刻。</span></li>
@@ -406,26 +407,41 @@ Dec 23 14:31:59 romulus phosphor-bmc-state-manager[328]: Setting the BMCState fi
 
 <h2 id="s7">6.7 驗收：前幾步的檢查，一個字都不改</h2>
 <h3>先跑一次：完整的驗收</h3>
-<p>在同一個 shell 回到 repo。先編 Hello World 版，再比三個 image，驗收約 17 分鐘。在 GitHub 上編的話，三個 image 都有了，在 repo 的根目錄從第三行開始：</p>
+<p>在同一個 shell 回到 repo。先編 Hello World 版，再比三個 image，驗收要 12 到 20 分鐘。在 GitHub 上編的話，三個 image 都有了，在 repo 的根目錄從第三行開始：</p>
 <div class="cmd"><pre>cd "$REPO"
 scripts/build-image.sh -H ~/openbmc-lab/build &gt; /dev/null
 sudo apt install qemu-system-arm sshpass ipmitool curl
 scripts/accept-step06.sh qemu-system-arm ~/openbmc-lab/official.static.mtd \
   ~/openbmc-lab/build/romulus.static.mtd \
   ~/openbmc-lab/build/romulus-hello.static.mtd 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（等驗收）</pre></div>
-<ul class="notes">
+<div class="out"><span class="cap">輸出（太長的那兩行折過）</span><pre>CPU: AMD EPYC 9V45 96-Core Processor
+QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 官方 f1e54b5ee730，自己編的 23a6b7fcf720，Hello World 5f3d5389a68d
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 自己編的到 Ready | 3 次裡有 3 次 | ✅ | <b class="n">1</b>
+| 版本 | 官方 3.2.0-dev-412-g851a1c4d56，自己編的 3.2.0-dev-412-g851a1c4d56 | ✅ |
+| 開機時間 | 登入提示：官方 49.3 51.3，自己編的 50.3 51.3； <b class="n">2</b>
+      Ready：官方 54.3 61.6，自己編的 54.1 59.8 | ✅ |
+| 內容和官方比 | 檔案系統：總共 2658 個，2613 個相同，40 個只差編號，5 個不同； <b class="n">3</b>
+      名單以外的不同：0 個  | ✅ |
+| Step 3 的驗收 | 5 項符合，0 項不符合 | ✅ | <b class="n">4</b>
+| Step 4 的驗收 | 12 項符合，0 項不符合 | ✅ |
+| Hello World | 改過的 journal 裡有 1 次，沒改過的 0 次 | ✅ | <b class="n">5</b>
+| Hello World 改到的檔案 | /usr/libexec/phosphor-state-manager/phosphor-bmc-state-manager | ✅ | <b class="n">6</b></pre></div>
+<ol class="read">
 <li><b class="n">1</b><span>Step 1 的 <code>boot-bmc.sh</code> 沒改，只換 image。</span></li>
 <li><b class="n">2</b><span>前後兩個數字是三次裡最快和最慢的，單位是秒。</span></li>
 <li><b class="n">3</b><span>6.5 的比較。不同的都在名單上，才算符合。</span></li>
 <li><b class="n">4</b><span>前幾步的驗收腳本，也只換 image。</span></li>
 <li><b class="n">5</b><span>只看改過的有沒有不夠：沒改過的那份也要確認沒有。</span></li>
 <li><b class="n">6</b><span>兩個自己編的 image 互比，<strong>只有那一支服務不同</strong>。</span></li>
-</ul>
+</ol>
 <h3>怎麼比「一樣快」</h3>
 <p>QEMU 開機的時間跟著你的電腦走，每次也不同，所以不能拿官方文件上的數字比。這裡在同一台機器上輪流開：</p>
 <figure class="code"><div class="cap"><code>scripts/accept-step06.sh:101–104</code> — 官方一次、自己編的一次，重複三輪</div><pre data-src="scripts/accept-step06.sh" data-a="101" data-b="104"><span class="l" data-n="101">for ((i = 1; i &lt;= RUNS; i++)); do</span><span class="l hl" data-n="102">    boot official "$OFFICIAL" &amp;&amp; official=$((official + 1))</span><span class="l hl" data-n="103">    boot own "$OWN" &amp;&amp; own=$((own + 1))</span><span class="l" data-n="104">done</span></pre></figure>
-<p>自己編的每一次，都要落在官方那三次的範圍裡，前後多給一點：登入提示 2.5 秒，Ready 15 秒，數字來自 Step 1 量到的浮動。在兩台 GitHub 機器上量到的：</p>
+<p>自己編的每一次，都要落在官方那三次的範圍裡，前後多給一點：登入提示 2.5 秒，Ready 15 秒，數字來自 Step 1 量到的浮動。另外在兩台 GitHub 機器上量到的：</p>
 <table>
 <tr><th>QEMU</th><th>量到哪裡</th><th>官方</th><th>自己編的</th></tr>
 <tr><td rowspan="2">11.0.2，Jenkins 的</td><td>登入提示</td><td>70.0 到 71.5 秒</td><td>69.5 到 72.5 秒</td></tr>
@@ -433,7 +449,7 @@ scripts/accept-step06.sh qemu-system-arm ~/openbmc-lab/official.static.mtd \
 <tr><td rowspan="2">8.2.2，Ubuntu 的</td><td>登入提示</td><td>60.9 到 64.9 秒</td><td>61.9 到 65.9 秒</td></tr>
 <tr><td>Ready</td><td>74.7 到 75.1 秒</td><td>73.9 到 77.2 秒</td></tr>
 </table>
-<p>101.7 秒是整輪的第一次開機。<strong>先開完三次官方的再開自己的，就會以為自己編的比較快。</strong></p>
+<p>101.7 秒是整輪的第一次開機。<strong>先開完三次官方的再開自己的，可能就會以為自己編的比較快。</strong></p>
 
 <h2 id="s8">6.8 常見錯誤</h2>
 <div class="traps">

@@ -426,11 +426,26 @@ GitHub 的 4 核心機器：
 
 ### 驗收
 
-`scripts/accept-step06.sh` 在兩種 QEMU 上各跑一次，八項全過，各約 17 分鐘：
+`scripts/accept-step06.sh` 在兩種 QEMU 上各跑一次，八項全過，要 12 到 20 分鐘：
 
 | 檢查 | QEMU 11.0.2（Jenkins 的） | QEMU 8.2.2（Ubuntu 的） |
 | --- | --- | --- |
-@@ROWS@@
+| 自己編的到 Ready | ✅ 3 次裡有 3 次 | ✅ 3 次裡有 3 次 |
+| `VERSION_ID` 和官方相同 | ✅ `3.2.0-dev-412-g851a1c4d56` | ✅ 相同 |
+| 登入提示，官方 | 66.9 到 69.4 秒 | 77.5 到 80.1 秒 |
+| 登入提示，自己編的 | ✅ 67.9 到 69.9 秒 | ✅ 77.5 到 78.6 秒 |
+| Ready，官方 | 79.0 到 92.5 秒 | 92.3 到 101.6 秒 |
+| Ready，自己編的 | ✅ 78.1 到 79.3 秒 | ✅ 90.7 到 100.1 秒 |
+| 內容和官方比 | ✅ 名單以外的不同：0 個 | ✅ 0 個 |
+| Step 3 的驗收 | ✅ 5 項全過 | ✅ 5 項全過 |
+| Step 4 的驗收 | ✅ 12 項全過 | ✅ 12 項全過 |
+| Hello World 在 `journalctl` 裡 | ✅ 改過的 1 次，沒改過的 0 次 | ✅ 相同 |
+| Hello World 改到的檔案 | ✅ 只有 `phosphor-bmc-state-manager` | ✅ 相同 |
+| CPU | Intel Xeon Platinum 8573C | AMD EPYC 7763 |
+
+- 兩個 image 輪流開，各三次。時間只能和同一欄的比，兩欄是不同的機器。
+- **容差：** 和 Step 1 一樣，登入提示 2.5 秒、Ready 15 秒，加在官方那三次的範圍前後。
+- 另外照教學頁的指令，在第三台機器（AMD EPYC 9V45）上從頭跑過，也是八項全過，編出來的 SHA-256 相同。
 
 重跑方式：在 Actions 頁手動觸發 [Step 6 build](../.github/workflows/step06-build.yml)，或在自己的電腦上執行（官方的 image 從上面的 artifact 下載）：
 
