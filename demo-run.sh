@@ -96,9 +96,8 @@ echo "@@EXIT $?"
 echo '@@BLOCK 19 scripts/accept-step02.sh 2> /dev/null'
 scripts/accept-step02.sh 2> /dev/null
 echo "@@EXIT $?"
-echo '@@BLOCK 20 for v in classic modern; do'
-for v in classic modern; do
-  g++ -std=c++23 -Os -c threshold/$v/threshold.cpp -o /tmp/$v.o
-done
+echo '@@BLOCK 20 g++ -std=c++98 -Os -c threshold/classic/threshold.cpp -o /tmp/classic.'
+g++ -std=c++98 -Os -c threshold/classic/threshold.cpp -o /tmp/classic.o
+g++ -std=c++23 -Os -c threshold/modern/threshold.cpp -o /tmp/modern.o
 size /tmp/classic.o /tmp/modern.o
 echo "@@EXIT $?"

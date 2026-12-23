@@ -13,3 +13,4 @@ jobs:
           git clone -q https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc
           cd ~/learn-openbmc && git checkout -q 396b63de843a517761657c4e15d129025030a2cc
           yes | bash /tmp/run.sh 2>&1
+          cd ~/learn-openbmc && build/threshold-test --gtest_output=xml:/tmp/x.xml > /dev/null; grep -o 'name="events" value="[0-9]*"' /tmp/x.xml
