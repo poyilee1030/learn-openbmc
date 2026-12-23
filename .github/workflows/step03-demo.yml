@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4]
-        act: ["obmcutil poweron", "obmcutil chassison"]
+        n: [1, 2, 3, 4, 5, 6]
+        act: [x]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,4 +23,4 @@ jobs:
           sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool jq bc > /dev/null
           wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
           sha256sum *.mtd
-      - run: scripts/boot-bmc.sh obmc-phosphor-image-romulus.static.mtd -- demo/probe2.sh "${{ matrix.act }}"
+      - run: scripts/boot-bmc.sh obmc-phosphor-image-romulus.static.mtd -- demo/probe3.sh
