@@ -94,5 +94,5 @@ alarm
 bmc 'systemctl reset-failed; systemctl restart xyz.openbmc_project.hwmontempsensor'
 sleep 10
 alarm
-rf $S | grep -E '"Reading": [0-9]*\.|"Health"'
+rf $S | grep -m 2 -E '"Reading": [0-9]*\.|"Health"'
 echo "@@EXIT $?"

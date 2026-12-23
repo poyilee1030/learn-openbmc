@@ -9,14 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [extra, extra-jenkins]}}
+    strategy: {fail-fast: false, matrix: {what: [page]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
       - uses: actions/checkout@v5
         with: {ref: step-9, path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: evb-learn, run-id: "51446103307", github-token: "${{ github.token }}", path: image}
+        with: {name: evb-learn, run-id: "51454090469", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
