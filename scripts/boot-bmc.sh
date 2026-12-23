@@ -157,7 +157,7 @@ while true; do
             echo "login: $login"
         fi
     else
-        # 上限給 40 秒：太短的話，快問到的那一次會被砍掉重來，Ready 就多出一大截
+        # 上限給 40 秒：開機途中問一次要 8 秒多，太短會在快問到時被砍掉重來
         answer=$(bmc $((left < 40 ? left : 40)) obmcutil state 2> /dev/null |
             sed -n 's/^CurrentBMCState *: *//p')
         state=${answer:-$state}
@@ -174,7 +174,7 @@ qemu_running || fail "QEMU 在第 $ready 秒自己結束了"
 
 echo "Ready: $ready 秒"
 echo "CurrentBMCState: $state"
-# 上面的 Ready 從啟動 QEMU 算起，還包含最後一次 SSH（開機途中 BMC 很忙，實測要 3 到 20 秒）。
+# 上面的 Ready 從啟動 QEMU 算起，還包含最後一次 SSH（開機途中 BMC 很忙，實測要 8 秒多）。
 # 這裡印 systemd 自己記的時間，從 kernel 啟動算起，不含 U-Boot 和 SSH。
 # 兩個一起看，才分得出是 BMC 變慢，還是 SSH 變慢
 entered=$(bmc 20 systemctl show multi-user.target -p ActiveEnterTimestampMonotonic --value)

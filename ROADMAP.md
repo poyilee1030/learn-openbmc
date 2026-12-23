@@ -656,8 +656,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-22 | Step 8 起用 `evb-ast2600` | QEMU 有溫度感測器和 EEPROM，device tree 也對得上 |
 | 2026-12-22 | D-Bus 服務先在電腦上做，再進 image | 不用等編譯，改一次幾秒就能測 |
 | 2026-12-23 | `boot-bmc.sh` 可以在 `--` 後面接一個指令，到 Ready 後執行，跑完才關機 | Step 3 起的測試都要一台開著的 BMC，不用各自處理開機和清理 |
-| 2026-12-23 | 開機時間記兩個：從外面量的 Ready，和 systemd 自己記的 multi-user | 從外面量的包含一次 SSH，要 3 到 20 秒；兩個一起看才分得出慢在哪裡 |
-| 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 從 50 秒到 96 秒都有 |
+| 2026-12-23 | 開機時間記兩個：從外面量的 Ready，和 systemd 自己記的 multi-user | 從外面量的包含一次 SSH，開機途中要 8 秒多；兩個一起看才分得出慢在哪裡 |
+| 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
 
