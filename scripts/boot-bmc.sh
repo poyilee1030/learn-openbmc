@@ -170,6 +170,13 @@ MEMORY=()
 [ "$MACHINE" != romulus-bmc ] || MEMORY=(-m 256)
 # 控制 socket 放在暫存目錄裡，只有自己進得去：連得上它的人，可以對這台 QEMU 做任何事
 export BMC_QMP=$WORK/qmp
+QMP=(-qmp "unix:${BMC_QMP//,/,,},server=on,wait=off")
+if [ "$(printf %s "$BMC_QMP" | wc -c)" -gt 107 ]; then
+    # Linux 的 socket 路徑最多 107 byte，太長的 QEMU 不肯開機
+    echo "暫存目錄的路徑太長，這次不能改 QEMU 裡的硬體，其他的不受影響。要用的話，把 TMPDIR 設短一點" >&2
+    QMP=()
+    unset BMC_QMP
+fi
 
 START=$(now_ms)
 # file= 裡的逗號寫兩次，QEMU 才知道那是檔名的一部分。
@@ -179,7 +186,7 @@ setsid "$QEMU" -M "$MACHINE" "${MEMORY[@]}" \
     -net nic \
     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \
     -display none -monitor none -serial "file:$WORK/console.log" \
-    -qmp "unix:${BMC_QMP//,/,,},server=on,wait=off" \
+    "${QMP[@]}" \
     < /dev/null > /dev/null 2> "$WORK/qemu.err" &
 QPID=$!
 
