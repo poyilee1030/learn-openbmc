@@ -17,6 +17,7 @@ RECIPE = LAYER / "recipes-learn/boot-counter/boot-counter_git.bb"
 PHOSPHOR = LAYER / "recipes-phosphor"
 BOARD = PHOSPHOR / "configuration/entity-manager/qemu-ast2600-evb.json"
 LEDS = PHOSPHOR / "leds/phosphor-led-manager/led-group-config.json"
+STATE = PHOSPHOR / "state/phosphor-state-manager_%.bbappend"
 INTERFACE = ROOT / "boot-counter/yaml/io/github/poyilee1030/BootCounter.interface.yaml"
 
 
@@ -94,7 +95,7 @@ class Unit(unittest.TestCase):
 
 
 class Evb(unittest.TestCase):
-    """Step 8：evb-ast2600 的兩份設定，加在 openbmc 自己的 recipe 上"""
+    """Step 8：evb-ast2600 的設定，加在 openbmc 自己的 recipe 上"""
 
     APPENDS = {PHOSPHOR / "configuration/entity-manager_%.bbappend": BOARD,
                PHOSPHOR / "leds/phosphor-led-manager_%.bbappend": LEDS}
@@ -108,11 +109,18 @@ class Evb(unittest.TestCase):
             self.assertIn(f'SRC_URI:append:evb-ast2600 = " file://{config.name}"', text)
             self.assertIn(f"${{UNPACKDIR}}/{config.name}", text)
 
+    def test_nobody_waits_for_a_power_control_that_never_comes(self):
+        # 指到 /dev/null 就是 systemd 的 mask。名稱差一個字就遮不到，BMC 又會停在 NotReady
+        text = STATE.read_text()
+        unit = "${systemd_system_unitdir}/mapper-wait@-org-openbmc-control-power0.service"
+        self.assertIn(f"ln -s /dev/null ${{D}}{unit}\n", text)
+        self.assertIn(f'FILES:${{PN}}-chassis:append:evb-ast2600 = " {unit}"', text)
+
     def test_romulus_does_not_change(self):
         # layer 是兩個 machine 共用的。Romulus 有自己的 LED 設定，被這一份蓋掉的話，燈就都不見了
-        for append in self.APPENDS:
+        for append in (*self.APPENDS, STATE):
             for line in append.read_text().splitlines():
-                if re.match(r"\w[\w:]*(\(\)| \??\+?=)", line):
+                if re.match(r"\w[\w:${}-]*(\(\)| \??\+?=)", line):
                     self.assertRegex(line, r":evb-ast2600( =|\(\) \{)")
 
     def test_sensor_is_where_qemu_has_one(self):
