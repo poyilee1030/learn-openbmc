@@ -1,3 +1,0 @@
-. demo/lib.sh
-h mapper; for i in 1 2 3; do bmc "systemctl stop xyz.openbmc_project.ObjectMapper; systemctl is-active xyz.openbmc_project.ObjectMapper"; for p in Chassis/chassis Managers/bmc; do curl -sk -u root:0penBmc -o o.json -w "$p %{http_code} %{time_total}\n" https://127.0.0.1:2443/redfish/v1/$p; jq -c '[.PowerState,.LastResetTime,.error.code]' o.json; done; bmc "systemctl is-active xyz.openbmc_project.ObjectMapper"; sleep 5; done
-h dbusonly; bmc "busctl set-property xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy s xyz.openbmc_project.Control.Power.RestorePolicy.Policy.Restore"; rf /redfish/v1/Systems/system | jq .PowerRestorePolicy
