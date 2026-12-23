@@ -4,6 +4,7 @@
 在 repo 根目錄執行：python3 tests/test_build_image.py
 """
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -17,11 +18,11 @@ RECIPE = "phosphor-state-manager"
 
 # 假的 setup。和真的一樣要用 source 執行、會 cd 到編譯目錄，也會讀沒設定的變數（ZSH_NAME）
 SETUP = """
-if [ -z "$ZSH_NAME" ] && [ "$1" = romulus ]; then
+if [ -z "$ZSH_NAME" ] && { [ "$1" = romulus ] || [ "$1" = evb-ast2600 ]; }; then
     export PATH="$PWD/bin:$PATH"
-    mkdir -p build/romulus/conf
-    [ -e build/romulus/conf/bblayers.conf ] || cp bblayers.sample build/romulus/conf/bblayers.conf
-    cd build/romulus
+    mkdir -p "build/$1/conf"
+    [ -e "build/$1/conf/bblayers.conf" ] || cp bblayers.sample "build/$1/conf/bblayers.conf"
+    cd "build/$1"
 fi
 """
 
@@ -48,12 +49,13 @@ case $FAKE_BITBAKE in
     hang) trap 'echo stopped > "$FAKE_DIR/stopped"; exit 1' INT; echo $$ > "$FAKE_DIR/running"
         while true; do sleep 0.1; done ;;
 esac
-out=tmp/deploy/images/romulus
+machine=${PWD##*/}
+out=tmp/deploy/images/$machine
 mkdir -p $out
 inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
 # 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
 if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
-    echo "$inputs" > $out/obmc-phosphor-image-romulus.static.mtd
+    echo "$inputs" > $out/obmc-phosphor-image-$machine.static.mtd
     echo "$inputs" > tmp/stamp
 fi
 exit 0
@@ -292,6 +294,55 @@ class BuildImage(unittest.TestCase):
             self.assertEqual(self.run_script(*args, self.work), 0, self.err)
             self.assertIn("  /mine/meta-learning \\\n", self.log("bblayers.conf"))
 
+    def key(self):
+        return re.search(r'^SIGNING_KEY = "(.*)"$', self.log("auto.conf"), re.M)[1]
+
+    def test_evb(self):
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertEqual((self.work / "evb-learn.static.mtd").read_text(), f"pinned\n{self.repo}/meta-learn\n")
+        self.assertEqual((self.work / "evb-learn.txt").read_text(), self.out)
+        self.assertFalse((self.work / "romulus.static.mtd").exists())
+        # 沒有這兩行的話，image 裡是舊的 phosphor-hwmon 和 phosphor-inventory-manager，看不懂 JSON
+        conf = self.log("auto.conf")
+        self.assertIn('VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"', conf)
+        self.assertIn('VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"', conf)
+
+    def test_evb_signing_key(self):
+        # 私鑰只有自己讀得到，下次用同一把
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        first = Path(self.key())
+        self.assertIn("PRIVATE KEY", first.read_text())
+        self.assertEqual(first.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(first.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertEqual(self.key(), str(first))
+        self.assertEqual(list(first.parent.iterdir()), [first])
+        # bitbake 用檔名分辨是不是同一把。快取搬到別台、那裡另外產生一把時，名稱要不同，
+        # 不然會拿到舊的公鑰，和簽出來的對不起來
+        other = self.dir / "other"
+        self.assertEqual(self.run_script("-E", other), 0, self.err)
+        self.assertNotEqual(Path(self.key()).name, first.name)
+
+    def test_evb_without_openssl(self):
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "openssl").write_text("#!/bin/bash\nexit 1\n")
+        (bin_dir / "openssl").chmod(0o755)
+        self.assertEqual(self.run_script("-E", self.work, PATH=f"{bin_dir}:{os.environ['PATH']}"), 2)
+        self.assertIn("openssl", self.err)
+        self.assertEqual(self.log("bitbake.args"), "")
+        # 產生到一半的不能留下來，不然下次會被當成好的
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertIn("PRIVATE KEY", Path(self.key()).read_text())
+
+    def test_evb_and_romulus_do_not_mix(self):
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+        for word in ("SIGNING_KEY", "VIRTUAL-RUNTIME"):
+            self.assertNotIn(word, self.log("auto.conf"))
+        self.assertTrue((self.work / "evb-learn.static.mtd").exists())
+
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
         self.assertIn("devtool modify", self.err)
@@ -314,6 +365,16 @@ class BuildImage(unittest.TestCase):
             self.assertIn("bmcweb", self.err)
             self.assertTrue((workspace / "appends/bmcweb_git.bbappend").exists())
         self.assertNotIn("reset", self.log("devtool.args"))
+
+    def test_your_own_devtool_work_on_the_evb(self):
+        # 每個 machine 有自己的編譯目錄，要看對那一個
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        appends = self.work / "openbmc/build/evb-ast2600/workspace/appends"
+        appends.mkdir(parents=True)
+        (appends / "bmcweb_git.bbappend").write_text("mine")
+        self.assertEqual(self.run_script("-E", self.work), 2)
+        self.assertIn("bmcweb", self.err)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
 
     def interrupt(self, which, *args):
         process = subprocess.Popen([self.script, *args, self.work], env=dict(self.env, FAKE_BITBAKE="hang"),
@@ -363,7 +424,8 @@ exec {shutil.which("git")} "$@"
         self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
 
     def test_usage(self):
-        for args in ((), ("-x", self.work), (self.work, "extra"), ("-H", "-L", self.work), ("-L", "-H", self.work)):
+        for args in ((), ("-x", self.work), (self.work, "extra"), ("-H", "-L", self.work), ("-L", "-H", self.work),
+                     ("-E", "-H", self.work), ("-L", "-E", self.work)):
             self.assertEqual(self.run_script(*args), 2, args)
             self.assertIn("build-image.sh", self.err)
 

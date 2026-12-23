@@ -116,6 +116,25 @@ class BootBmc(unittest.TestCase):
         self.assertEqual(code, 0, self.err)
         self.assertEqual(self.leftovers(), [])
 
+    def test_romulus_by_default(self):
+        self.assertEqual(self.run_script(self.image), 0, self.err)
+        self.assertIn("-M\nromulus-bmc\n-m\n256\n", (self.dir / "qemu.args").read_text())
+
+    def test_other_machine(self):
+        # 256 MiB 是 Romulus 那塊板子的，別的 machine 用 QEMU 預設的大小
+        self.assertEqual(self.run_script("-M", "ast2600-evb", self.image), 0, self.err)
+        args = (self.dir / "qemu.args").read_text().splitlines()
+        self.assertEqual(args[args.index("-M") + 1], "ast2600-evb")
+        self.assertNotIn("-m", args)
+
+    def test_command_gets_the_qemu_control_socket(self):
+        # 開機後要改 QEMU 裡的硬體（例如感測器的溫度），指令要知道從哪裡連進去
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo socket=$BMC_QMP"), 0, self.err)
+        socket = re.search(r"^socket=(.+)$", self.out, re.M)[1]
+        self.assertTrue(socket.startswith(f"{self.tmp}/"), "要在只有自己進得去的暫存目錄裡")
+        args = (self.dir / "qemu.args").read_text().splitlines()
+        self.assertEqual(args[args.index("-qmp") + 1], f"unix:{socket},server=on,wait=off")
+
     def test_ports_only_listen_on_localhost(self):
         self.run_script(self.image)
         forwards = re.findall(r"hostfwd=([^,\n]+)", (self.dir / "qemu.args").read_text())
@@ -214,7 +233,7 @@ class BootBmc(unittest.TestCase):
     def test_usage_errors(self):
         for args in ([], ["-t", "abc", self.image], ["-t", "0", self.image], ["-x", self.image],
                      [self.dir / "missing.mtd"], [self.image, "extra"],
-                     ["-q", self.dir / "no-such-qemu", self.image]):
+                     ["-q", self.dir / "no-such-qemu", self.image], ["-M", "", self.image]):
             with self.subTest(args=[str(a) for a in args]):
                 self.assertEqual(self.run_script(*args), 2)
                 self.assertNotEqual(self.err, "")
@@ -223,6 +242,11 @@ class BootBmc(unittest.TestCase):
         self.assertEqual(self.run_script(self.image, qemu="port"), 2)
         self.assertIn("Could not set up host forwarding rule", self.err)
         self.assertIn("pgrep", self.err)
+
+    def test_unknown_machine(self):
+        # 打錯 machine 的名稱，和 image 無關
+        self.assertEqual(self.run_script("-M", "wat", self.image, qemu="machine"), 2)
+        self.assertIn("unsupported machine type", self.err)
 
     def test_qemu_that_cannot_start_shows_why(self):
         self.assertEqual(self.run_script(self.image, qemu="broken"), 2)

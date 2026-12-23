@@ -1,0 +1,13 @@
+{
+  "Exposes": [
+    {
+      "Address": "0x4d",
+      "Bus": 8,
+      "Name": "QEMU Temp",
+      "Type": "TMP75"
+    }
+  ],
+  "Name": "QEMU Board",
+  "Probe": "TRUE",
+  "Type": "Board"
+}
