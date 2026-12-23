@@ -167,7 +167,8 @@ class RedfishTrace(unittest.TestCase):
 
     def test_verbose_shows_the_command_and_the_line(self):
         self.trace("-v")
-        self.assertIn(f"busctl get-property {HOST}", self.out)
+        copied = re.search(r"busctl get-property .*?\\\n.*", self.out)[0]  # 兩行一起貼上，shell 會接成一行
+        self.assertEqual(" ".join(copied.replace("\\\n", "").split()), f"busctl get-property {HOST}")
         self.assertRegex(self.out, r"https://github\.com/openbmc/bmcweb/blob/[0-9a-f]{40}/redfish-core/lib/systems\.hpp#L\d+")
 
     # --- 停掉一個 daemon，都是錄下來的 ---

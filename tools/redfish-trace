@@ -188,12 +188,19 @@ class Monitor:
     兩個記號之間的就是那一頁的。Ping 是每個 D-Bus 程式都有的，什麼都不會改變。
     """
 
-    SCRIPT = (f"busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s {WEB} || exit; "
-              f"busctl --json=short monitor {WEB} & monitor=$!; "
-              # 每讀到一行就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，
-              # 不會留一個在 BMC 上
-              f"while read -r mark; do busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping > /dev/null 2>&1; done; "
-              "kill $monitor")
+    # 第一行的輸出是 bmcweb 的連線編號，之後是 monitor 印的訊息。
+    # 每讀到一個數字就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，
+    # 不會留一個在 BMC 上
+    SCRIPT = f"""
+        busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus \\
+            org.freedesktop.DBus GetNameOwner s {WEB} || exit
+        busctl --json=short monitor {WEB} &
+        monitor=$!
+        while read -r mark; do
+            busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping > /dev/null 2>&1
+        done
+        kill $monitor
+    """
 
     def __init__(self, shell):
         global doing
@@ -271,7 +278,9 @@ def asks(question, field):
     path, member, data = question["path"], question["member"], question["payload"]["data"]
     if member == "GetManagedObjects":
         return field.path.startswith(path.rstrip("/") + "/")
-    return path == field.path and (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))
+    if path != field.path:
+        return False
+    return (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))
 
 
 def firmware_id(redfish):
@@ -333,7 +342,9 @@ def compare(redfish, shell, verbose):
         code = max(code, result)
         print_verdict(verdict, field, said, notes)
         if verbose:
-            print(f"    busctl get-property {field.row}")
+            # 分成兩行，窄的畫面也看得完，整段複製一樣能執行
+            print(f"    busctl get-property {field.service} {field.path} \\")
+            print(f"      {field.interface} {field.property}")
             if not isinstance(value, NoAnswer):
                 print(f"    → {value}")
             print(f"    {field.link}")
