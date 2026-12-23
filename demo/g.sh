@@ -1,5 +1,5 @@
 . demo/lib.sh
-sleep 60
+sleep 45
 cat > stop.py <<'P'
 import subprocess,time,importlib.machinery,importlib.util
 l=importlib.machinery.SourceFileLoader("sp","tools/sensor-path"); s=importlib.util.spec_from_loader("sp",l); m=importlib.util.module_from_spec(s); l.exec_module(m)
@@ -8,10 +8,10 @@ r=m.Redfish(2443,"0penBmc")
 def get(seconds):
     e=time.time()+seconds; out=[]
     while time.time()<e:
-        t=time.time(); r.page(); out.append(time.time()-t); time.sleep(0.05)
+        t=time.time(); r.read(); out.append(time.time()-t); time.sleep(0.05)
     return out
-ask={"systemd-hostnamed":"busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 Hostname","systemd-timedated":"busctl get-property org.freedesktop.timedate1 /org/freedesktop/timedate1 org.freedesktop.timedate1 NTP","boot-counter":"systemctl reset-failed boot-counter; systemctl start boot-counter"}
-for i in range(4):
+ask={"systemd-hostnamed":"busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 Hostname","systemd-timedated":"busctl get-property org.freedesktop.timedate1 /org/freedesktop/timedate1 org.freedesktop.timedate1 NTP","boot-counter":"systemctl reset-failed boot-counter; systemctl start boot-counter","plain":"systemd-run -q --unit=plain sleep 60","privnet":"systemd-run -q --unit=privnet -p PrivateNetwork=yes sleep 60","protect":"systemd-run -q --unit=protect -p ProtectSystem=strict -p PrivateTmp=yes sleep 60"}
+for i in range(3):
     for name,command in ask.items():
         subprocess.run([*SSH,command],stdout=subprocess.DEVNULL); time.sleep(4)
         before=get(2)
