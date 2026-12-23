@@ -1,0 +1,248 @@
+{
+  "source": {
+    "image": "3.2.0-dev-412-g851a1c4d56",
+    "sha256": "f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4",
+    "qemu": "8.2.2",
+    "date": "2026-12-23",
+    "when": "執行 obmcutil poweron 之後 5 分鐘"
+  },
+  "redfish": {
+    "/redfish/v1": {
+      "@odata.id": "/redfish/v1",
+      "@odata.type": "#ServiceRoot.v1_15_0.ServiceRoot",
+      "AccountService": {
+        "@odata.id": "/redfish/v1/AccountService"
+      },
+      "Cables": {
+        "@odata.id": "/redfish/v1/Cables"
+      },
+      "CertificateService": {
+        "@odata.id": "/redfish/v1/CertificateService"
+      },
+      "Chassis": {
+        "@odata.id": "/redfish/v1/Chassis"
+      },
+      "EventService": {
+        "@odata.id": "/redfish/v1/EventService"
+      },
+      "Fabrics": {
+        "@odata.id": "/redfish/v1/Fabrics"
+      },
+      "Id": "RootService",
+      "JsonSchemas": {
+        "@odata.id": "/redfish/v1/JsonSchemas"
+      },
+      "Links": {
+        "ManagerProvidingService": {
+          "@odata.id": "/redfish/v1/Managers/bmc"
+        },
+        "Sessions": {
+          "@odata.id": "/redfish/v1/SessionService/Sessions"
+        }
+      },
+      "Managers": {
+        "@odata.id": "/redfish/v1/Managers"
+      },
+      "Name": "Root Service",
+      "ProtocolFeaturesSupported": {
+        "DeepOperations": {
+          "DeepPATCH": false,
+          "DeepPOST": false
+        },
+        "ExcerptQuery": false,
+        "ExpandQuery": {
+          "ExpandAll": false,
+          "Levels": false,
+          "Links": false,
+          "NoLinks": false
+        },
+        "FilterQuery": false,
+        "OnlyMemberQuery": true,
+        "SelectQuery": true
+      },
+      "RedfishVersion": "1.17.0",
+      "Registries": {
+        "@odata.id": "/redfish/v1/Registries"
+      },
+      "SessionService": {
+        "@odata.id": "/redfish/v1/SessionService"
+      },
+      "Systems": {
+        "@odata.id": "/redfish/v1/Systems"
+      },
+      "Tasks": {
+        "@odata.id": "/redfish/v1/TaskService"
+      },
+      "TelemetryService": {
+        "@odata.id": "/redfish/v1/TelemetryService"
+      },
+      "UUID": "799c8262-0a16-46fb-8e89-27103986fba6",
+      "UpdateService": {
+        "@odata.id": "/redfish/v1/UpdateService"
+      }
+    },
+    "/redfish/v1/Systems": {
+      "@odata.id": "/redfish/v1/Systems",
+      "@odata.type": "#ComputerSystemCollection.ComputerSystemCollection",
+      "Members": [
+        {
+          "@odata.id": "/redfish/v1/Systems/system"
+        }
+      ],
+      "Members@odata.count": 1,
+      "Name": "Computer System Collection"
+    },
+    "/redfish/v1/Systems/system": {
+      "@odata.id": "/redfish/v1/Systems/system",
+      "@odata.type": "#ComputerSystem.v1_22_0.ComputerSystem",
+      "Actions": {
+        "#ComputerSystem.Reset": {
+          "@Redfish.ActionInfo": "/redfish/v1/Systems/system/ResetActionInfo",
+          "target": "/redfish/v1/Systems/system/Actions/ComputerSystem.Reset"
+        }
+      },
+      "Bios": {
+        "@odata.id": "/redfish/v1/Systems/system/Bios"
+      },
+      "Boot": {
+        "AutomaticRetryAttempts": 3,
+        "AutomaticRetryConfig": "RetryAttempts",
+        "AutomaticRetryConfig@Redfish.AllowableValues": [
+          "Disabled",
+          "RetryAttempts"
+        ],
+        "BootSourceOverrideEnabled": "Disabled",
+        "BootSourceOverrideMode": "UEFI",
+        "BootSourceOverrideMode@Redfish.AllowableValues": [
+          "Legacy",
+          "UEFI"
+        ],
+        "BootSourceOverrideTarget": "None",
+        "BootSourceOverrideTarget@Redfish.AllowableValues": [
+          "None",
+          "Pxe",
+          "Hdd",
+          "Cd",
+          "Diags",
+          "BiosSetup",
+          "Usb"
+        ],
+        "RemainingAutomaticRetryAttempts": 3,
+        "StopBootOnFault": "Never",
+        "TrustedModuleRequiredToBoot": "Disabled"
+      },
+      "BootProgress": {
+        "LastState": "None",
+        "LastStateTime": "2026-12-23T06:54:53.542004+00:00"
+      },
+      "Description": "Computer System",
+      "FabricAdapters": {
+        "@odata.id": "/redfish/v1/Systems/system/FabricAdapters"
+      },
+      "Id": "system",
+      "LastResetTime": "2026-12-23T06:54:07+00:00",
+      "Links": {
+        "Chassis": [
+          {
+            "@odata.id": "/redfish/v1/Chassis/chassis"
+          }
+        ],
+        "ManagedBy": [
+          {
+            "@odata.id": "/redfish/v1/Managers/bmc"
+          }
+        ]
+      },
+      "LocationIndicatorActive": false,
+      "LogServices": {
+        "@odata.id": "/redfish/v1/Systems/system/LogServices"
+      },
+      "Memory": {
+        "@odata.id": "/redfish/v1/Systems/system/Memory"
+      },
+      "MemorySummary": {
+        "TotalSystemMemoryGiB": 0.0
+      },
+      "Name": "system",
+      "PCIeDevices": [],
+      "PCIeDevices@odata.count": 0,
+      "PowerRestorePolicy": "AlwaysOff",
+      "PowerState": "On",
+      "ProcessorSummary": {
+        "Count": 0
+      },
+      "Processors": {
+        "@odata.id": "/redfish/v1/Systems/system/Processors"
+      },
+      "SerialConsole": {
+        "IPMI": {
+          "ServiceEnabled": true
+        },
+        "MaxConcurrentSessions": 15,
+        "SSH": {
+          "HotKeySequenceDisplay": "Press ~. to exit console",
+          "Port": 2200,
+          "ServiceEnabled": true
+        }
+      },
+      "Status": {
+        "Health": "OK",
+        "State": "Quiesced"
+      },
+      "Storage": {
+        "@odata.id": "/redfish/v1/Systems/system/Storage"
+      },
+      "SystemType": "Physical"
+    },
+    "/redfish/v1/Chassis/chassis": {
+      "@odata.id": "/redfish/v1/Chassis/chassis",
+      "@odata.type": "#Chassis.v1_22_0.Chassis",
+      "Actions": {
+        "#Chassis.Reset": {
+          "@Redfish.ActionInfo": "/redfish/v1/Chassis/chassis/ResetActionInfo",
+          "target": "/redfish/v1/Chassis/chassis/Actions/Chassis.Reset"
+        }
+      },
+      "Assembly": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/Assembly"
+      },
+      "ChassisType": "RackMount",
+      "EnvironmentMetrics": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/EnvironmentMetrics"
+      },
+      "Id": "chassis",
+      "Links": {
+        "ComputerSystems": [
+          {
+            "@odata.id": "/redfish/v1/Systems/system"
+          }
+        ],
+        "ManagedBy": [
+          {
+            "@odata.id": "/redfish/v1/Managers/bmc"
+          }
+        ],
+        "Processors": [],
+        "Processors@odata.count": 0
+      },
+      "Name": "chassis",
+      "NetworkAdapters": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/NetworkAdapters"
+      },
+      "PowerState": "Off",
+      "PowerSubsystem": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/PowerSubsystem"
+      },
+      "Sensors": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/Sensors"
+      },
+      "Status": {
+        "State": "StandbyOffline"
+      },
+      "ThermalSubsystem": {
+        "@odata.id": "/redfish/v1/Chassis/chassis/ThermalSubsystem"
+      }
+    }
+  },
+  "ipmi": "Chassis Power is off\n"
+}
