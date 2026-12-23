@@ -94,6 +94,8 @@ for broken in short blank kernel; do
     no_leftover "壞 image：$name"
 done
 
+# 秒數跟著 CPU 走，GitHub 每次給的機器也可能不同，所以一起印出來
+echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1)"
 head -2 "$DIR/run1" # QEMU 版本和 SHA-256
 grep '^VERSION_ID' "$DIR/run1"
 echo "$RUNS 次開機的範圍（秒），從啟動 QEMU 算：登入提示 $(range login)；Ready $(range Ready)"

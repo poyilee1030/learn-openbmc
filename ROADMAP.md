@@ -90,15 +90,17 @@ cp obmc-phosphor-image-romulus.static.mtd romulus.mtd   # QEMU 會寫回 image�
 
 **內容**
 
-- [ ] `scripts/boot-bmc.sh`：開機、等 Ready、關機，有逾時和清理。可以從 [`scripts/verify-boot.sh`](scripts/verify-boot.sh) 改起
-- [ ] 測試：給一個壞掉的 image，腳本要在時限內失敗，不留下 QEMU process
-- [ ] `docs/baseline.md`：QEMU 版本、image 的 SHA-256 和 `VERSION_ID`、開機到 Ready 的秒數
-- [ ] 同一個 image 開機五次，寫下秒數的範圍，當成之後的容差
+- [x] [`scripts/boot-bmc.sh`](scripts/boot-bmc.sh)：開機、等 Ready、關機，有逾時和清理
+- [x] 測試：給一個壞掉的 image，腳本要在時限內失敗，不留下 QEMU process
+- [x] `docs/baseline.md`：QEMU 版本、image 的 SHA-256 和 `VERSION_ID`、開機到 Ready 的秒數
+- [x] 同一個 image 開機五次，寫下秒數的範圍，當成之後的容差
 
 **驗收標準**
 
-- [ ] 量測端是 BMC：`obmcutil state` 回報 `CurrentBMCState` 是 `Ready`
-- [ ] 量測端是電腦：腳本結束後 `pgrep qemu-system-arm` 找不到殘留
+- [x] 量測端是 BMC：`obmcutil state` 回報 `CurrentBMCState` 是 `Ready`
+- [x] 量測端是電腦：腳本結束後 `pgrep qemu-system-arm` 找不到殘留
+
+**結果：** 數據在 [docs/baseline.md](docs/baseline.md)，教學頁是 [docs/step01.html](docs/step01.html)。
 
 **固定 image：** Jenkins 的 `lastSuccessfulBuild` 每天都會換，基線要記 SHA-256，並自己留一份。
 
@@ -653,11 +655,17 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-22 | Step 1 到 7 用 Romulus | 官方 CI 每次都測它，而且有現成 image |
 | 2026-12-22 | Step 8 起用 `evb-ast2600` | QEMU 有溫度感測器和 EEPROM，device tree 也對得上 |
 | 2026-12-22 | D-Bus 服務先在電腦上做，再進 image | 不用等編譯，改一次幾秒就能測 |
+| 2026-12-23 | `boot-bmc.sh` 可以在 `--` 後面接一個指令，到 Ready 後執行，跑完才關機 | Step 3 起的測試都要一台開著的 BMC，不用各自處理開機和清理 |
+| 2026-12-23 | 開機時間記兩個：從外面量的 Ready，和 systemd 自己記的 multi-user | 從外面量要連 SSH，誤差十幾秒；systemd 記的準得多 |
+| 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著機器走，不同電腦不能直接比 |
 
 ## 後續清單
 
 做某個 step 時發現、但不屬於那個 step 的事，先記在這裡。
 
+- [ ] Step 12：Romulus 的 image 沒有 `systemd-analyze`。要先確認 `evb-ast2600` 有沒有，沒有就改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
+- [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
+- [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

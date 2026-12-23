@@ -54,7 +54,6 @@ jobs:
       - name: Accept
         run: |
           if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
-          nproc; grep -m1 'model name' /proc/cpuinfo
           set -o pipefail
           scripts/accept-step01.sh "$Q" obmc-phosphor-image-romulus.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the image
