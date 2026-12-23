@@ -114,7 +114,7 @@ class BuildImage(unittest.TestCase):
         git(self.upstream, "commit", "-qam", "newer")
         self.work = self.dir / "work"
         self.env = dict(os.environ, FAKE_DIR=str(self.dir), FAKE_BITBAKE="ok",
-                        OPENBMC_URL=str(self.upstream))
+                        OPENBMC_URL=f"file://{self.upstream}")  # 只給路徑的話，git 會不理 --depth
         self.env.pop("ZSH_NAME", None)
 
     def run_script(self, *args, **env):
@@ -232,6 +232,7 @@ class BuildImage(unittest.TestCase):
 
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
+        self.assertIn("devtool modify", self.err)
         self.assertEqual(self.log("bitbake.args"), "")
 
     def test_patch_does_not_apply(self):

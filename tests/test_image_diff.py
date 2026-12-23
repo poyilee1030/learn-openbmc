@@ -301,6 +301,19 @@ class ImageDiff(unittest.TestCase):
             self.assertEqual(self.diff(b=junk), 2, data[:10])
             self.assertIn("junk.mtd", self.err)
 
+    def test_same_junk_on_both_sides(self):
+        # 兩邊壞得一樣，也不能說「相同」
+        for name in ("kernel", "rofs"):
+            images = []
+            for root in (self.a, self.b):
+                image = self.image(root)
+                data = bytearray(image.read_bytes())
+                data[LAYOUT[name] * KIB] ^= 1
+                image.write_bytes(data)
+                images.append(image)
+            self.assertEqual(self.diff(*images), 2, name)
+            self.assertIn(name, self.err)
+
     def test_download_cut_short(self):
         # 前面都是好的，所以只看開頭看不出來
         image = self.image(self.b)

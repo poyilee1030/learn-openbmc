@@ -105,16 +105,16 @@ run() { # run <指令...>：輸出放進 LOG，每分鐘說一次做到哪裡
     JOB=starting
     setsid env --default-signal=INT,QUIT "$@" >> "$LOG" 2>&1 < /dev/null &
     JOB=$!
-    [ $STOP -eq 0 ] || stop $STOP
+    [ "$STOP" -eq 0 ] || stop "$STOP"
     while true; do
         sleep 2 &
         tick=$!
         who=
         wait -n -p who "$JOB" "$tick"
         code=$?
+        kill $tick 2> /dev/null # 不是它叫醒的話，它還在睡
         # 被訊號叫醒時，wait 會把 who 整個拿掉，所以要給預設值
         if [ "${who:-}" = "$JOB" ]; then break; fi
-        kill $tick 2> /dev/null # 被訊號叫醒時，計時的還在睡
         now=$(used_mb)
         [ "$now" -le "$PEAK" ] || PEAK=$now
         if [ $((SECONDS - said)) -ge 60 ]; then
@@ -123,7 +123,7 @@ run() { # run <指令...>：輸出放進 LOG，每分鐘說一次做到哪裡
         fi
     done
     JOB=
-    [ $STOP -eq 0 ] || exit $STOP
+    [ "$STOP" -eq 0 ] || exit "$STOP"
     return $code
 }
 
