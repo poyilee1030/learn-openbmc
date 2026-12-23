@@ -1,4 +1,4 @@
-name: stats
+name: diff
 on:
   push:
     paths: [.github/workflows/demo6-stats.yml]
@@ -6,22 +6,15 @@ permissions: {}
 jobs:
   stats:
     runs-on: ubuntu-24.04
-    permissions: {actions: read}
+    permissions: {actions: read, contents: read}
     steps:
-      - uses: actions/download-artifact@v4
-        with: {name: build-record, path: rec, run-id: 51318772858, github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
         with: {name: romulus-own, path: own, run-id: 51318772858, github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
         with: {name: romulus-image, path: official, run-id: 51301568621, github-token: "${{ github.token }}"}
       - uses: actions/checkout@v5
-        with: {ref: step-6, path: repo}
-      - uses: actions/checkout@v5
         with: {path: demo}
       - shell: bash {0}
         run: |
           sudo apt-get install -y -qq squashfs-tools > /dev/null
-          O=$(find own -name '*.static.mtd'); F=$(find official -name '*.static.mtd')
-          mkdir x; unsquashfs -q -n -o $((4864*1024)) -d x/f $F > /dev/null 2>&1; unsquashfs -q -n -o $((4864*1024)) -d x/o $O > /dev/null 2>&1
-          dd if=$F of=k1 bs=1K skip=512 count=4352 status=none; dd if=$O of=k2 bs=1K skip=512 count=4352 status=none
-          python3 demo/ana.py
+          time python3 demo/image-diff -k demo/image/known-differences official/*.static.mtd own/obmc-phosphor-image-romulus.static.mtd; echo "rc $?"
