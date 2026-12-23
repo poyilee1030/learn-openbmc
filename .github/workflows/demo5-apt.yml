@@ -1,0 +1,9 @@
+name: apt
+on: { push: { branches: [step-5-demo] } }
+permissions: {}
+jobs:
+  apt:
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: sudo apt-get update -qq; echo "@@A $(apt-cache search sdbusplus | wc -l) $(apt-cache search stdexec | wc -l) $(apt-cache search nlohmann-json3-dev | wc -l)"
