@@ -11,6 +11,8 @@
 
 Step 2 不用開 BMC。用 Ubuntu 24.04 的 GCC 13，重跑 `scripts/accept-step02.sh` 應該每一列都一樣，和電腦快慢無關。換了編譯器版本，`threshold/bugs/` 的結果可能不同：錯誤訊息的字會變，新的標準函式庫也可能多抓到一些原本沒人發現的錯。
 
+Step 5 也不用開 BMC。重跑 `scripts/accept-step05.sh`，每一列都應該一樣，和電腦快慢無關。
+
 ## Step 1：開一台 BMC
 
 ### 環境
@@ -309,3 +311,88 @@ BMC 剛到 Ready，各拿一次。次數只算 bmcweb 發出去的：
 | 韌體清單的第一個就是 BMC 的 | Romulus 只有一個，剛好對。有主機的機器還會列出主機的韌體，由別的 daemon 管。自己看程式審查出來的 |
 | `systemctl start` 回來，daemon 就能用了 | 它還要一點時間才會把資料放上 D-Bus。沒等就停下一個，問不到的欄位會算到下一個頭上 |
 | 停掉的 service 會一直停著 | 登記過 D-Bus activation 的，有人找就會再啟動，例如 ObjectMapper |
+
+## Step 5：第一個 D-Bus 服務
+
+### 環境
+
+GitHub Actions `ubuntu-24.04`，GCC 13.3.0、Meson 1.3.2、systemd 255、GoogleTest 1.14.0，都是 Ubuntu 的套件。sdbusplus `69b33d9` 和 stdexec `e3ceb3e` 由 Meson 下載。另外在只有基本系統的 `ubuntu:24.04` container 裡，照教學頁從安裝開始跑過。
+
+### 驗收
+
+| 檢查 | 結果 |
+| --- | --- |
+| 單元測試，一般和開 ASan、UBSan 各一次 | ✅ 各 30 條全過 |
+| `busctl --user introspect` | ✅ `Count`、`Reset`、`Cleared`，和 YAML 相同 |
+| 第一次啟動、`kill -9` 後重啟、換 boot ID 兩次 | ✅ `Count` 是 1、1、2、3 |
+| 從外面改 `Count` | ✅ 被拒絕 |
+| 呼叫 `Reset` | ✅ `Count` 和次數檔都變成 0，重啟後還是 0，下次開機是 1 |
+| `busctl monitor` | ✅ `PropertiesChanged` 說 0，`Cleared` 帶著歸零前的 3 |
+| 次數檔損壞、無法寫入、讀不到 | ✅ 從 1 開始並留下壞掉的、照樣服務、不啟動 |
+| 存檔的順序，用 `strace` 看 | ✅ 寫暫存檔、`fsync`、改名、`fsync` 目錄 |
+| 用 `strace` 讓 `Reset` 途中的 `fsync` 失敗 | ✅ 暫存檔那次回報錯誤，`Count` 不變；目錄那次已經換好了，`Count` 是 0。都和次數檔相同 |
+| 在存檔的五個步驟各砍一次 | ✅ 次數檔裡是 7、7、7、7、8，都是完整的一行，再啟動都是 8 |
+
+重跑方式：在 Actions 頁手動觸發 [Step 5](../.github/workflows/step05.yml)，或在自己的電腦上執行：
+
+```bash
+sudo apt install git g++ meson pkg-config libsystemd-dev libgtest-dev \
+    nlohmann-json3-dev python3-yaml python3-mako python3-inflection \
+    python3-jsonschema dbus strace
+scripts/accept-step05.sh
+```
+
+### 大小和時間
+
+x86-64，`--buildtype=minsize`，再用 `strip` 拿掉除錯資訊：
+
+| 檔案 | byte |
+| --- | --- |
+| `boot-counter` | 72,016 |
+| `libsdbusplus.so`，BMC 上所有服務共用一份 | 1,373,440 |
+
+GitHub 的 4 核心機器：
+
+| 動作 | 秒 |
+| --- | --- |
+| 第一次編譯，含 sdbusplus，不含下載 | 18.0 |
+| 只改 `main.cpp` 再編 | 1.5 |
+| 只改 `counter.cpp` 再編 | 0.9 |
+| `accept-step05.sh` 從頭跑 | 約 50 |
+| 同一個編譯目錄再跑一次 | 約 10 |
+
+**容差：** 都只量了一次。換編譯器或 sdbusplus 的版本就重量，秒數跟著機器走，只看數量級。
+
+### 給 Step 7 的對照
+
+| 項目 | 電腦上 | BMC 上要確認 |
+| --- | --- | --- |
+| bus | 臨時的 session bus | system bus，會管誰可以登記名稱 |
+| 重開機 | 用第二個參數換掉 boot ID | kernel 真的給新的 |
+| `Count` 的型別 | `t`（`uint64`） | 應該相同，這是不用 `size` 的原因 |
+| 斷電 | 只測過 `kill -9` | 可以直接關掉 QEMU |
+
+### 還沒量
+
+- 在自己的電腦上跑。
+- 真的斷電。`kill -9` 時 kernel 還活著，證明不了 `fsync` 有用，只能用 `strace` 確認它有做。
+- 交叉編譯到 ARM 之後的大小。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 照 sdbusplus 的 README 裝套件就夠 | `meson setup` 會過，編譯時才停在 `No module named 'jsonschema'`，要多裝 `python3-jsonschema` |
+| 用 sdbusplus 就要裝 Boost（ROADMAP 記的坑） | 那是編它的範例才需要。當成子專案用時，範例和測試預設不編，沒有 Boost 也編得過 |
+| `busctl` 每台都有 | 它在 `systemd` 套件裡，`ubuntu:24.04` 的 container 沒有裝。一般的 Ubuntu 都有 |
+| 第二支用同一個名稱啟動會失敗 | sdbusplus 的 `request_name()` 會把名稱搶過來，兩支都不報錯，舊的那支還在跑 |
+| method 丟出例外，呼叫的人會收到錯誤 | 只有 YAML 列出的會。其他的會讓整支服務結束，呼叫的人只看到斷線 |
+| `kill -9` 測過，就不怕斷電 | 程式死掉時 kernel 還活著，會把資料寫完。拿掉 `fsync`，單元測試照樣全過，只有用 `strace` 看順序才抓得到 |
+| 隨機的時間點多砍幾次，就會碰到危險的那一刻 | 直接改寫檔案時，檔案是空的時間很短，隨機砍很難碰到。改用 `strace -e inject=write:signal=KILL`，指定砍在哪一步，直接改寫的版本馬上就留下空的檔案 |
+| 存檔的每一步失敗，都能說「沒存成」 | 改名成功之後才失敗的話，檔案已經是新的了。原本照樣丟例外，`Count` 說 7，檔案裡是 0。用 `strace` 讓 `fsync` 失敗重現（自審發現） |
+| 啟動時沒蓋掉損壞的檔案，它就安全了 | 之後的 `Reset` 也會存檔，照樣蓋掉。兩邊改成走同一個函式（自審發現） |
+| 驗收腳本等服務自己結束，不用設時限 | 程式壞掉時它可能一直跑，驗收就卡住，不是顯示 ❌（自審發現） |
+| `timeout` 停得掉 `strace` | 用了 `-o` 的 `strace` 預設不理 SIGTERM，要加 `-I 1`。它結束時還會放著被追蹤的程式繼續跑，要加 `--kill-on-exit` |
+| 按 Ctrl+C，背景的程式也會收到 | bash 讓背景的程式不理 Ctrl+C，外面結束了，裡面還在跑。要放進自己的 process group，離開時整組關掉（自審發現） |
+| 用背景函式跑 `busctl monitor`，`kill $!` 就會停 | 函式放到背景會多一層 shell，只殺到外面那層。舊的 monitor 還在寫，紀錄檔前面多出一堆空的 byte，`grep` 說是 binary file |
+| `char` 比大小，在哪裡都一樣 | 有沒有正負號看 CPU：x86 有，ARM 沒有。檢查「看得見的字元」要上下限都寫，單靠 `> ' '` 在 BMC 上擋不住中文 |
