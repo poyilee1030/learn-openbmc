@@ -34,6 +34,12 @@ scripts/accept-step04.sh qemu-system-arm IMAGE       # Step 4 驗收，約四分
 meson setup build-counter boot-counter && meson test -C build-counter boot-counter   # Step 5 的服務
 scripts/accept-step05.sh                             # Step 5 驗收，約一分鐘。給一個目錄就留著編譯結果，下次約十秒
 python3 tests/test_accept_step05.py                  # 它自己的測試，約五分鐘
+python3 tests/test_build_image.py                    # Step 6 的編譯腳本，用假的 bitbake，約半分鐘
+python3 tests/test_image_diff.py                     # 比對 image 的工具，要先裝 squashfs-tools
+python3 tests/test_accept_step06.py                  # Step 6 驗收腳本自己的測試，約十秒
+scripts/build-image.sh DIR                           # 編 Romulus，第一次好幾個小時。-H 編 Hello World 版
+tools/image-diff IMAGE_A IMAGE_B                     # 拆開兩個 image 比每一個檔案
+scripts/accept-step06.sh qemu-system-arm OFFICIAL OWN HELLO   # Step 6 驗收，約二十分鐘
 ```
 
 ## 慣例
@@ -50,4 +56,7 @@ python3 tests/test_accept_step05.py                  # 它自己的測試，約�
 - `boot-counter/subprojects/*.wrap` 釘的 commit 要和 ROADMAP 對照的那版 openbmc 相同。
 - BMC 上沒有 Python、`timeout` 和 `jq`，`head` 也只收 `-n 1`，不收 `-1`。程式跑在電腦上，BMC 上只用 `busctl` 這類本來就有的指令。
 - image 和 QEMU 執行檔不進 repo。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。
+- 編 image 用的 openbmc commit 在 `image/openbmc.commit`，和官方 Romulus image 的是同一個。要換的話，`step06-build.yml` 的 `OFFICIAL_RUN` 也要換成那個 commit 的官方 image，不然比出來的差異說不出原因。
+- `tools/image-diff` 比出新的差異時，先找出原因，再決定要不要寫進 `image/known-differences`。
+- 不要替使用者關掉 AppArmor 的限制。`image/bitbake.apparmor` 只放行一份 openbmc 裡的 bitbake 和 devtool。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。

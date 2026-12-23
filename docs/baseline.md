@@ -13,6 +13,8 @@ Step 2 不用開 BMC。用 Ubuntu 24.04 的 GCC 13，重跑 `scripts/accept-step
 
 Step 5 也不用開 BMC。重跑 `scripts/accept-step05.sh`，每一列都應該一樣，和電腦快慢無關。
 
+Step 6 起，image 可以自己編。同一個 commit 編出來的內容應該相同，用 `tools/image-diff` 比，不用看秒數。編譯時間只看數量級，它跟著機器、網路和快取走。
+
 ## Step 1：開一台 BMC
 
 ### 環境
@@ -396,3 +398,105 @@ GitHub 的 4 核心機器：
 | 按 Ctrl+C，背景的程式也會收到 | bash 讓背景的程式不理 Ctrl+C，外面結束了，裡面還在跑。要放進自己的 process group，離開時整組關掉（自審發現） |
 | 用背景函式跑 `busctl monitor`，`kill $!` 就會停 | 函式放到背景會多一層 shell，只殺到外面那層。舊的 monitor 還在寫，紀錄檔前面多出一堆空的 byte，`grep` 說是 binary file |
 | `char` 比大小，在哪裡都一樣 | 有沒有正負號看 CPU：x86 有，ARM 沒有。檢查「看得見的字元」要上下限都寫，單靠 `> ' '` 在 BMC 上擋不住中文 |
+
+## Step 6：自己編出 image
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，寫在 [`image/openbmc.commit`](../image/openbmc.commit) |
+| 官方的 image | Jenkins 用同一個 commit 編的 `3.2.0-dev-412-g851a1c4d56`，SHA-256 `f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51301568621)，到 2027-03-23 |
+| 自己編的 image | SHA-256 `23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51364178313)，到 2027-03-23 |
+
+### 編譯時間和磁碟
+
+| 情況 | CPU | 沿用快取 | 分鐘 |
+| --- | --- | --- | --- |
+| 第一次，只有 `evb-ast2600` 的快取 | AMD EPYC 7763 | 3,496 項裡的 1,548 項 | 158 |
+| 什麼都沒改，在另一台重編 | Intel Xeon 6975P-C | 3,496 項裡的 3,470 項 | 4，下載 openbmc 另外算 |
+| 接著編 Hello World 版 | 同上 | 只重做變了的部分 | 8 |
+
+- 都是 6,708 個 task 左右，開了 `rm_work`。
+- **磁碟：** 第一次最多比開始前多用 27 GB。結束時下載的原始碼 12 GB、快取 3.8 GB、編譯目錄 8.7 GB。有完整的快取時只多用 4 GB。
+- **時間花在哪裡：** 四個核心一共算了 603 分鐘。最多的是 `phosphor-dbus-interfaces`（9.5%）、kernel（8.1%）、`cli11`（5.2%）、`qemu-system-native`（4.9%）。最久的一步是 `phosphor-dbus-interfaces` 的 `do_compile`，2,018 秒。
+- **容差：** 時間都只量了一次，只看數量級。
+
+### 驗收
+
+`scripts/accept-step06.sh` 在兩種 QEMU 上各跑一次，八項全過，要 12 到 20 分鐘：
+
+| 檢查 | QEMU 11.0.2（Jenkins 的） | QEMU 8.2.2（Ubuntu 的） |
+| --- | --- | --- |
+| 自己編的到 Ready | ✅ 3 次裡有 3 次 | ✅ 3 次裡有 3 次 |
+| `VERSION_ID` 和官方相同 | ✅ `3.2.0-dev-412-g851a1c4d56` | ✅ 相同 |
+| 登入提示，官方 | 66.9 到 69.4 秒 | 77.5 到 80.1 秒 |
+| 登入提示，自己編的 | ✅ 67.9 到 69.9 秒 | ✅ 77.5 到 78.6 秒 |
+| Ready，官方 | 79.0 到 92.5 秒 | 92.3 到 101.6 秒 |
+| Ready，自己編的 | ✅ 78.1 到 79.3 秒 | ✅ 90.7 到 100.1 秒 |
+| 內容和官方比 | ✅ 名單以外的不同：0 個 | ✅ 0 個 |
+| Step 3 的驗收 | ✅ 5 項全過 | ✅ 5 項全過 |
+| Step 4 的驗收 | ✅ 12 項全過 | ✅ 12 項全過 |
+| Hello World 在 `journalctl` 裡 | ✅ 改過的 1 次，沒改過的 0 次 | ✅ 相同 |
+| Hello World 改到的檔案 | ✅ 只有 `phosphor-bmc-state-manager` | ✅ 相同 |
+| CPU | Intel Xeon Platinum 8573C | AMD EPYC 7763 |
+
+- 兩個 image 輪流開，各三次。時間只能和同一欄的比，兩欄是不同的機器。
+- **容差：** 和 Step 1 一樣，登入提示 2.5 秒、Ready 15 秒，加在官方那三次的範圍前後。
+- 另外照教學頁的指令，在第三台機器（AMD EPYC 9V45）上從頭跑過，也是八項全過，編出來的 SHA-256 相同。
+
+重跑方式：在 Actions 頁手動觸發 [Step 6 build](../.github/workflows/step06-build.yml)，或在自己的電腦上執行（官方的 image 從上面的 artifact 下載）：
+
+```bash
+sudo apt install qemu-system-arm sshpass ipmitool curl squashfs-tools
+scripts/build-image.sh ~/openbmc-lab/build
+scripts/build-image.sh -H ~/openbmc-lab/build
+scripts/accept-step06.sh qemu-system-arm 官方.static.mtd \
+    ~/openbmc-lab/build/romulus.static.mtd ~/openbmc-lab/build/romulus-hello.static.mtd
+```
+
+### 和官方 image 差在哪裡
+
+u-boot、它的設定、可寫區、device tree、initramfs 每個 byte 都相同。根目錄有 2,658 個檔案和目錄，2,613 個相同，沒有多也沒有少，權限和擁有者都一樣。剩下的：
+
+| 檔案 | 差多少 | 原因 | 怎麼知道的 |
+| --- | --- | --- | --- |
+| 40 支程式和函式庫 | 各 23 或 24 byte，只在 build ID 和除錯檔的檢查碼 | 它們引用 phosphor-logging 產生的 `elog-errors.hpp`。產生它的 `elog-gen.py` 用 `os.walk()`，沒有排序，行的順序跟著檔案系統走 | 重編 led-manager、state-manager、watchdog：用快取裡的標頭檔，和 image 裡的每個 byte 相同；換成重新產生的，差 24 byte。其他 37 支是推論 |
+| `phosphor-log-manager`、`phosphor-inventory` | 大部分 | 同上，函式的順序不同。後者的工具是 `pimgen.py` | 讀原始碼，另一台機器重編後順序又變了 |
+| `/usr/lib/os-release` | 6 byte | `BUILD_ID` 是編譯的時間 | 打開看 |
+| `bmcweb` | `.text` 44 byte | 指令的順序和暫存器不同，推論來自官方的編譯環境 | 在另一台 GitHub 機器重編，和自己編的每個 byte 相同 |
+| `libstdc++.so.6` | `.text` 8 byte | 同上，沒有再往下查 | 看那幾個 byte |
+| kernel，解壓縮後 | 24 byte，20 個是 build ID | 同上，沒有再往下查 | 看那幾個 byte |
+| kernel 外面那層解壓縮的程式 | 60 byte，另外少 4 byte 的對齊 | kernel 差那 24 byte，壓縮後就長了 1,324 byte，排在它後面的東西跟著移，寫在程式裡的位址也跟著變 | 每個不同的數字都剛好多 1,320 或 1,324 |
+
+- 在 GitHub 的機器上，換目錄或換機器重編，整個 image 的 SHA-256 都是 `23a6b7fc…`。這是有快取的情況，沿用了大部分的結果。
+- **容差：** 每個檔案最多差幾個 byte 寫在 [`image/known-differences`](../image/known-differences)，超過就算不符合。換 openbmc 的 commit 時，名單要重查。
+
+### 還沒量
+
+- 在自己的筆電上編。做法二（只放行 bitbake）只在 GitHub 的 Ubuntu 24.04 機器上試過，那裡的限制也是預設打開的。
+- 完全沒有快取時的時間。
+- 在 Docker 裡編完整的 image，只試過一個小工具。
+- `libstdc++` 和 kernel 為什麼差那幾個指令。
+- 真的 Romulus 板子。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| Ubuntu 24.04 只能照官方文件，關掉整台電腦的限制 | 寫一份 AppArmor 設定，只放行一份 openbmc 裡的工具就夠 |
+| AppArmor 設定寫 `openbmc/scripts/` 就行 | 那是連結，AppArmor 看的是真正的路徑。`bitbake` 可以，`devtool modify` 被擋 |
+| 在 Docker 裡編，沒有錯誤就是一切正常 | 預設的 seccomp 擋住 user namespace，BitBake 只是安靜地放棄網路隔離。要加 `--security-opt seccomp=unconfined`；`--privileged` 反而又會被 AppArmor 擋住 |
+| 固定 commit，淺的 clone 就夠 | 版本號來自 `git describe`，少了 tag 就算不出來 |
+| 編之前先刪掉舊的 image，才不會拿錯 | 材料都沒變時，BitBake 什麼都不做，也不會把刪掉的放回來。照教學頁的指令原樣跑才發現，一般版和 Hello World 版各編一次時碰不到 |
+| kernel 那一塊差了 411 萬個 byte，是整個不同 | 那是壓縮過的。解開再比，只差 24 個 |
+| 解開 kernel 再比，就比完了 | 外面還有一層解壓縮的程式，和寫著載入位址的標籤，它們也會執行或影響開機。原本 kernel 差一點就只說 kernel，把這兩個蓋過去了（自審發現） |
+| 記下「有人要求停」就夠了 | 訊號剛好在兩個指令中間來時，腳本照樣開始編好幾個小時，編完才停（自審發現） |
+| 每一步都設時限，加起來就不會超過上限 | 320、60、60 分鐘，總共可以超過 360。快取要在第一次編完就存，不能等到最後（自審發現） |
+| `bitbake` 失敗時說明 AppArmor 就夠 | 先用 `-H` 的話，是 `devtool modify` 先被擋，只看到「devtool 失敗」（自審發現） |
+| 同一個 commit 編出來的程式會一樣 | 有兩支工具沒有排序，42 個檔案跟著變。看總共差幾個 byte 看不出來，要看差在哪一段 |
+| workflow 的 `run:` 寫 `指令 \| tee 檔案`，失敗時會停 | GitHub 預設的 shell 沒有 `pipefail`，要寫 `shell: bash` 才有 |
+| `row "$(...)" $?` 傳的是前一個指令的結果 | `$(...)` 先執行，`$?` 變成它的結束碼。失敗的檢查顯示成 ✅，寫測試時抓到 |
+| `wait -n -p who` 之後 `who` 一定有值 | 被訊號打斷時它會被清掉，配上 `set -u` 腳本就死了 |

@@ -1,0 +1,169 @@
+#!/bin/bash
+# 從原始碼編出 Romulus 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
+#
+#   scripts/build-image.sh [-H] 目錄
+#
+#   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
+#   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
+#
+# 編好的 image 是 目錄/romulus.static.mtd，-H 的是 目錄/romulus-hello.static.mtd。
+# 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
+# 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
+#
+# 不會改你電腦的設定。Ubuntu 24.04 預設擋住 bitbake，做法見 docs/step06.html。
+#
+# 結束碼：0 = 編好了，1 = 沒編成，2 = 用法或環境有問題，130、143 = 被 INT、TERM 中斷
+set -u
+
+RECIPE=phosphor-state-manager
+NAME=romulus
+usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+bad_env() { echo "$*" >&2; exit 2; }
+
+while getopts H opt; do
+    case $opt in
+        H) NAME=romulus-hello ;;
+        *) usage ;;
+    esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 1 ] || usage
+IMAGE_DIR=$(cd "$(dirname "$0")/../image" && pwd) || exit 2
+COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2
+# bitbake 的設定檔要絕對路徑
+mkdir -p "$1" || bad_env "建不出目錄：$1"
+WORK=$(cd "$1" && pwd) || exit 2
+SOURCE=$WORK/openbmc
+LOG=$WORK/$NAME.log
+command -v git > /dev/null || bad_env "找不到 git，要裝哪些套件見 docs/step06.html"
+
+# --- 原始碼 ---
+if [ ! -e "$SOURCE" ]; then
+    echo "下載 openbmc" >&2
+    # 要完整的 clone，不能加 --depth：image 的版本號由 git describe 算，要有 tag 和中間的歷史。
+    # 先放在別的名稱，好了才改名，下載到一半的才不會被當成已經有了
+    rm -rf "$SOURCE.part"
+    if ! { git clone -q --no-checkout "${OPENBMC_URL:-https://github.com/openbmc/openbmc.git}" "$SOURCE.part" &&
+        git -C "$SOURCE.part" checkout -q --detach "$COMMIT" && mv "$SOURCE.part" "$SOURCE"; }; then
+        rm -rf "$SOURCE.part"
+        bad_env "openbmc 下載失敗"
+    fi
+fi
+[ "$(git -C "$SOURCE" rev-parse HEAD)" = "$COMMIT" ] ||
+    bad_env "$SOURCE 不在 ${COMMIT:0:10}。要編它的話，先執行 git -C $SOURCE checkout $COMMIT"
+# 有改過的檔案時，編出來的就不是那個 commit 了
+[ -z "$(git -C "$SOURCE" status --porcelain)" ] || bad_env "$SOURCE 裡有改過的檔案，用 git status 看是哪些"
+BUILD=$SOURCE/build/romulus
+for append in "$BUILD"/workspace/appends/*.bbappend; do
+    [ ! -e "$append" ] || bad_env "還有用 devtool 改到一半的：$(basename "$append" .bbappend)。先收掉：devtool reset"
+done
+
+# --- 編譯環境 ---
+# setup 會讀沒設定的變數，set -u 之下會直接結束
+set +u
+cd "$SOURCE" || exit 2
+# shellcheck source=/dev/null
+. ./setup romulus > /dev/null || bad_env "setup romulus 失敗"
+set -u
+# auto.conf 是 bitbake 留給腳本寫的設定檔，你自己的 local.conf 不會被動到
+cat > "$BUILD/conf/auto.conf" << END || exit 2
+# 由 scripts/build-image.sh 產生，每次都會重寫
+# 編完一個 recipe 就刪掉它的中間檔案，不然磁碟要多好幾倍
+INHERIT += "rm_work"
+DL_DIR = "$WORK/downloads"
+SSTATE_DIR = "$WORK/sstate"
+# 記錄「內容相同、可以沿用」的資料庫，要和快取放在一起，搬到別台時才有用
+BB_HASHSERVE_DB_DIR = "$WORK/sstate"
+END
+
+# --- 跑一個指令，邊跑邊記磁碟 ---
+JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid
+STOP=0
+stop() { # stop <結束碼>：請正在跑的停下來。bitbake 收到 INT 會先等手上的做完，再按一次才會馬上停
+    STOP=$1
+    case $JOB in
+        "") exit "$STOP" ;;
+        starting) ;; # 還不知道 pid，run 拿到之後會再叫一次
+        *) kill -INT -- "-$JOB" 2> /dev/null ;;
+    esac
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+HELLO=
+cleanup() {
+    [ -z "$HELLO" ] || devtool reset $RECIPE >> "$LOG" 2>&1
+}
+trap cleanup EXIT
+
+used_mb() { df -BM --output=used "$WORK" | tail -n 1 | tr -dc 0-9; }
+BEFORE=$(used_mb)
+PEAK=$BEFORE
+run() { # run <指令...>：輸出放進 LOG，每分鐘說一次做到哪裡
+    local tick said=$SECONDS now code who
+    # setsid 讓它自成一組，Ctrl+C 不會直接打到，由上面的 stop 送一次就好
+    # env --default-signal：背景的指令預設不理 INT，要改回來
+    JOB=starting
+    setsid env --default-signal=INT,QUIT "$@" >> "$LOG" 2>&1 < /dev/null &
+    JOB=$!
+    [ "$STOP" -eq 0 ] || stop "$STOP"
+    while true; do
+        sleep 2 &
+        tick=$!
+        who=
+        wait -n -p who "$JOB" "$tick"
+        code=$?
+        kill $tick 2> /dev/null # 不是它叫醒的話，它還在睡
+        # 被訊號叫醒時，wait 會把 who 整個拿掉，所以要給預設值
+        if [ "${who:-}" = "$JOB" ]; then break; fi
+        now=$(used_mb)
+        [ "$now" -le "$PEAK" ] || PEAK=$now
+        if [ $((SECONDS - said)) -ge 60 ]; then
+            said=$SECONDS
+            echo "$(date +%T) 磁碟多用了 $(((PEAK - BEFORE) / 1024)) GB，$(grep -oE 'Running (setscene )?task [0-9]+ of [0-9]+' "$LOG" | tail -n 1)" >&2
+        fi
+    done
+    JOB=
+    [ "$STOP" -eq 0 ] || exit "$STOP"
+    return $code
+}
+
+give_up() {
+    # devtool 也會先跑 bitbake，所以兩種失敗都要看
+    if grep -q 'User namespaces are not usable by BitBake' "$LOG"; then
+        bad_env "bitbake 要用 user namespace，被 Ubuntu 的 AppArmor 擋下來了。
+這支腳本不會替你改設定。docs/step06.html 有四種做法：在 GitHub 上編、只放行 bitbake、放在 Docker 裡、整台電腦關掉限制"
+    fi
+    grep -E '^ERROR' "$LOG" | head -n 10 >&2
+    echo "$1。全部的紀錄在 $LOG" >&2
+    exit 1
+}
+
+rm -f "$WORK/$NAME.static.mtd" "$WORK/$NAME.txt" # 舊的不能留著，不然沒編成時會被當成新的
+: > "$LOG"
+START=$SECONDS
+
+if [ $NAME = romulus-hello ]; then
+    HELLO=1
+    run devtool modify $RECIPE || give_up "devtool modify 失敗"
+    git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/hello.patch" 2>> "$LOG" || give_up "hello.patch 套不上去"
+fi
+
+OUTPUT=$BUILD/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd
+# 這裡不能先刪掉 OUTPUT。材料沒變時 bitbake 什麼都不做，不會發現檔案不見了，也就不會補回來
+run bitbake obmc-phosphor-image || give_up "bitbake 失敗"
+[ -s "$OUTPUT" ] || give_up "bitbake 說成功，卻找不到 $OUTPUT"
+# 先放在別的名稱，複製到一半被中斷時才不會留下壞的
+if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.static.mtd"; }; then
+    bad_env "複製 image 失敗"
+fi
+
+{
+    echo "commit: $COMMIT"
+    echo "版本: $(git -C "$SOURCE" describe --dirty)"
+    echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)，$(nproc) 核心"
+    echo "時間: $(((SECONDS - START) / 60)) 分鐘"
+    echo "磁碟: 最多比開始前多用了 $(((PEAK - BEFORE) / 1024)) GB"
+    sed -n 's/.*Sstate summary: Wanted \([0-9]*\) Local \([0-9]*\) .*/沿用的快取: \2 項，總共需要 \1 項/p' "$LOG" | tail -n 1
+    echo "image: $WORK/$NAME.static.mtd"
+    echo "SHA-256: $(sha256sum < "$WORK/$NAME.static.mtd" | cut -d' ' -f1)"
+} | tee "$WORK/$NAME.txt"

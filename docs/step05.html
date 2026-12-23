@@ -63,7 +63,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><span class="off">Step 6 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><a href="step06.html">Step 6 →</a></nav>
 
 <header>
 <span class="badge">Step 5</span>
@@ -549,7 +549,7 @@ done</pre></div>
 <details><summary>暫存檔為什麼要和次數檔放在同一個目錄，不放 <code>/tmp</code>？</summary><p><code>rename()</code> 不能跨檔案系統，而 <code>/tmp</code> 常常是另一個。跨過去就只能複製，複製到一半斷電，又是半個檔案。</p></details>
 <details><summary>在每一步砍掉程式都沒事，為什麼還不能說「斷電也沒事」？</summary><p><code>kill</code> 只殺掉程式，kernel 還活著，會把手上的資料寫完。斷電時 kernel 手上的資料也沒了，那才是 <code>fsync</code> 要擋的情況。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><span class="off">Step 6 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><a href="step06.html">Step 6 →</a></nav>
 </div>
 </body>
 </html>

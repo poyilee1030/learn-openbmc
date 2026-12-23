@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""scripts/build-image.sh 的測試：用一個假的 openbmc repo 和假的 bitbake，約半分鐘跑完，不連網路。
+
+在 repo 根目錄執行：python3 tests/test_build_image.py
+"""
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RECIPE = "phosphor-state-manager"
+
+# 假的 setup。和真的一樣要用 source 執行、會 cd 到編譯目錄，也會讀沒設定的變數（ZSH_NAME）
+SETUP = """
+if [ -z "$ZSH_NAME" ] && [ "$1" = romulus ]; then
+    export PATH="$PWD/bin:$PATH"
+    mkdir -p build/romulus/conf
+    cd build/romulus
+fi
+"""
+
+# 假的 bitbake。FAKE_BITBAKE：
+#   ok       產生 image，內容是這次用到的原始碼    fail    印出 ERROR，結束碼 1
+#   userns   和 Ubuntu 24.04 擋下來時說的一樣     nothing 說成功，但沒有 image
+#   hang     一直跑，收到 INT 才停
+BITBAKE = r"""#!/bin/bash
+echo "$*" >> "$FAKE_DIR/bitbake.args"
+cp conf/auto.conf "$FAKE_DIR/auto.conf"
+echo "NOTE: Sstate summary: Wanted 3000 Local 2900 Mirrors 0 Missed 100 Current 0 (96% match, 0% complete)"
+echo "NOTE: Running task 41 of 6000 (/x/quilt.bb:do_compile)"
+case $FAKE_BITBAKE in
+    ok | nothing) ;;
+    fail) echo "ERROR: Task (/x/zlib.bb:do_fetch) failed with exit code '1'"; exit 1 ;;
+    userns) echo "ERROR: User namespaces are not usable by BitBake, possibly due to AppArmor."; exit 1 ;;
+    hang) trap 'echo stopped > "$FAKE_DIR/stopped"; exit 1' INT; echo $$ > "$FAKE_DIR/running"
+        while true; do sleep 0.1; done ;;
+esac
+out=tmp/deploy/images/romulus
+mkdir -p $out
+inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null)
+# 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
+if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
+    echo "$inputs" > $out/obmc-phosphor-image-romulus.static.mtd
+    echo "$inputs" > tmp/stamp
+fi
+exit 0
+"""
+
+# 假的 devtool：modify 拿出原始碼，reset 收掉。和真的一樣，已經拿出來過就不肯再拿一次
+DEVTOOL = r"""#!/bin/bash
+echo "$*" >> "$FAKE_DIR/devtool.args"
+case $1 in
+    modify)
+        [ ! -e "workspace/sources/$2" ] || exit 1
+        [ -z "$FAKE_MODIFY" ] || exit 1
+        # 它自己會先跑 bitbake，所以被擋下來時也是它先說
+        [ "$FAKE_BITBAKE" != userns ] || { echo "ERROR: User namespaces are not usable by BitBake"; exit 1; }
+        mkdir -p "workspace/sources/$2" workspace/appends
+        touch "workspace/appends/$2_git.bbappend"
+        cd "workspace/sources/$2" && git init -q && printf 'one\ntwo\nthree\n' > main.cpp ;;
+    reset) rm -rf "workspace/sources/$2" "workspace/appends/$2_git.bbappend" ;;
+esac
+"""
+
+PATCH = """diff --git a/main.cpp b/main.cpp
+--- a/main.cpp
++++ b/main.cpp
+@@ -1,3 +1,4 @@
+ one
++Hello World
+ two
+ three
+"""
+
+
+def git(where, *args):
+    env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null")
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=where, env=env,
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+class BuildImage(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        repo = self.dir / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        (repo / "image").mkdir()
+        shutil.copy(ROOT / "scripts/build-image.sh", repo / "scripts")
+        (repo / "image/hello.patch").write_text(PATCH)
+        self.repo = repo
+        self.script = repo / "scripts/build-image.sh"
+        self.upstream = self.dir / "upstream"
+        (self.upstream / "bin").mkdir(parents=True)
+        (self.upstream / "setup").write_text(SETUP)
+        for name, text in (("bitbake", BITBAKE), ("devtool", DEVTOOL)):
+            (self.upstream / "bin" / name).write_text(text)
+            (self.upstream / "bin" / name).chmod(0o755)
+        (self.upstream / "version").write_text("pinned\n")
+        (self.upstream / ".gitignore").write_text("build\n")
+        git(self.upstream, "init", "-q")
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-qm", "pinned")
+        git(self.upstream, "tag", "-am", "x", "3.2.0-dev")
+        self.pin = git(self.upstream, "rev-parse", "HEAD")
+        (repo / "image/openbmc.commit").write_text(self.pin + "\n")
+        # 上游之後又往前走了，不能編到新的
+        (self.upstream / "version").write_text("newer\n")
+        git(self.upstream, "commit", "-qam", "newer")
+        self.work = self.dir / "work"
+        self.env = dict(os.environ, FAKE_DIR=str(self.dir), FAKE_BITBAKE="ok",
+                        OPENBMC_URL=f"file://{self.upstream}")  # 只給路徑的話，git 會不理 --depth
+        self.env.pop("ZSH_NAME", None)
+
+    def run_script(self, *args, **env):
+        done = subprocess.run([self.script, *args], env=dict(self.env, **env), capture_output=True, text=True,
+                              timeout=60)
+        self.out, self.err = done.stdout, done.stderr
+        return done.returncode
+
+    def log(self, name):
+        path = self.dir / name
+        return path.read_text() if path.exists() else ""
+
+    def field(self, name):
+        return next(line.split(": ", 1)[1] for line in self.out.splitlines() if line.startswith(name + ": "))
+
+    def test_builds_the_pinned_commit(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+        self.assertEqual(self.field("commit"), self.pin)
+        self.assertEqual(self.log("bitbake.args"), "obmc-phosphor-image\n")
+        self.assertEqual(self.log("devtool.args"), "")
+
+    def test_keeps_the_tags_for_the_version_number(self):
+        # image 的 VERSION_ID 由 git describe 算，少了 tag 就變成只有 commit 編號
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertTrue(self.field("版本").startswith("3.2.0-dev"), self.out)
+
+    def test_reports_time_cores_and_disk(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertRegex(self.field("CPU"), rf"{os.cpu_count()} 核心")
+        self.assertRegex(self.field("時間"), r"^\d+ 分鐘$")
+        self.assertRegex(self.field("磁碟"), r"\d+ GB")
+        self.assertRegex(self.field("沿用的快取"), r"2900 .*3000")
+        self.assertRegex(self.field("SHA-256"), r"^[0-9a-f]{64}$")
+        self.assertEqual((self.work / "romulus.txt").read_text(), self.out)
+
+    def test_keeps_downloads_and_cache_outside_the_build_directory(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        conf = self.log("auto.conf")
+        self.assertIn(f'DL_DIR = "{self.work}/downloads"', conf)
+        self.assertIn(f'SSTATE_DIR = "{self.work}/sstate"', conf)
+        self.assertIn('INHERIT += "rm_work"', conf)
+
+    def test_relative_directory(self):
+        done = subprocess.run([self.script, "work"], cwd=self.dir, env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f'DL_DIR = "{self.work}/downloads"', self.log("auto.conf"))
+
+    def test_second_run_needs_no_network(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual(self.run_script(self.work, OPENBMC_URL="/nowhere"), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+
+    def test_clone_fails(self):
+        self.assertEqual(self.run_script(self.work, OPENBMC_URL="/nowhere"), 2)
+        # 下載到一半的不能留著，不然下次會被當成已經有了
+        self.assertFalse((self.work / "openbmc").exists())
+
+    def test_other_commit_is_checked_out(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        git(self.work / "openbmc", "checkout", "-q", "HEAD~0")
+        git(self.work / "openbmc", "commit", "-q", "--allow-empty", "-m", "mine")
+        mine = git(self.work / "openbmc", "rev-parse", "HEAD")
+        self.assertEqual(self.run_script(self.work), 2)
+        self.assertIn(self.pin[:10], self.err)
+        self.assertEqual(git(self.work / "openbmc", "rev-parse", "HEAD"), mine)
+
+    def test_local_changes(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        (self.work / "openbmc/version").write_text("mine\n")
+        self.assertEqual(self.run_script(self.work), 2)
+        self.assertEqual((self.work / "openbmc/version").read_text(), "mine\n")
+
+    def test_build_fails(self):
+        self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="fail"), 1)
+        self.assertIn("zlib.bb:do_fetch", self.err)
+        self.assertFalse((self.work / "romulus.static.mtd").exists())
+
+    def test_old_image_does_not_survive_a_failed_build(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="fail"), 1)
+        self.assertFalse((self.work / "romulus.static.mtd").exists())
+
+    def test_success_without_an_image(self):
+        self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="nothing"), 1)
+
+    def test_user_namespaces_are_blocked(self):
+        # 是電腦的設定，不是編譯失敗。要說有哪些選擇，不能自己去改
+        self.assertEqual(self.run_script(self.work, FAKE_BITBAKE="userns"), 2)
+        self.assertIn("AppArmor", self.err)
+        self.assertIn("step06.html", self.err)
+        self.assertEqual(self.run_script("-H", self.work, FAKE_BITBAKE="userns"), 2)
+        self.assertIn("AppArmor", self.err)
+
+    def test_hello(self):
+        self.assertEqual(self.run_script("-H", self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus-hello.static.mtd").read_text(),
+                         "pinned\none\nHello World\ntwo\nthree\n")
+        self.assertFalse((self.work / "romulus.static.mtd").exists())
+
+    def test_plain_build_after_hello_is_plain(self):
+        self.assertEqual(self.run_script("-H", self.work), 0, self.err)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+        self.assertIn("Hello World", (self.work / "romulus-hello.static.mtd").read_text())
+
+    def test_hello_twice(self):
+        self.assertEqual(self.run_script("-H", self.work), 0, self.err)
+        self.assertEqual(self.run_script("-H", self.work), 0, self.err)
+
+    def test_hello_cleans_up_after_a_failed_build(self):
+        self.assertEqual(self.run_script("-H", self.work, FAKE_BITBAKE="fail"), 1)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+
+    def test_devtool_fails(self):
+        self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
+        self.assertIn("devtool modify", self.err)
+        self.assertEqual(self.log("bitbake.args"), "")
+
+    def test_patch_does_not_apply(self):
+        (self.repo / "image/hello.patch").write_text(PATCH.replace(" two", " 2"))
+        self.assertEqual(self.run_script("-H", self.work), 1)
+        self.assertEqual(self.log("bitbake.args"), "")
+
+    def test_your_own_devtool_work_is_not_touched(self):
+        # 還有自己改到一半的 recipe 時，編出來的就不是官方的原始碼，也不能替人收掉
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        workspace = self.work / "openbmc/build/romulus/workspace"
+        for args in ((), ("-H",)):
+            (workspace / "appends").mkdir(parents=True, exist_ok=True)
+            (workspace / "appends/bmcweb_git.bbappend").write_text("mine")
+            (workspace / "sources/bmcweb").mkdir(parents=True, exist_ok=True)
+            self.assertEqual(self.run_script(*args, self.work), 2)
+            self.assertIn("bmcweb", self.err)
+            self.assertTrue((workspace / "appends/bmcweb_git.bbappend").exists())
+        self.assertNotIn("reset", self.log("devtool.args"))
+
+    def interrupt(self, which, *args):
+        process = subprocess.Popen([self.script, *args, self.work], env=dict(self.env, FAKE_BITBAKE="hang"),
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(process.kill)
+        for _ in range(200):
+            if self.log("running"):
+                break
+            time.sleep(0.05)
+        process.send_signal(which)
+        process.communicate(timeout=15)
+        self.assertEqual(self.log("stopped"), "stopped\n")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(self.log("running")), 0)
+        return process.returncode
+
+    def test_ctrl_c_stops_bitbake(self):
+        self.assertEqual(self.interrupt(signal.SIGINT), 130)
+
+    def test_terminate_stops_bitbake(self):
+        self.assertEqual(self.interrupt(signal.SIGTERM), 143)
+
+    def test_ctrl_c_cleans_up_hello(self):
+        self.assertEqual(self.interrupt(signal.SIGINT, "-H"), 130)
+        self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
+
+    def test_terminate_between_two_commands(self):
+        # 這時候沒有在跑的 bitbake 可以停。不能記下來就算了，接著再編好幾個小時
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "git").write_text(f"""#!/bin/bash
+[[ " $* " != *" apply "* ]] || {{ echo $PPID > "$FAKE_DIR/applying"; sleep 1; }}
+exec {shutil.which("git")} "$@"
+""")
+        (bin_dir / "git").chmod(0o755)
+        process = subprocess.Popen([self.script, "-H", self.work], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   env=dict(self.env, PATH=f"{bin_dir}:{self.env.get('PATH', os.environ['PATH'])}"))
+        self.addCleanup(process.kill)
+        for _ in range(200):
+            if self.log("applying"):
+                break
+            time.sleep(0.05)
+        process.send_signal(signal.SIGTERM)
+        process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 143)
+        self.assertEqual(self.log("bitbake.args"), "")
+        self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
+
+    def test_usage(self):
+        for args in ((), ("-x", self.work), (self.work, "extra")):
+            self.assertEqual(self.run_script(*args), 2, args)
+            self.assertIn("build-image.sh", self.err)
+
+
+class RealFiles(unittest.TestCase):
+    """repo 裡真的那兩個檔案"""
+
+    def test_commit_is_a_full_hash(self):
+        # 短的編號和分支名稱都可能在之後指到別的地方
+        self.assertRegex((ROOT / "image/openbmc.commit").read_text(), r"\A[0-9a-f]{40}\n\Z")
+
+    def test_patch_prints_hello_world(self):
+        added = [line for line in (ROOT / "image/hello.patch").read_text().splitlines() if line.startswith("+")]
+        self.assertTrue(any("Hello World" in line for line in added))
+
+
+if __name__ == "__main__":
+    unittest.main()

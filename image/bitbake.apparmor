@@ -1,0 +1,10 @@
+# Ubuntu 24.04 的 AppArmor 不讓一般程式建立 user namespace。這份設定只放行一份 openbmc 裡的
+# bitbake 和 devtool，其他程式照樣擋住。用法見 docs/step06.html，@OPENBMC@ 要換成那份 openbmc 的路徑
+abi <abi/4.0>,
+include <tunables/global>
+
+# flags=(unconfined)：除了下面這一條，不多管它們做什麼，和沒有這份設定時一樣。
+# 路徑要寫實際的位置：最上層的 bitbake 和 scripts 是連結，AppArmor 看的是它指到的地方
+profile openbmc-bitbake @OPENBMC@/upstream-layers/{openembedded-core/scripts,bitbake/bin}/* flags=(unconfined) {
+  userns,
+}
