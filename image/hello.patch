@@ -1,0 +1,21 @@
+diff --git a/bmc_state_manager_main.cpp b/bmc_state_manager_main.cpp
+index a0afe87..bba0ed6 100644
+--- a/bmc_state_manager_main.cpp
++++ b/bmc_state_manager_main.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "bmc_state_manager.hpp"
+ 
++#include <phosphor-logging/lg2.hpp>
+ #include <sdbusplus/bus.hpp>
+ 
+ using BMCState = sdbusplus::server::xyz::openbmc_project::state::BMC;
+@@ -23,6 +24,8 @@ int main()
+ 
+     bus.request_name(BMCState::interface);
+ 
++    lg2::info("Hello World");
++
+     while (true)
+     {
+         bus.process_discard();

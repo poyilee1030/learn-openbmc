@@ -3,61 +3,36 @@ on:
   push:
     paths: [.github/workflows/demo6-userns.yml]
 permissions: {}
+concurrency: {group: demo-userns, cancel-in-progress: true}
 jobs:
   t:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        way: [profile, docker]
+    timeout-minutes: 20
+    permissions: {contents: read}
     steps:
+      - uses: actions/checkout@v5
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 > /dev/null
-          mkdir -p ~/openbmc-lab && cd ~/openbmc-lab && git init -q openbmc && cd openbmc
+          mkdir -p ~/bb && cd ~/bb && git init -q openbmc && cd openbmc
           git fetch -q --depth 1 https://github.com/openbmc/openbmc.git 851a1c4d5605b765f46a49ae054e1ff898a803fe && git checkout -q FETCH_HEAD
+      - run: |
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake; sudo aa-status | grep -A3 openbmc
           sysctl kernel.apparmor_restrict_unprivileged_userns
-          cat > ~/userns.py <<'E'
-          import os,sys
-          sys.path.insert(0, sys.argv[1]+"/bitbake/lib")
-          import bb.utils
-          u=os.getuid()
-          net=lambda: open("/proc/self/net/dev").read().count(":")
-          before=net()
-          try: bb.utils.disable_network()
-          except Exception as e: print("exception",e)
-          print("uid",u,"->",os.getuid(), "OK" if u==os.getuid() else "BLOCKED"); print("interfaces",before,"->",net())
-          E
-          python3 ~/userns.py $PWD
-      - if: matrix.way == 'none'
+      - timeout-minutes: 5
         run: |
-          cd ~/openbmc-lab/openbmc && . setup romulus > /dev/null; rc=0; bitbake quilt-native 2>&1 | tail -20 || rc=$?; echo rc ${PIPESTATUS[0]} $rc
-      - if: matrix.way == 'profile'
+          cd ~/bb/openbmc && . setup romulus > /dev/null
+          bitbake quilt-native > ~/1.log 2>&1 < /dev/null; echo "rc $?"; tail -6 ~/1.log; ps axZ | grep -i bitbake | cut -c1-150 | head -5
+      - timeout-minutes: 8
         run: |
-          D=~/openbmc-lab/openbmc
-          sudo tee /etc/apparmor.d/openbmc-bitbake <<E
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile openbmc-bitbake $D/{scripts,upstream-layers/bitbake/bin}/* flags=(unconfined) {
-            userns,
-          }
-          E
-          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
-          cd $D && . setup romulus > /dev/null
-          bitbake quilt-native 2>&1 | tail -12
-          timeout 300 devtool modify quilt-native < /dev/null 2>&1 | tail -8; bitbake quilt-native 2>&1 | tail -4
-          sysctl kernel.apparmor_restrict_unprivileged_userns; python3 ~/userns.py $D
-          sudo rm /etc/apparmor.d/openbmc-bitbake; sudo apparmor_parser -R /dev/stdin <<< "profile openbmc-bitbake flags=(unconfined) { userns, }" && echo removed
-          bitbake -k m4-native 2>&1 | grep -i namespace
-      - if: matrix.way == 'docker'
+          cd ~/bb/openbmc && . setup romulus > /dev/null
+          (sleep 200; ps axfZ | cut -c1-170 | tail -40) &
+          timeout 300 devtool modify quilt-native > ~/2.log 2>&1 < /dev/null; echo "rc $?"; cut -c1-300 ~/2.log | tail -20
+      - if: always()
         run: |
-          docker --version
-          docker build -q -t obmc-build - <<'E'
-          FROM ubuntu:24.04
-          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 xz-utils python3 locales ca-certificates && locale-gen en_US.UTF-8
-          ENV LANG=en_US.UTF-8
-          E
-          for o in "" "--security-opt seccomp=unconfined" "--security-opt apparmor=unconfined" "--security-opt seccomp=unconfined --security-opt apparmor=unconfined" "--security-opt seccomp=unconfined --security-opt systempaths=unconfined" "--cap-add SYS_ADMIN" "--privileged"; do
-            echo "== [$o]"; docker run --rm $o -v $HOME:$HOME -u $(id -u):$(id -g) obmc-build python3 $HOME/userns.py ~/openbmc-lab/openbmc || true
-          done
+          D=~/bb/openbmc
+          unshare -Urn true; echo "unshare from a normal shell: $?"
+          sudo apparmor_parser -R /etc/apparmor.d/openbmc-bitbake && sudo rm /etc/apparmor.d/openbmc-bitbake; echo "removed $?"; sudo aa-status | grep openbmc
+          cd $D && . setup romulus > /dev/null; bitbake --kill-server; rm -rf tmp/sanity* cache/sanity*; ls conf cache tmp | head -40
+          timeout 120 bitbake -p > ~/3.log 2>&1 < /dev/null; echo "rc $?"; grep -i namesp ~/3.log
