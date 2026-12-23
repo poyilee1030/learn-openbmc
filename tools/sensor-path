@@ -91,24 +91,29 @@ class Qemu:
         self.run("qom-set", **self.sensor, value=round(degrees * 1000))
 
 
+def login(command, password):
+    """在 BMC 上執行 command，回傳還在跑的 process。"""
+    # 選項的理由見 scripts/boot-bmc.sh。-e：密碼從環境變數拿，用 -p 的話別人用 ps 就看得到
+    ssh = ["sshpass", "-e", "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
+           "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
+           "-o", "ConnectTimeout=20", "root@127.0.0.1"]
+    try:
+        return subprocess.Popen([*ssh, command], env={**os.environ, "SSHPASS": password}, text=True, bufsize=1,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass") from None
+
+
 class Bmc:
     """在 BMC 上讀一個值。SSH 連線一直開著，送一個空行就讀一次：每次重新連要好幾秒，量不出快慢。"""
 
     def __init__(self, command, convert, password):
         self.convert = convert
-        # 選項的理由見 scripts/boot-bmc.sh。-e：密碼從環境變數拿，用 -p 的話別人用 ps 就看得到
-        ssh = ["sshpass", "-e", "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
-               "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
-               "-o", "ConnectTimeout=20", "root@127.0.0.1"]
-        try:
-            # echo "$(...)"：不管成功還是失敗，一次剛好回一行
-            self.process = subprocess.Popen([*ssh, f'while read -r _; do echo "$({command} 2>&1)"; done'],
-                                            env={**os.environ, "SSHPASS": password}, text=True, bufsize=1,
-                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        except FileNotFoundError:
-            raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass") from None
+        # echo "$(...)"：不管成功還是失敗，一次剛好回一行
+        self.process = login(f'while read -r _; do echo "$({command} 2>&1)"; done', password)
 
-    def read(self):
+    def line(self):
+        """執行一次，回傳 BMC 說的那一行。"""
         try:
             # 直接寫，不經過 Python 的緩衝區。留在裡面的話，對方不在時，程式結束那一刻才會出錯
             os.write(self.process.stdin.fileno(), b"\n")
@@ -117,6 +122,10 @@ class Bmc:
             line = ""
         if not line:
             raise NoAnswer(" ".join(self.process.stderr.read().split()) or "SSH 斷線了")
+        return line
+
+    def read(self):
+        line = self.line()
         try:
             value = self.convert(line)
         except (ValueError, IndexError):
@@ -137,16 +146,22 @@ class Redfish:
         login = base64.b64encode(f"root:{password}".encode()).decode()
         self.headers = {"Authorization": f"Basic {login}", "Accept": "application/json"}
 
-    def read(self):
+    def page(self):
+        """感測器那一頁的 JSON。"""
         try:
             self.connection.request("GET", REDFISH, headers=self.headers)
             response = self.connection.getresponse()
             body = response.read()
             if response.status != 200:
                 raise (NotThere if response.status == 404 else NoAnswer)(f"GET {REDFISH} 回 {response.status}")
-            reading = json.loads(body)["Reading"]
-        except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+            page = json.loads(body)
+            page["Reading"]  # 每一顆感測器都有，沒有的話就不是這一頁
+            return page
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
             raise NoAnswer(f"GET {REDFISH}：{error!r}") from None
+
+    def read(self):
+        reading = self.page()["Reading"]
         if not isinstance(reading, (int, float)):
             raise NotThere(f"GET {REDFISH} 的 Reading 是 null")
         return float(reading)

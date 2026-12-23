@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""餵一段溫度給 BMC，錄下每個警告什麼時候開始、什麼時候解除，再和 Step 2 的函式庫比。
+
+每個溫度在 QEMU 裡設好之後，等 D-Bus 的 Value 變成它，再看三件事：
+  D-Bus     dbus-sensors 送出的 ThresholdAsserted，後面是改溫度之後幾秒
+  函式庫    同一份門檻、同一段溫度，threshold-replay 怎麼判斷
+  Redfish   感測器的 Status.Health，要和 D-Bus 的警告一致
+
+    meson setup build threshold && meson compile -C build
+    scripts/boot-bmc.sh -M ast2600-evb IMAGE -- tools/alarm-trace 79.5 80 78 77.5 90 87.5 70
+
+門檻不是寫在這裡，是問 entity-manager 的，所以兩邊用的一定是同一份。
+溫度後面可以加「:秒」，只停那麼久，不等 BMC 看到，例如 95:0.1。它的事件和下一個等得到的溫度一起比。
+一開始會先降到 25 度，讓兩邊都從沒有警告開始。
+
+結束碼：0 = 每一個溫度都相同，1 = 有不同，2 = 問不到，或用法有問題
+
+QEMU 的控制 socket 和密碼和 tools/sensor-path 相同。需要 sshpass。
+"""
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import unicodedata
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+START = 25.0  # 從這裡開始，要在每一個門檻都不會警告的地方
+SETTLE = 5  # 狀態已經變了，事件最多再等幾秒。兩個走不同的連線
+
+DAEMON = "xyz.openbmc_project.HwmonTempSensor"
+SENSOR = "/xyz/openbmc_project/sensors/temperature/QEMU_Temp"
+# 介面給空的，就是一次拿全部。Value 和警告在同一個回答裡，才不會一個是新的、一個是舊的
+READ = f"busctl --json=short call {DAEMON} {SENSOR} org.freedesktop.DBus.Properties GetAll s ''"
+LISTEN = f"""busctl --json=short monitor --match "type='signal',path='{SENSOR}'" """
+CONFIG = ("busctl --json=short call xyz.openbmc_project.EntityManager /xyz/openbmc_project/inventory "
+          "org.freedesktop.DBus.ObjectManager GetManagedObjects")
+
+LEVELS = ("Warning", "Critical", "PerformanceLoss", "SoftShutdown", "HardShutdown")  # 照 Severity 的數字
+KEYS = ("Severity", "Direction", "Value", "Hysteresis")
+
+
+def load(name):
+    """拿 tools/ 裡另一支工具來用。檔名沒有 .py，import 找不到，所以要自己指定。"""
+    loader = SourceFileLoader(name.replace("-", "_"), str(HERE / name))
+    module = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+sensor_path = load("sensor-path")
+NoAnswer = sensor_path.NoAnswer
+
+
+# --- 門檻 ---
+
+def thresholds(password):
+    """entity-manager 說的門檻，一個一個 dict，和 JSON 裡寫的相同。只是數字都變成小數，Severity 也是 0.0。"""
+    line = sensor_path.Bmc(CONFIG, None, password).line()
+    try:
+        objects = json.loads(line)["data"][0]
+    except (ValueError, KeyError, IndexError):
+        raise NoAnswer(f"問不到 entity-manager 的設定：{line}") from None
+    found = {}
+    for path, interfaces in objects.items():
+        for interface, properties in interfaces.items():
+            number = re.search(r"\.Thresholds(\d+)$", interface)
+            if path.endswith("/QEMU_Temp") and number:
+                found[int(number[1])] = {key: properties[key]["data"] for key in KEYS if key in properties}
+    if not found:
+        raise NoAnswer("這顆感測器沒有設門檻。image 要是 Step 9 之後的")
+    return [found[number] for number in sorted(found)]
+
+
+def describe(threshold):
+    """給人看的一行。欄位不對的時候照樣印，原因由函式庫和 dbus-sensors 去說。"""
+    severity, value = threshold.get("Severity"), threshold.get("Value")
+    high = threshold.get("Direction") == "greater than"
+    if severity not in range(len(LEVELS)) or not isinstance(value, (int, float)):
+        return " ".join(f"{key}={text}" for key, text in threshold.items())
+    name = f"{LEVELS[int(severity)]}Alarm{'High' if high else 'Low'}"
+    if "Hysteresis" not in threshold:
+        return f"{name:<18} 到 {value:g} 度開始，沒寫 Hysteresis"
+    away = threshold["Hysteresis"]
+    return f"{name:<18} 到 {value:g} 度開始，" + (f"低於 {value - away:g}" if high else f"高於 {value + away:g}") + " 度解除"
+
+
+def replay(program, configs, readings):
+    """把同一份設定和溫度餵給函式庫。回傳每個溫度的事件，它不收這份設定就回傳 None。"""
+    arguments = [",".join(f"{key}={value}" for key, value in config.items()) for config in configs]
+    try:
+        done = subprocess.run([program, *arguments], input="".join(f"{r:g}\n" for r in readings), text=True,
+                              capture_output=True)
+    except OSError as error:
+        raise NoAnswer(f"函式庫跑不起來：{error}\n先編好它：meson setup build threshold && meson compile -C build，"
+                       "或用 -r 說它在哪裡") from None
+    if done.returncode == 1:
+        return None
+    lines = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) != len(readings) + 1:
+        raise NoAnswer(f"{program} 的結束碼是 {done.returncode}：{done.stderr.strip()}")
+    return [re.findall(r"(\w+Alarm\w+) (開始|解除)", line) for line in lines[:-1]]
+
+
+# --- BMC ---
+
+class Events(threading.Thread):
+    """一直聽這顆感測器的 signal，記下收到的時間。"""
+
+    def __init__(self, password):
+        super().__init__(daemon=True)
+        self.process = sensor_path.login(LISTEN, password)
+        self.heard = []  # (時間, 警告的名稱, 開始或解除)
+        self.values = 0  # 聽到幾次 Value 變了
+        self.state = {}
+        self.start()
+
+    def run(self):
+        for line in self.process.stdout:
+            now = time.monotonic()
+            try:
+                message = json.loads(line)
+                member, data = message["member"], message["payload"]["data"]
+            except (ValueError, KeyError):
+                continue
+            if member == "ThresholdAsserted":
+                # 感測器名稱、介面、哪一個警告、開始還是解除、當時的溫度
+                _, _, alarm, on, _ = data
+                self.heard.append((now, alarm, "開始" if on else "解除"))
+                self.state[alarm] = on
+            elif member == "PropertiesChanged" and "Value" in data[1]:
+                self.values += 1
+
+    def check(self):
+        if self.process.poll() is not None:
+            raise NoAnswer("聽 signal 的連線斷了：" + " ".join(self.process.stderr.read().split()))
+
+
+class Board:
+    """改溫度，等 D-Bus 變成它。"""
+
+    def __init__(self, options, password):
+        self.qemu = sensor_path.Qemu(options.qmp)
+        self.properties = sensor_path.Bmc(READ, None, password)
+        self.redfish = sensor_path.Redfish(options.https_port, password)
+        self.events = Events(password)
+        self.timeout = options.timeout
+
+    def set(self, degrees):
+        """回傳 kernel 會讀到的那一格。"""
+        self.qemu.set(degrees)
+        return math.floor(self.qemu.read() / sensor_path.STEP) * sensor_path.STEP
+
+    def read(self):
+        """D-Bus 現在的溫度，和每一個警告是不是開著。"""
+        line = self.properties.line()
+        try:
+            data = {name: entry["data"] for name, entry in json.loads(line)["data"][0].items()}
+            return data["Value"], {name: on for name, on in data.items() if re.fullmatch(r"\w+Alarm(High|Low)", name)}
+        except (ValueError, KeyError, IndexError):
+            raise NoAnswer(f"D-Bus 上讀不到這顆感測器：{line}") from None
+
+    def wait(self, reading):
+        """等到 D-Bus 是這個溫度，回傳警告的狀態。dbus-sensors 讀到新的值時，馬上就比門檻，
+        做完才回答別人，所以同一個回答裡的警告也是新的。"""
+        deadline = time.monotonic() + self.timeout
+        while True:
+            value, alarms = self.read()
+            if value == reading:
+                return alarms
+            if time.monotonic() > deadline:
+                raise NoAnswer(f"等了 {self.timeout:g} 秒，D-Bus 還是 {value} 度，該是 {reading:g} 度。"
+                               "用 tools/sensor-path 看是停在哪一層")
+            time.sleep(sensor_path.PAUSE)
+
+    def catch_up(self, alarms):
+        """等聽到的事件追上讀到的狀態。"""
+        deadline = time.monotonic() + SETTLE
+        while any(self.events.state.get(name, False) != on for name, on in alarms.items()):
+            self.events.check()
+            if time.monotonic() > deadline:
+                raise NoAnswer(f"D-Bus 上的警告是 {alarms}，但聽到的事件不是這樣。可能漏聽了")
+            alarms = self.read()[1]  # 設定有問題時，警告會一直來回跳，要拿新的來比
+            time.sleep(0.01)
+
+    def reset(self):
+        """降到沒有警告的溫度，順便確定已經聽得到 signal：剛連上時送的會漏掉，所以改到聽見為止。"""
+        deadline = time.monotonic() + self.timeout + 20  # 登入最多 20 秒
+        for number in range(1000):
+            alarms = self.wait(self.set(START - number % 2))
+            self.events.check()
+            if self.events.values and number % 2 == 0:
+                break
+            if time.monotonic() > deadline:
+                raise NoAnswer("聽不到 D-Bus 的 signal")
+            time.sleep(0.2)
+        if any(alarms.values()):
+            raise NoAnswer(f"降到 {START:g} 度還有警告：{'、'.join(name for name, on in alarms.items() if on)}")
+        self.events.heard.clear()
+        self.events.state.clear()
+
+
+def health(alarms):
+    """這些警告在 Redfish 上該是什麼。照 bmcweb 的 sensor_utils.hpp：critical 優先，其他三種它不看。"""
+    on = [name for name, state in alarms.items() if state]
+    for level in ("Critical", "Warning"):
+        if any(name.startswith(level) for name in on):
+            return level
+    return "OK"
+
+
+# --- 印出來 ---
+
+def pad(text, width):
+    """中文字佔兩格，str.ljust() 只算一格。"""
+    return text + " " * (width - sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text))
+
+
+def show(cells, end=""):
+    print("  ".join(pad(cell, width) for cell, width in zip(cells, (16, 6, 31, 23, 0))).rstrip() + end, flush=True)
+
+
+def trace(board, curve, configs, program):
+    readings = []
+    board.reset()
+    for target, _ in curve:
+        # 先算好每個溫度會讀成幾度：QEMU 存成 1/256 度，kernel 再捨去到 0.5 度
+        readings.append(math.floor(math.trunc(target * 256) / 256 / sensor_path.STEP) * sensor_path.STEP)
+    said = replay(program, configs, readings)
+    if said is None:
+        print("函式庫不收這份設定，所以下面只有 D-Bus 的")
+    print()
+    show(("設定", "讀到", "D-Bus 的警告", "函式庫", "Redfish"))
+
+    different = []  # D-Bus 和函式庫不同的溫度
+    wrong = 0  # Redfish 和 D-Bus 不同的次數
+    total = count = 0
+    before = "OK"
+    group = []  # 還沒比的函式庫事件：只停一下子的，要和後面等得到的一起比
+    alarms = {}
+    for number, ((target, hold), reading) in enumerate(zip(curve, readings)):
+        began = time.monotonic()
+        actual = board.set(target)
+        if actual != reading:
+            raise NoAnswer(f"設 {target:g} 度，kernel 讀到的是 {actual:g} 度，不是算出來的 {reading:g} 度")
+        mine = said[number] if said else []
+        group += mine
+        status, heard = "", []
+        if hold is not None:
+            time.sleep(max(0.0, began + hold - time.monotonic()))
+            verdict = "  和下一個等得到的一起比"
+        else:
+            alarms = board.wait(reading)
+            board.catch_up(alarms)
+            heard, board.events.heard[:] = board.events.heard[:], []
+            verdict = ""
+            if said is None or [event[1:] for event in heard] != group:
+                verdict = "  ← 不同"
+                different.append(target)
+            count += len(heard)
+            total += len(group)
+            group = []
+            status, fine = follow(board, reading, alarms, before, began)
+            before = health(alarms)
+            if not fine:
+                wrong += 1
+        # 一個事件一行，溫度只印在第一行
+        left = [f"{alarm} {what} {at - began:.2f} 秒" for at, alarm, what in heard]
+        right = [f"{alarm} {what}" for alarm, what in mine]
+        name = f"{target:g}" + ("" if hold is None else f" 停 {hold:g} 秒")
+        for line in range(max(1, len(left), len(right))):
+            show((name if line == 0 else "", f"{reading:g}" if line == 0 else "",
+                  left[line] if line < len(left) else "", right[line] if line < len(right) else "",
+                  status if line == 0 else ""), verdict if line == 0 else "")
+    print()
+    waited = sum(hold is None for _, hold in curve)
+    print(f"{waited} 個溫度，" + (f"{len(different)} 個不同" if different else "每一個都相同")
+          + f"。D-Bus {count} 個事件" + (f"，函式庫 {total} 個" if said else ""))
+    print(f"Redfish 有 {wrong} 次和 D-Bus 不同" if wrong else "Redfish 每一次都和 D-Bus 相同")
+    return 1 if different or wrong else 0
+
+
+def follow(board, reading, alarms, before, began):
+    """等 Redfish 跟上 D-Bus。回傳要印的字，和對不對。"""
+    expected = health(alarms)
+    deadline = time.monotonic() + board.timeout
+    while True:
+        page = board.redfish.page()
+        status = page.get("Status", {})
+        if (page["Reading"], status.get("Health"), status.get("State")) == (reading, expected, "Enabled"):
+            return expected + (f" {time.monotonic() - began:.2f} 秒" if expected != before else ""), True
+        if time.monotonic() > deadline:
+            return f"{status.get('Health')} {status.get('State')} {page['Reading']} 度  不同，該是 {expected}", False
+        time.sleep(sensor_path.PAUSE)
+
+
+# --- 命令列 ---
+
+def point(text):
+    """「95」或「95:0.1」。"""
+    degrees, colon, hold = text.partition(":")
+    if colon and not 0 <= float(hold) <= 60:
+        raise argparse.ArgumentTypeError("「:」後面是停幾秒，0 到 60")
+    return sensor_path.temperature(degrees), float(hold) if colon else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("curve", nargs="+", type=point, metavar="溫度[:秒]", help="攝氏，照順序餵")
+    parser.add_argument("-r", "--replay", default=HERE.parent / "build/threshold-replay", help="函式庫編出來的程式，預設 build/threshold-replay")
+    parser.add_argument("-d", "--default-hysteresis", type=sensor_path.temperature, metavar="度",
+                        help="設定裡沒寫 Hysteresis 時，當成這個數字再給函式庫。dbus-sensors 的溫度感測器是 2.55")
+    parser.add_argument("-q", "--qmp", default=os.environ.get("BMC_QMP"), help="QEMU 的控制 socket，預設用 BMC_QMP")
+    parser.add_argument("-t", "--timeout", type=sensor_path.seconds, default=30, help="每一次最多等幾秒，預設 %(default)s")
+    parser.add_argument("--https-port", type=int, default=2443, help="Redfish 的 port，預設 %(default)s")
+    options = parser.parse_args()
+    if options.curve[-1][1] is not None:
+        parser.error("最後一個溫度不能只停一下子，要等得到，前面的事件才有地方比")
+    password = os.environ.get("BMC_PASSWORD", "0penBmc")
+    try:
+        if not options.qmp:
+            raise NoAnswer("不知道 QEMU 的控制 socket 在哪裡。用 scripts/boot-bmc.sh -M ast2600-evb IMAGE -- bash 開機，"
+                           "在那個 shell 裡執行")
+        configs = thresholds(password)
+        print("門檻：")
+        for config in configs:
+            print(f"  {describe(config)}")
+        if options.default_hysteresis is not None:
+            configs = [{"Hysteresis": options.default_hysteresis} | config for config in configs]
+            print(f"沒寫 Hysteresis 的，給函式庫時當成 {options.default_hysteresis:g} 度")
+        return trace(Board(options, password), options.curve, configs, options.replay)
+    except NoAnswer as error:
+        print(f"問不到：{error}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        # 和 tools/sensor-path 一樣：工具自己壞掉算問不到，不能變成「有不同」
+        traceback.print_exc()
+        sys.exit(2)
