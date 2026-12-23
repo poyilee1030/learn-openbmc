@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""meta-learn 這個 layer 的檢查：不用 bitbake，不到一秒。編不編得過、跑起來對不對，由 step07-build.yml 確認。
+"""meta-learn 這個 layer 的檢查：不用 bitbake，不到一秒。編不編得過、跑起來對不對，由 step07-build.yml 和 step08-build.yml 確認。
 
 在 repo 根目錄執行：python3 tests/test_meta_learn.py（要有完整的 git 歷史）
 """
 import configparser
+import json
 import re
 import subprocess
 import unittest
@@ -13,6 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LAYER = ROOT / "meta-learn"
 RECIPE = LAYER / "recipes-learn/boot-counter/boot-counter_git.bb"
+PHOSPHOR = LAYER / "recipes-phosphor"
+BOARD = PHOSPHOR / "configuration/entity-manager/qemu-ast2600-evb.json"
+LEDS = PHOSPHOR / "leds/phosphor-led-manager/led-group-config.json"
+STATE = PHOSPHOR / "state/phosphor-state-manager_%.bbappend"
 INTERFACE = ROOT / "boot-counter/yaml/io/github/poyilee1030/BootCounter.interface.yaml"
 
 
@@ -87,6 +92,50 @@ class Unit(unittest.TestCase):
     def test_comes_back_and_starts_at_boot(self):
         self.assertEqual(unit()["Service"]["Restart"], "always")
         self.assertEqual(unit()["Install"]["WantedBy"], "multi-user.target")
+
+
+class Evb(unittest.TestCase):
+    """Step 8：evb-ast2600 的設定，加在 openbmc 自己的 recipe 上"""
+
+    APPENDS = {PHOSPHOR / "configuration/entity-manager_%.bbappend": BOARD,
+               PHOSPHOR / "leds/phosphor-led-manager_%.bbappend": LEDS}
+
+    def test_each_file_is_installed(self):
+        for append, config in self.APPENDS.items():
+            text = append.read_text()
+            self.assertIn('FILESEXTRAPATHS:prepend:evb-ast2600 := "${THISDIR}/${BPN}:"', text)
+            self.assertEqual(config.parent.name, append.name.split("_")[0], "BPN 是 recipe 的名稱，目錄要相同")
+            self.assertEqual([path.name for path in config.parent.iterdir()], [config.name])
+            self.assertIn(f'SRC_URI:append:evb-ast2600 = " file://{config.name}"', text)
+            self.assertIn(f"${{UNPACKDIR}}/{config.name}", text)
+
+    def test_nobody_waits_for_a_power_control_that_never_comes(self):
+        # 指到 /dev/null 就是 systemd 的 mask。名稱差一個字就遮不到，BMC 又會停在 NotReady
+        text = STATE.read_text()
+        unit = "${systemd_system_unitdir}/mapper-wait@-org-openbmc-control-power0.service"
+        self.assertIn(f"ln -s /dev/null ${{D}}{unit}\n", text)
+        self.assertIn(f'FILES:${{PN}}-chassis:append:evb-ast2600 = " {unit}"', text.splitlines())
+
+    def test_romulus_does_not_change(self):
+        # layer 是兩個 machine 共用的。Romulus 也有一份同名的 led-group-config.json，只要搜尋的目錄
+        # 沒有限定，它拿到的就是這裡這一份空的，燈就都不見了（自審發現）
+        for append in (*self.APPENDS, STATE):
+            for line in append.read_text().splitlines():
+                if re.match(r"\w[\w:${}-]*(\(\)| [?+:.]*=)", line):
+                    self.assertRegex(line, r":evb-ast2600( :?=|\(\) \{)")
+
+    def test_sensor_is_where_qemu_has_one(self):
+        # QEMU 的 hw/arm/aspeed.c 和 kernel 的 aspeed-ast2600-evb.dts 都寫 bus 8、位址 0x4d
+        board = json.loads(BOARD.read_text())
+        self.assertEqual(board["Probe"], "TRUE")
+        self.assertEqual(board["Exposes"],
+                         [{"Address": "0x4d", "Bus": 8, "Name": "QEMU Temp", "Type": "TMP75"}])
+
+    def test_leds(self):
+        # 這塊板子沒有 LED，所以每一組都是空的。bmc_booted 和 power_on 是 systemd 開機、開電源時會去點的，
+        # 少了的話，那些服務會失敗
+        groups = {group["group"]: group["members"] for group in json.loads(LEDS.read_text())["leds"]}
+        self.assertEqual(groups, {"bmc_booted": [], "power_on": []})
 
 
 if __name__ == "__main__":

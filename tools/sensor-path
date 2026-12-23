@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""看一顆溫度感測器的值，從 QEMU 裡的硬體一路走到 Redfish。
+
+不給溫度：四層各讀一次，看是不是同一個值
+給溫度：在 QEMU 裡改成那個溫度，等每一層都看到新的值，並印出各等了幾秒。給好幾個就依序改
+
+    scripts/boot-bmc.sh -M ast2600-evb IMAGE -- tools/sensor-path 42 25 61.5
+
+剛開好機時，感測器要過幾秒才會出現，給溫度時會等它。
+這顆感測器 0.5 度一格，往下捨去：設 42.3 度，每一層都該是 42 度。
+
+結束碼：0 = 每一層都對，1 = 有一層的值不對，或等到最後還是舊的，2 = 有一層問不到，或用法有問題
+
+QEMU 的控制 socket 由 scripts/boot-bmc.sh 放在環境變數 BMC_QMP。
+密碼放在環境變數 BMC_PASSWORD，沒設就用 OpenBMC 的預設值 0penBmc。需要 sshpass。
+"""
+import argparse
+import base64
+import http.client
+import json
+import math
+import os
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+# 感測器在哪裡。前兩個是硬體和 kernel 的名稱：I2C bus 8、位址 0x4d。
+# 後兩個由 meta-learn 的 qemu-ast2600-evb.json 裡的 Name 決定，空白換成底線
+SYSFS = "/sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input"
+DBUS = ("xyz.openbmc_project.HwmonTempSensor /xyz/openbmc_project/sensors/temperature/QEMU_Temp "
+        "xyz.openbmc_project.Sensor.Value Value")
+REDFISH = "/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp"
+
+# device tree 寫它是 national,lm75，所以 kernel 的 lm75 驅動只看 9 個 bit，一格 0.5 度
+STEP = 0.5
+PAUSE = 0.05  # 問完一次停多久再問。一直問的話，BMC 的 CPU 都花在回答我們
+
+
+class NoAnswer(Exception):
+    """問不到。和「值不對」是兩回事，所以結束碼也不同。"""
+
+
+class NotThere(NoAnswer):
+    """那一層有回答，只是還沒有這顆感測器。剛開好機時，等一下就會有。"""
+
+
+class Qemu:
+    """QEMU 的控制介面 QMP：在 socket 上一行一個 JSON。"""
+
+    def __init__(self, path):
+        try:
+            connection = socket.socket(socket.AF_UNIX)
+            connection.settimeout(5)
+            connection.connect(path)
+        except OSError as error:
+            raise NoAnswer(f"連不上 QEMU 的控制 socket {path}：{error}") from None
+        self.stream = connection.makefile("rw")
+        try:
+            self.stream.readline()  # QEMU 先打招呼，說自己的版本
+        except OSError:
+            raise NoAnswer("連上了 QEMU 的控制 socket，但它沒有打招呼。它一次只理一個人，可能有別的程式正在用") from None
+        self.run("qmp_capabilities")  # 規定要先送這個，才肯收別的
+        # QEMU 裡的東西排成一棵樹，每個有路徑。編號會隨 QEMU 版本不同，所以用型別找
+        parent = "/machine/unattached"
+        found = [item["name"] for item in self.run("qom-list", path=parent) if item["type"] == "child<tmp105>"]
+        if len(found) != 1:
+            raise NoAnswer(f"QEMU 裡有 {len(found)} 顆 tmp105，要剛好一顆。開機時要加 -M ast2600-evb")
+        self.sensor = {"path": f"{parent}/{found[0]}", "property": "temperature"}
+
+    def run(self, command, **arguments):
+        try:
+            self.stream.write(json.dumps({"execute": command, "arguments": arguments}) + "\n")
+            self.stream.flush()
+            while True:
+                answer = json.loads(self.stream.readline())
+                if "error" in answer:
+                    raise NoAnswer(f"QEMU 不肯做 {command}：{answer['error']['desc']}")
+                if "return" in answer:  # 不是的話就是 event，QEMU 隨時會送
+                    return answer["return"]
+        except (OSError, ValueError) as error:
+            raise NoAnswer(f"QEMU 沒有回答 {command}：{error}") from None
+
+    def read(self):
+        return self.run("qom-get", **self.sensor) / 1000  # QEMU 的單位是千分之一度
+
+    def set(self, degrees):
+        self.run("qom-set", **self.sensor, value=round(degrees * 1000))
+
+
+class Bmc:
+    """在 BMC 上讀一個值。SSH 連線一直開著，送一個空行就讀一次：每次重新連要好幾秒，量不出快慢。"""
+
+    def __init__(self, command, convert, password):
+        self.convert = convert
+        # 選項的理由見 scripts/boot-bmc.sh。-e：密碼從環境變數拿，用 -p 的話別人用 ps 就看得到
+        ssh = ["sshpass", "-e", "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
+               "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
+               "-o", "ConnectTimeout=20", "root@127.0.0.1"]
+        try:
+            # echo "$(...)"：不管成功還是失敗，一次剛好回一行
+            self.process = subprocess.Popen([*ssh, f'while read -r _; do echo "$({command} 2>&1)"; done'],
+                                            env={**os.environ, "SSHPASS": password}, text=True, bufsize=1,
+                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except FileNotFoundError:
+            raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass") from None
+
+    def read(self):
+        try:
+            # 直接寫，不經過 Python 的緩衝區。留在裡面的話，對方不在時，程式結束那一刻才會出錯
+            os.write(self.process.stdin.fileno(), b"\n")
+            line = self.process.stdout.readline().strip()
+        except OSError:
+            line = ""
+        if not line:
+            raise NoAnswer(" ".join(self.process.stderr.read().split()) or "SSH 斷線了")
+        try:
+            value = self.convert(line)
+        except (ValueError, IndexError):
+            raise NotThere(line) from None
+        if not math.isfinite(value):  # dbus-sensors 讀不到硬體時，會放 nan
+            raise NotThere(line)
+        return value
+
+
+class Redfish:
+    """用 HTTPS 拿 JSON。和 tools/bmc-status 一樣不檢查憑證，只適合自己電腦裡的 QEMU。"""
+
+    def __init__(self, port, password):
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        self.connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=60)
+        login = base64.b64encode(f"root:{password}".encode()).decode()
+        self.headers = {"Authorization": f"Basic {login}", "Accept": "application/json"}
+
+    def read(self):
+        try:
+            self.connection.request("GET", REDFISH, headers=self.headers)
+            response = self.connection.getresponse()
+            body = response.read()
+            if response.status != 200:
+                raise (NotThere if response.status == 404 else NoAnswer)(f"GET {REDFISH} 回 {response.status}")
+            reading = json.loads(body)["Reading"]
+        except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+            raise NoAnswer(f"GET {REDFISH}：{error!r}") from None
+        if not isinstance(reading, (int, float)):
+            raise NotThere(f"GET {REDFISH} 的 Reading 是 null")
+        return float(reading)
+
+
+class Watch(threading.Thread):
+    """一直讀某一層，直到它是 expected。三層各一條執行緒，才不會互相等。"""
+
+    def __init__(self, layer, expected, began, deadline):
+        super().__init__(daemon=True)  # 還卡在讀取時，不要擋住整支程式結束
+        self.layer, self.expected, self.began, self.deadline = layer, expected, began, deadline
+        self.value = self.error = self.seconds = None
+        self.missing = False
+
+    def run(self):
+        self.missing = False
+        try:
+            while True:
+                self.value = self.layer.read()
+                if self.correct():
+                    self.seconds = time.monotonic() - self.began
+                    return
+                if time.monotonic() > self.deadline:
+                    return
+                time.sleep(PAUSE)
+        except NoAnswer as error:
+            self.error, self.missing = str(error), isinstance(error, NotThere)
+        except Exception as error:  # 沒料到的回答。留著上一次讀到的值，會變成「值不對」
+            self.error = repr(error)
+
+    def correct(self):
+        # 只容許浮點數的誤差。差一格就是不對
+        return self.value is not None and abs(self.value - self.expected) < 0.001
+
+
+def check(qemu, layers, target, timeout):
+    """target 是 None 就只讀一次。回傳結束碼。"""
+    timed = False
+    if target is not None:
+        old = qemu.read()
+        qemu.set(target)
+    began = time.monotonic()
+    hardware = qemu.read()  # QEMU 存成 1/256 度，所以可能和設的差一點點
+    expected = math.floor(hardware / STEP) * STEP
+    if target is not None:
+        timed = math.floor(old / STEP) * STEP != expected
+        print(f"設成 {target:g} 度，每一層都該是 {expected:g} 度" + ("" if timed else "（和改之前相同，看不出幾秒）"))
+    print(f"{'QEMU':<9}{hardware:g} 度")
+
+    end = began + timeout
+    watches = {name: Watch(layer, expected, began, began if target is None else end) for name, layer in layers.items()}
+    for watch in watches.values():
+        watch.start()
+    code = 0
+    for name, watch in watches.items():
+        # 多等一下：時限到的時候可能剛好問到一半
+        watch.join(max(0.0, end - time.monotonic()) + 2)
+        # 還在讀就是卡住了，就算之前回答過舊的值，也不能說它「不同」
+        if watch.error or watch.is_alive():
+            code = 2
+            print(f"{name:<9}問不到", flush=True)
+            print(f"{name} 問不到：{watch.error or f'{timeout:g} 秒內沒有回答'}", file=sys.stderr)
+        elif not watch.correct():
+            code = max(code, 1)
+            print(f"{name:<9}{watch.value:g} 度  不同，該是 {expected:g} 度")
+        else:
+            print(f"{name:<9}{watch.value:g} 度" + (f"  {watch.seconds:.2f} 秒" if timed else ""))
+    return code
+
+
+class FirstRead(Watch):
+    """讀到第一個值為止。BMC 到了 Ready 之後，感測器還要幾秒才會出現在 D-Bus 上。"""
+
+    def correct(self):
+        return True
+
+    def run(self):
+        while True:
+            self.error = None
+            super().run()
+            if not self.missing or time.monotonic() > self.deadline:
+                return
+            time.sleep(0.5)
+
+
+def warm_up(layers, timeout):
+    """每一層先讀一次。連線要花時間，不能算在第一個溫度的秒數裡；有一層問不到，也不要動到溫度。"""
+    now = time.monotonic()
+    watches = {name: FirstRead(layer, None, now, now + timeout) for name, layer in layers.items()}
+    for watch in watches.values():
+        watch.start()
+    end = time.monotonic() + timeout
+    for name, watch in watches.items():
+        watch.join(max(0.0, end - time.monotonic()) + 2)
+        if watch.error or watch.is_alive():
+            raise NoAnswer(f"{name}，{watch.error or f'{timeout:g} 秒內沒有回答'}")
+
+
+def temperature(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("要給溫度，例如 42.5")
+    return value
+
+
+def seconds(text):
+    value = float(text)
+    if not 0 < value <= 3600:
+        raise argparse.ArgumentTypeError("要大於 0，最多 3600")
+    return value
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("target", nargs="*", type=temperature, metavar="溫度", help="攝氏，-128 到 127.999")
+    parser.add_argument("-q", "--qmp", default=os.environ.get("BMC_QMP"), help="QEMU 的控制 socket，預設用 BMC_QMP")
+    parser.add_argument("-t", "--timeout", type=seconds, default=30, help="每一次最多等幾秒，預設 %(default)s")
+    parser.add_argument("--https-port", type=int, default=2443, help="Redfish 的 port，預設 %(default)s")
+    options = parser.parse_args()
+    password = os.environ.get("BMC_PASSWORD", "0penBmc")
+    try:
+        if not options.qmp:
+            raise NoAnswer("不知道 QEMU 的控制 socket 在哪裡。用 scripts/boot-bmc.sh -M ast2600-evb IMAGE -- bash 開機，"
+                           "在那個 shell 裡執行")
+        qemu = Qemu(options.qmp)
+        layers = {
+            "sysfs": Bmc(f"cat {SYSFS}", lambda line: int(line) / 1000, password),
+            "D-Bus": Bmc(f"busctl get-property {DBUS}", lambda line: float(line.split()[1]), password),
+            "Redfish": Redfish(options.https_port, password),
+        }
+        if not options.target:
+            return check(qemu, layers, None, options.timeout)
+        warm_up(layers, options.timeout)
+        code = 0
+        for target in options.target:
+            code = max(code, check(qemu, layers, target, options.timeout))
+            if code == 2:
+                break  # 那一層可能還卡在讀取，再問會拿到上一次的回答
+        return code
+    except NoAnswer as error:
+        print(f"問不到：{error}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        # Python 沒接住的例外，結束碼是 1，在這裡會被看成「值不對」。工具自己壞掉算問不到
+        traceback.print_exc()
+        sys.exit(2)

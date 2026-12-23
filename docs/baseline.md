@@ -632,3 +632,120 @@ scripts/accept-step07.sh qemu-system-arm ~/openbmc-lab/build/romulus.static.mtd 
 | 比兩個字串相等，就能確認結果 | 上面那個 `awk` 壞掉時兩邊都是空的，空的等於空的，驗收顯示 ✅。改成數有幾行符合 |
 | 少了工具，一開始就會說 | `ipmitool` 只有前幾步的驗收才用到，要開完五十分鐘的機才知道。開頭就檢查（自審發現） |
 | GitHub 的步驟寫了 `if:`，前面失敗也會跑 | 沒有寫 `!cancelled()` 之類的，GitHub 會自動加上「前面都成功」。編了幾小時才失敗，快取就沒存到（自審發現） |
+
+## Step 8：一顆感測器，從硬體走到 Redfish
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6、7 相同 |
+| machine | `evb-ast2600`，QEMU 用 `-M ast2600-evb`，記憶體 1 GiB、兩顆 CPU |
+| image | SHA-256 `e8a20e4ebf7b06dbde6068822a57909658f82cb2795be2edb20074c48444f23b`。簽章的私鑰每次編譯都不同，所以重編的 SHA-256 也會不同 |
+
+留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51427644439)，到 2027-03-24。
+
+### 編譯時間
+
+| 情況 | CPU | 分鐘 | 沿用的快取 |
+| --- | --- | --- | --- |
+| 第一次編 `evb-learn`，只有 Romulus 的快取 | Intel Xeon 6975P-C | 41 | 3382 項裡的 2983 項 |
+| 改了幾份設定再編 | AMD EPYC 9V74 | 11 | 3382 項裡的 3336 項 |
+
+同一次執行裡也重編了 `romulus-learn`，SHA-256 和 Step 7 的 `91ca63b0…` 相同：這一步加的東西沒有影響到 Romulus。
+
+### 驗收
+
+`scripts/accept-step08.sh` 在兩種 QEMU 上各跑一次：
+
+| 檢查 | 官方 QEMU 11.0.2，EPYC 9V45 | Ubuntu QEMU 8.2.2，Xeon 6975P-C |
+| --- | --- | --- |
+| 登入提示 | 49.4 秒 | 57.8 秒 |
+| Ready | ✅ 62.5 秒 | ✅ 75.9 秒 |
+| 沒有卡住的服務 | ✅ 失敗 0 個，還在等的 0 個 | ✅ 同左 |
+| 設定檔在 image 裡，不是開機後放的 | ✅ | ✅ |
+| 到 Ready 之後，感測器多久出現 | ✅ 1 秒 | ✅ 1 秒 |
+| 從 `Chassis` 找得到感測器 | ✅ | ✅ |
+| 42、25、61.5 度 | ✅ 四層都相同 | ✅ 四層都相同 |
+| 42.3 度 | ✅ QEMU 42.296，其他三層都是 42 | ✅ 同左 |
+| −10.3 度 | ✅ QEMU −10.296，其他三層都是 −10.5 | ✅ 同左 |
+| Redfish 幾秒看得到，中位數 | ✅ 0.410 秒 | ✅ 0.210 秒 |
+
+照著教學頁的指令再跑兩次（Ubuntu QEMU，EPYC 7763 和 9V74），也全部符合：登入 72.6、73.2 秒，Ready 102.4、97.3 秒，中位數 0.560、0.555 秒。Web UI 的 Sensors 頁也看得到 42 度。
+
+### 改溫度之後，每一層幾秒看得到
+
+每一台各量 40 次，寫法是「最快／中位數／最慢」，單位是秒：
+
+| 哪一層 | 官方 QEMU，EPYC 9V45 | Ubuntu QEMU，Xeon 6975P-C | Ubuntu QEMU，EPYC 7763 | Ubuntu QEMU，EPYC 9V74 |
+| --- | --- | --- | --- | --- |
+| sysfs | 0.03／0.05／0.07 | 0.03／0.06／0.14 | 0.05／0.09／0.30 | 0.04／0.09／0.15 |
+| D-Bus | 0.25／0.42／1.77 | 0.09／0.24／1.99 | 0.15／0.49／0.71 | 0.16／0.44／4.97 |
+| Redfish | 0.35／0.41／2.96 | 0.15／0.21／2.68 | 0.25／0.56／0.64 | 0.26／0.56／6.33 |
+
+- **容差：** Redfish 的中位數 1.0 秒以內。dbus-sensors 每 0.5 秒讀一次，加上問一次 Redfish 約 0.2 秒，所以平常在 0.2 到 0.8 秒。
+- **比中位數，不比最慢的：** 上表四次裡有三次，最慢的那次要 3 到 6 秒。sysfs 沒有變慢，所以慢在後面的服務，原因沒有查。在舊的 image 上試跑時也有一次 4.6 秒，那次連 sysfs 都要 1.6 秒。最慢的照樣印出來。
+- **這是看得到的時間，不是變了的時間。** 工具一直輪流問，問一次 sysfs 約 0.04 秒、D-Bus 約 0.07 秒、Redfish 約 0.2 秒，再停 0.05 秒，所以秒數最多會多出一輪。
+
+### 0.5 度一格
+
+設定值不在格子上時，各層實際讀到的（QEMU 8.2.2）：
+
+| 設定 | QEMU 存的 | sysfs、D-Bus、Redfish |
+| --- | --- | --- |
+| 42.3 | 42.296 | 42 |
+| 85.1 | 85.097 | 85 |
+| 127.9 | 127.898 | 127.5 |
+| −10.3 | −10.296 | −10.5 |
+
+device tree 寫的是 `national,lm75`，驅動只取最高的 9 個 bit，往下捨去。JSON 的 `Type` 寫 `TMP75` 不影響，因為裝置在開機時就已經綁好驅動了。Step 1 到 7 之間試的 42、25、61.5 度剛好都在格子上，所以那時沒有看出來。
+
+### 到不了 Ready 的兩個原因
+
+都在舊的 image 上試過（[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51421653918)、[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51424078991)），兩種 QEMU 都一樣：
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 什麼都沒改 | `NotReady`。`list-jobs` 有 11 個，`running` 的是 LED Group Manager 和 `mapper-wait@-org-openbmc-control-power0` |
+| 給 LED 一份空的設定 | LED 的服務好了，還是 `NotReady`，重開機後等了 254 秒也一樣 |
+| 再把 `mapper-wait@-org-openbmc-control-power0` 遮掉 | 官方 QEMU 65.2 秒、Ubuntu QEMU 73.9 秒到 `Ready`，沒有服務失敗 |
+
+### 弄斷其中一層
+
+都在新的 image 上試過（[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51435952564)、[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51437504614)）。QEMU 裡的溫度一直是 42 度：
+
+| 弄斷什麼 | sysfs | D-Bus 的 `Value` | Redfish 的感測器 | `Chassis` 底下 |
+| --- | --- | --- | --- | --- |
+| 拿掉 kernel 驅動（`unbind`） | 沒有檔案 | `nan` | 200，`Reading` 是 `null`，`Health` 是 `OK` | 感測器還列著 |
+| 再綁回來，等 8 秒 | 42000 | 還是 `nan`，要重啟 hwmontempsensor | 還是 `null` | 同上 |
+| 停掉 hwmontempsensor | 42000 | 名稱不見 | 404 | 感測器清單是空的 |
+| 停掉 entity-manager | 42000 | 名稱不見，hwmontempsensor 也跟著停 | 404 | 整塊板子不見 |
+| 只再啟動 entity-manager，等 25 秒 | 42000 | 名稱不見，要自己啟動 hwmontempsensor | 404 | 板子回來，感測器清單是空的 |
+| JSON 的 `Address` 改成 `0x4e` | 42000 | 沒有這個物件 | 404 | 感測器清單是空的 |
+| JSON 的 `Type` 改成 `LM999` | 42000 | 沒有這個物件 | 404 | 感測器清單是空的 |
+| JSON 多一個逗號 | 42000 | 沒有這個物件 | 404 | 整塊板子不見 |
+
+後三個都要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 再啟動。不刪的話，改了 JSON 沒有作用：`Address` 改成 `0x4e`，D-Bus 上還是 77（0x4d），溫度照樣讀得到。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的感測器。真的晶片有轉換時間和雜訊，I2C 也可能出錯，QEMU 都沒有。
+- 主機開著的時候。這塊板子 `obmcutil poweron` 會失敗。
+- 為什麼偶爾有一次要 3 到 6 秒。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| LED 服務一直失敗，就是它擋住 `Ready` | 只是其中一個。另一個在等永遠不會出現的東西，沒有時限，所以沒有錯誤訊息，`systemctl --failed` 也是空的。要看 `systemctl list-jobs` |
+| JSON 寫 `TMP75`，解析度就是 TMP75 的 | 驅動由 device tree 決定，這裡是 LM75，0.5 度一格 |
+| 設 42、25、61.5 度都對，數值就沒有問題 | 三個剛好都在 0.5 度的格子上。要設 42.3 才看得出捨去 |
+| 到了 `Ready`，感測器就讀得到 | 還要再等一秒左右，entity-manager 和 dbus-sensors 還沒忙完。工具改成會等 |
+| `FILESEXTRAPATHS` 只是多找一個目錄，不用限定 machine | Romulus 的 layer 也有一份 `led-group-config.json`，沒限定的話它會拿到這份空的，LED 全部不見（自審發現）。第一次編出來的 Romulus 真的和 Step 7 不同，限定之後就相同了 |
+| 連續改好幾次溫度就能量時間 | 下一次剛好接在 dbus-sensors 讀完之後，每次都要等滿 0.5 秒，量出來偏慢。改成每次重新登入 |
+| 改溫度就一定有新的值可以等 | 亂數剛好選到和上一次同一格時，沒有東西會變，那一次沒有秒數。改成整數和 .5 輪流 |
+| 換一把簽章的私鑰，重編就會用新的 | BitBake 只看檔名。名稱相同時，它會沿用快取裡舊的公鑰（讀原始碼，沒有實測），所以檔名帶公鑰的 SHA-256 |
+| 在 BMC 上改 JSON，重啟 entity-manager 就會生效 | 它先用 `/var/configuration/system.json` 存的那份，要刪掉才會重讀。第一次試時沒注意到，差點寫下「位址寫錯也讀得到」 |

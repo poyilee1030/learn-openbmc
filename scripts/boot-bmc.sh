@@ -1,14 +1,16 @@
 #!/bin/bash
-# 在 QEMU 開一台 Romulus BMC，等它回報 Ready，然後關機。
+# 在 QEMU 開一台 BMC，等它回報 Ready，然後關機。
 #
-#   scripts/boot-bmc.sh [-k] [-q QEMU] [-t 秒] IMAGE [-- 指令...]
+#   scripts/boot-bmc.sh [-k] [-M MACHINE] [-q QEMU] [-t 秒] IMAGE [-- 指令...]
 #
 #   -k        直接用 IMAGE 開機，BMC 寫進 flash 的東西會留在裡面，下次開機還在。
 #             沒有它就用複本，每次都從同樣的內容開始。要先自己複製一份，乾淨的才不會被改掉
+#   -M MACHINE   QEMU 要模擬哪一塊板子，要和 IMAGE 是同一種。預設 romulus-bmc，Step 8 起用 ast2600-evb
 #   -q QEMU   QEMU 執行檔，預設用 PATH 裡的 qemu-system-arm
 #   -t 秒     最多等幾秒，預設 300
 #   -- 指令   到 Ready 之後，在這台電腦上執行的指令，跑完才關機。
-#             例如 -- bash 會開一個 shell，離開它就關機
+#             例如 -- bash 會開一個 shell，離開它就關機。
+#             環境變數 BMC_QMP 是 QEMU 的控制 socket，用 QMP 可以改模擬的硬體，例如感測器的溫度
 #
 # 開機後的連線方式（只聽 127.0.0.1，帳號 root，密碼 0penBmc）：
 #   SSH 2222、HTTPS（Redfish）2443、IPMI 2623/udp
@@ -25,6 +27,7 @@ set -u
 
 PASSWORD=0penBmc
 QEMU=qemu-system-arm
+MACHINE=romulus-bmc
 LIMIT=300
 KEEP=
 WORK=    # 暫存目錄，建立之後才有值
@@ -34,9 +37,10 @@ CMD=     # -- 後面那個指令的 PID
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts kq:t: opt; do
+while getopts kM:q:t: opt; do
     case $opt in
         k) KEEP=1 ;;
+        M) MACHINE=$OPTARG ;;
         q) QEMU=$OPTARG ;;
         t) LIMIT=$OPTARG ;;
         *) usage ;;
@@ -44,6 +48,7 @@ while getopts kq:t: opt; do
 done
 shift $((OPTIND - 1))
 [ $# -ge 1 ] || usage
+[ -n "$MACHINE" ] || usage
 [[ $LIMIT =~ ^[1-9][0-9]*$ ]] || bad_env "-t 要給正整數秒數：$LIMIT"
 IMAGE=$1
 shift
@@ -131,6 +136,7 @@ qemu_died() {
         cat "$WORK/qemu.err" >&2
         bad_env "port 2222、2443 或 2623 已經有人在用，可能是另一台 BMC。用 pgrep -a qemu-system-arm 找找看"
     fi
+    ! grep -q 'unsupported machine type' "$WORK/qemu.err" || bad_env "$(cat "$WORK/qemu.err")"
     fail "QEMU 在第 $(seconds_since_start) 秒自己結束了"
 }
 
@@ -159,14 +165,28 @@ if [ -z "$KEEP" ]; then
 fi
 : > "$WORK/console.log"
 
+# Romulus 的板子是 256 MiB。別的 machine 用 QEMU 預設的，那就是板子的大小
+MEMORY=()
+[ "$MACHINE" != romulus-bmc ] || MEMORY=(-m 256)
+# 控制 socket 放在暫存目錄裡，只有自己進得去：連得上它的人，可以對這台 QEMU 做任何事
+export BMC_QMP=$WORK/qmp
+QMP=(-qmp "unix:${BMC_QMP//,/,,},server=on,wait=off")
+if [ "$(printf %s "$BMC_QMP" | wc -c)" -gt 107 ]; then
+    # Linux 的 socket 路徑最多 107 byte，太長的 QEMU 不肯開機
+    echo "暫存目錄的路徑太長，這次不能改 QEMU 裡的硬體，其他的不受影響。要用的話，把 TMPDIR 設短一點" >&2
+    QMP=()
+    unset BMC_QMP
+fi
+
 START=$(now_ms)
 # file= 裡的逗號寫兩次，QEMU 才知道那是檔名的一部分。
 # setsid 讓 QEMU 自成一個 process group：終端機的 Ctrl+C 不會直接打到它，清理時也能整組一起關
-setsid "$QEMU" -M romulus-bmc -m 256 \
+setsid "$QEMU" -M "$MACHINE" "${MEMORY[@]}" \
     -drive "file=${FLASH//,/,,},format=raw,if=mtd" \
     -net nic \
     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \
     -display none -monitor none -serial "file:$WORK/console.log" \
+    "${QMP[@]}" \
     < /dev/null > /dev/null 2> "$WORK/qemu.err" &
 QPID=$!
 

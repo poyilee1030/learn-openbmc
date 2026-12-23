@@ -1,0 +1,12 @@
+{
+  "leds": [
+    {
+      "group": "bmc_booted",
+      "members": []
+    },
+    {
+      "group": "power_on",
+      "members": []
+    }
+  ]
+}
