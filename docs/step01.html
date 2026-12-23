@@ -55,6 +55,7 @@ svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{
 .traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
 .traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
 details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
 
 </style>
 </head>
@@ -481,7 +482,7 @@ mtd6: 08000000 00010000 "pnor"</pre></div>
 </tbody></table>
 <p>不連 SSH 的那一組照樣散開，所以<strong>不是量的方法造成的</strong>，是 BMC 開機的後半段本來就忽快忽慢。確切是哪個服務，留到 Step 12 畫時間軸時再查。</p>
 
-<h3>換一台電腦，同一個 image 差到將近一倍</h3>
+<h3>換一台電腦，同一個 image 慢了一半以上</h3>
 <p>GitHub 每次給的機器不一定一樣。同一個 image、同一個官方 QEMU，兩次驗收分到不同的 CPU：</p>
 <table>
 <thead><tr><th>CPU</th><th class="num">登入提示</th><th class="num">Ready</th></tr></thead>
