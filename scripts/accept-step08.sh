@@ -132,7 +132,7 @@ echo
 count=$(times Redfish | grep -c .)
 typical=$(median Redfish)
 # 少了幾次就是有幾次沒等到，不能只看等到的那些。
-# 比中位數，不比最慢的：整台 BMC 偶爾會停一下，那時候每一層都慢，不是這條路的問題
+# 比中位數，不比最慢的：偶爾會有一次要三四秒，和平常快不快是兩回事，見 docs/baseline.md
 [ "$count" -eq "$ROUNDS" ] && awk -v a="$typical" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
 ok=$?
 row "幾秒後 Redfish 看得到" "$count 次，中位數 ${typical:-沒有} 秒，最慢 $(times Redfish | tail -n 1) 秒" $ok
