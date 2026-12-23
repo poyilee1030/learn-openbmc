@@ -51,7 +51,8 @@ bmc() { # 在 BMC 上執行指令。選項的理由見 boot-bmc.sh
 
 ask() { # 問一次。ANSWER 是「主機 機殼 IPMI」三個說法，CODE 是結束碼
     local output
-    output=$("$STATUS" 2>&1)
+    # 開機途中 BMC 很忙，預設的 10 秒不夠：實測有一次四頁沒回答完
+    output=$("$STATUS" -t 30 2>&1)
     CODE=$?
     ANSWER=$(awk '/^(Redfish|IPMI) +(主機|機殼) /{printf "%s%s", sep, $3; sep=" "}' <<< "$output")
     [ $CODE -le 1 ] || echo "$output" >&2

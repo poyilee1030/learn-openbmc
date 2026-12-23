@@ -29,6 +29,7 @@ if [ -n "$BMC_PASSWORD" ]; then
     echo "IPMI 問不到：Error: Unable to establish IPMI v2 / RMCP+ session" >&2
     exit "${FAKE_DENIED:-2}"
 fi
+echo "$*" >> "$FAKE_DIR/status.args"
 read -r system chassis ipmi code < "$FAKE_DIR/answers"
 [ "$(wc -l < "$FAKE_DIR/answers")" -gt 1 ] && sed -i 1d "$FAKE_DIR/answers"
 printf 'Redfish 主機  %-12s /a\nRedfish 機殼  %-12s /b\nIPMI    機殼  %-12s c\n' "$system" "$chassis" "$ipmi"
@@ -92,6 +93,11 @@ class AcceptStep03(unittest.TestCase):
         self.accept((OFF, OFF, MOVING, MOVING, OFF))
         lines = [line.split(" | ", 1)[1] for line in self.out.splitlines() if line.startswith("| ") and line.count("|") == 6]
         self.assertEqual(lines[2:], ["Off | Off | off | 0 |", "PoweringOn | PoweringOn | off | 1 |", "Off | Off | off | 0 |"])
+
+    def test_gives_a_busy_bmc_enough_time(self):
+        # 開機途中 BMC 很忙，用預設的 10 秒，實測有一次來不及回答
+        self.accept()
+        self.assertEqual(set((self.dir / "status.args").read_text().splitlines()), {"-t 30"})
 
     def test_first_answer_must_be_off(self):
         self.rejected("剛到 Ready", answers=("On On on 0", MOVING, OFF))
