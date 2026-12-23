@@ -1,12 +1,3 @@
 . demo/lib.sh
-I="ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc"
-S=xyz.openbmc_project.State
-h patch; OUT=p.json; mon "--json=short xyz.openbmc_project.bmcweb xyz.openbmc_project.Settings"; curl -sk -u root:0penBmc -X PATCH -H 'Content-Type: application/json' -d '{"PowerRestorePolicy":"AlwaysOn"}' -w '%{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system; monstop; cat p.json p.json.err
-rf /redfish/v1/Systems/system | jq .PowerRestorePolicy
-h setprop; OUT=q.txt; mon "xyz.openbmc_project.State.Chassis"; bmc "busctl set-property $S.Chassis /xyz/openbmc_project/state/chassis0 $S.Chassis CurrentPowerState s $S.Chassis.PowerState.On"; monstop; cat q.txt
-bmc "busctl set-property $S.Host /xyz/openbmc_project/state/host0 $S.Host CurrentHostState s $S.Host.HostState.Running"
-sleep 2; rf /redfish/v1/Systems/system | jq -c '{PowerState,Status}'; rf /redfish/v1/Chassis/chassis | jq -c '{PowerState,Status}'; $I power status; tools/bmc-status; echo rc $?; bmc obmcutil state
-sleep 45; tools/bmc-status; echo rc $?
-bmc "busctl set-property $S.Host /xyz/openbmc_project/state/host0 $S.Host CurrentHostState s $S.Host.HostState.Off;busctl set-property $S.Chassis /xyz/openbmc_project/state/chassis0 $S.Chassis CurrentPowerState s $S.Chassis.PowerState.Off"
-h poweron; OUT=s.json; mon "--json=short --match=\"type='signal',member='PropertiesChanged',path_namespace='/xyz/openbmc_project/state'\""; bmc obmcutil poweron; sleep 30; monstop; cat s.json.err s.json
-h text; OUT=t.txt; mon "--match=\"type='signal',member='PropertiesChanged',path='/xyz/openbmc_project/state/chassis0'\""; sleep 25; monstop; cat t.txt | head -60
+h mapper; for i in 1 2 3; do bmc "systemctl stop xyz.openbmc_project.ObjectMapper; systemctl is-active xyz.openbmc_project.ObjectMapper"; for p in Chassis/chassis Managers/bmc; do curl -sk -u root:0penBmc -o o.json -w "$p %{http_code} %{time_total}\n" https://127.0.0.1:2443/redfish/v1/$p; jq -c '[.PowerState,.LastResetTime,.error.code]' o.json; done; bmc "systemctl is-active xyz.openbmc_project.ObjectMapper"; sleep 5; done
+h dbusonly; bmc "busctl set-property xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy s xyz.openbmc_project.Control.Power.RestorePolicy.Policy.Restore"; rf /redfish/v1/Systems/system | jq .PowerRestorePolicy

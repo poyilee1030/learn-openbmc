@@ -1,19 +1,9 @@
 . demo/lib.sh
-q() { for p in $1; do printf '%s ' $p; curl -sk -m 60 -u root:0penBmc -o b.json -w '%{http_code} %{time_total}\n' "https://127.0.0.1:2443$p"; jq -c "$2" b.json; done; }
-try() { # unit pages jq
-  h "STOP $1"; q "$2" "$3"
-  bmc "systemctl stop $1; sleep 2; systemctl is-active $1"
-  echo "- stopped"; q "$2" "$3"; jq -c '.error // .["@Message.ExtendedInfo"] // empty' b.json
-  bmc "journalctl -u bmcweb -n 5 --no-pager | tail -5; systemctl is-active $1; systemctl start $1; sleep 5; systemctl is-active $1"
-  echo "- started"; q "$2" "$3"
-}
-bmc "systemctl list-units --no-pager --type=service | cut -c1-140; ls /usr/share/dbus-1/system-services/"
-S=/redfish/v1/Systems/system C=/redfish/v1/Chassis/chassis M=/redfish/v1/Managers/bmc A=/redfish/v1/AccountService E=$M/EthernetInterfaces/eth0
-SEL='{PowerState,Status,PowerRestorePolicy,LastResetTime,HostName,MinPasswordLength,MACAddress,err:.error.code}'
-try xyz.openbmc_project.State.Host@0.service "$S $C" "$SEL"
-try xyz.openbmc_project.State.Chassis@0.service "$S $C" "$SEL"
-try xyz.openbmc_project.State.BMC.service "$M" "$SEL"
-try xyz.openbmc_project.User.Manager.service "$A" "$SEL"
-try xyz.openbmc_project.Settings.service "$S" "$SEL"
-try xyz.openbmc_project.Network.service "$E $M/NetworkProtocol" "$SEL"
-try xyz.openbmc_project.ObjectMapper.service "$S $C $M $A" "$SEL"
+O=xyz.openbmc_project
+h assoc; bmc "busctl tree --list $O.ObjectMapper | head -n 60; busctl get-property $O.ObjectMapper $(printf /xyz/openbmc_project/inventory/system/chassis/all_sensors) $O.Association endpoints"
+h fans; for s in fan_tach/fan0 voltage/vbat; do bmc "S=\$(mapper get-service /xyz/openbmc_project/sensors/$s); echo \$S; busctl introspect \$S /xyz/openbmc_project/sensors/$s | grep -E 'interface|Value|Assoc'"; done
+h sizes; rf /redfish/v1/Systems/system | wc -c
+h introspect; bmc "busctl introspect $O.Settings /xyz/openbmc_project/control/host0/power_restore_policy; busctl status $O.State.Host | head -n 12"
+h activation; bmc "busctl list --activatable | cut -c1-80"
+h versions; bmc "systemctl --version | head -n 1; strings /usr/bin/bmcweb 2>/dev/null | head -n 1"
+h poweron; OUT=t.json; mon "--json=short --match=\"type='signal',member='PropertiesChanged',path='/xyz/openbmc_project/state/chassis0'\""; bmc "time obmcutil chassison; echo rc \$?"; sleep 25; monstop; jq -c '[."timestamp-realtime",.payload.data[1]]' t.json
