@@ -1,0 +1,3 @@
+#!/bin/bash
+# 假的 ssh。真的連線由假的 sshpass 回答，這裡只要讓腳本找得到它。
+exit 1

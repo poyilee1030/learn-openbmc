@@ -1,0 +1,83 @@
+# 基線
+
+每一步量到的數據、對照的方法和踩過的坑。做下一步之前先讀這裡。
+
+## 怎麼對照
+
+1. 用同一台電腦、同一個 QEMU、同一個 image 跑 `scripts/accept-step01.sh`。
+2. 先看登入提示，它最穩，五次只差 1 到 2.5 秒。
+3. 再看 `Ready` 和 `multi-user`。它們每次可以差十幾秒，要兩組五次的範圍分得開，才算有變。
+4. 換了電腦就重量一份，不要和別台的秒數比。
+
+## Step 1：開一台 BMC
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 vCPU |
+| image | Romulus，官方 Jenkins 的 `latest-master` |
+| `VERSION_ID` | `3.2.0-dev-396-g8be19ee475`，`BUILD_ID` 是 `20261222025047` |
+| image 的 SHA-256 | `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4` |
+| kernel | 6.18.68 |
+
+Jenkins 每天會換新的 image，舊的不一定找得到。這一個留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51223918855/artifacts/17618706127)，要登入 GitHub 才能下載，保留到 2027-03-23。要長期對照，請自己存一份。
+
+### 開機時間
+
+同一個 image 開機五次，單位是秒。
+
+| QEMU | CPU | 登入提示 | `Ready` | `multi-user` |
+| --- | --- | --- | --- | --- |
+| Ubuntu 套件 8.2.2 | INTEL XEON PLATINUM 8573C | 72.4 到 74.9 | 87.1 到 99.2 | 74.8 到 87.2 |
+| 官方 Jenkins 11.0.2 | AMD EPYC 7763 64-Core | 70.0 到 71.5 | 83.3 到 97.7 | 71.1 到 85.9 |
+
+- 登入提示和 `Ready` 從啟動 QEMU 算起，由腳本在外面量。
+- `multi-user` 是 systemd 記的「服務都啟動完」，從 kernel 啟動算起，不含 U-Boot 的五六秒。
+- **容差：** 登入提示 2.5 秒，`Ready` 和 `multi-user` 15 秒，都是在同一種 CPU 上。這是上表兩組五次裡最大的差距，取整數。
+- `Ready` 每次都比 `multi-user` 多 11 到 16 秒，前者晚，後者也晚。所以散開的是 BMC 開機的後半段，不是量的方法。
+- 對照實驗：看到登入提示後多等 25 秒才連 SSH，`multi-user` 一樣散開。交錯各開五次，馬上問是 54.7 到 61.9 秒，晚問是 55.2 到 70.6 秒（Xeon 6973P-C）；換一台是 79.4 到 86.6 和 76.4 到 88.3 秒（EPYC 7763）。
+
+**CPU 不同，秒數不能比。** 另外幾次驗收用同一個 image 和同一個官方 QEMU 11.0.2，只有 GitHub 給的 CPU 不同：
+
+| CPU | 登入提示 | `Ready` |
+| --- | --- | --- |
+| AMD EPYC 9V45 | 46.8 到 49.3 | 49.6 到 54.5 |
+| Intel Xeon Platinum 8573C | 65.4 到 67.4 | 77.1 到 92.4 |
+
+### 驗收
+
+| 檢查 | 結果 |
+| --- | --- |
+| `obmcutil state` 回報 `BMCState.Ready` | ✅ 每次都有 |
+| 結束後 `pgrep` 找不到 QEMU | ✅ 每次開機、每種壞 image 之後都沒有 |
+| 只有前 1 MiB 的 image | ✅ 0.5 秒失敗，QEMU 說大小不對 |
+| 內容全是 0 的 image | ✅ 等到時限失敗，console 沒有輸出 |
+| kernel 被清掉 64 KiB 的 image | ✅ 等到時限失敗，停在 U-Boot 的 `ast#`，訊息是 `Bad Data Hash` |
+
+重跑方式：在 Actions 頁手動觸發 [Step 1](../.github/workflows/step01.yml)，或在自己的電腦上執行：
+
+```bash
+scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+```
+
+### 還沒量
+
+- 自己電腦上的數字。上表全部來自 GitHub 的機器。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 看到登入畫面就是開好了 | 登入畫面比 Ready 早幾秒，那時服務還在啟動 |
+| 迴圈裡問到 Ready 就一定是自己開的那台 | port 被別台佔住時，自己的 QEMU 會馬上結束，SSH 卻連到別台，2.2 秒就「成功」。每一圈都要確認 QEMU 還活著 |
+| `Ready` 每次差很多，是因為從外面用 SSH 量，不準 | 加印 BMC 自己記的 `multi-user` 之後，它一樣差十幾秒，而且兩者一起變動。SSH 只讓 `Ready` 晚一段，不是散開的主因 |
+| 同一種 GitHub runner，速度就一樣 | 每次給的 CPU 可能不同，到 Ready 約 50 到 99 秒都出現過。驗收結果要連 CPU 一起記 |
+| 登入提示出現前就開始問 SSH，會拖慢開機 | 交錯各開 6 次：沒提早問是 63.3 到 67.8 秒，提早問是 66.0 到 72.5 秒，兩組重疊，不能下結論。原本註解寫了這個理由，已經改掉 |
+| 設了 `trap`，收到訊號就會馬上清理 | bash 要等前景的指令結束才執行 trap。用卡住 30 秒的假 SSH 測，`kill` 之後 32 秒才停；`--` 後面的指令沒跑完，就完全不理。改成放到背景再 `wait`，真的開機時測，0.2 秒內就關掉 |
+| 放到背景再 `wait` 就沒有副作用 | 背景的指令預設讀不到鍵盤，也會忽略 Ctrl+C，`-- bash` 會變得很難用。要加 `<&0` 和 `env --default-signal=INT,QUIT` |
+| 壞 image 有失敗，就代表擋下來了 | 磁碟滿了、port 被佔住也會失敗，卻被算成通過。驗收現在會檢查失敗的原因 |
+| QEMU 的錯誤訊息每一版都一樣 | 檔案太小時，8.2.2 說 `device requires ... bytes`，11.0.2 說 `n25q256a device '...' requires ... bytes`。比對 `block backend provides`，兩版都有 |
+| 在驗收途中按 Ctrl+C 會整個停下來 | 只中斷正在開的那一台，接著又開下一台，還記成一次失敗。外層的腳本也要有自己的 trap |
+| 用 `pgrep qemu-system-arm` 就能確認沒有殘留 | QEMU 換成別的檔名時，這個檢查永遠會過。改用執行檔自己的名稱找 |

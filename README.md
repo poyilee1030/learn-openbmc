@@ -1,0 +1,32 @@
+# learn-openbmc
+
+在 QEMU 裡開一台 BMC，一步一步學 OpenBMC。不需要買硬體。
+
+- [ROADMAP.md](ROADMAP.md)：18 個 step 的內容和驗收標準
+- [docs/index.html](docs/index.html)：教學頁。GitHub 只會顯示原始碼，clone 下來用瀏覽器開
+- [docs/baseline.md](docs/baseline.md)：每一步量到的數據和踩過的坑
+
+## 進度
+
+| Step | 狀態 |
+| --- | --- |
+| 1 開一台 BMC，建立基線 | 完成。數據來自 GitHub Actions，自己的電腦要另外量 |
+| 2 到 18 | 還沒開始 |
+
+## 開一台 BMC
+
+在 Ubuntu 24.04：
+
+```bash
+sudo apt install qemu-system-arm sshpass
+git clone https://github.com/poyilee1030/learn-openbmc && cd learn-openbmc
+mkdir -p ~/openbmc-lab
+wget -P ~/openbmc-lab "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+```
+
+想進去看看，就讓它到 Ready 之後開一個 shell，離開 shell 時 BMC 會跟著關機：
+
+```bash
+scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash
+```
