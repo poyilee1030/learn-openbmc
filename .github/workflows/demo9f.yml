@@ -1,0 +1,25 @@
+name: accept9 on the old image
+on:
+  push:
+    branches: [step-9-demo]
+    paths: [.github/workflows/demo9f.yml, demo/f.sh]
+permissions: {}
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [ubuntu, jenkins]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false, ref: step-9, path: repo}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51427644439", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 g++ meson libgtest-dev shellcheck > /dev/null; Q=$(command -v qemu-system-arm)
+          if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=$PWD/qemu-system-arm; fi
+          shellcheck repo/scripts/accept-step09.sh
+          grep -m1 'model name' /proc/cpuinfo; bash demo/f.sh $Q; echo "exit $?"
