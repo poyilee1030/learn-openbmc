@@ -74,9 +74,13 @@ case "$*" in
         [ -z "$FAKE_KILL_COUNTS" ] || echo "learn $((count + 1)) $id" > "$FAKE_FLASH"
         echo 300 > "$BMC/next" ;;
     *show*MainPID*)
-        cat "$BMC/pid"
-        # systemd 晚一點才發現它死了，第一次問還是舊的
-        if [ -e "$BMC/next" ]; then mv "$BMC/next" "$BMC/pid"; echo 1 > "$BMC/restarts"; fi ;;
+        # systemd 晚一點才發現它死了，砍掉後第一次問，還是舊的
+        if [ -e "$BMC/asked" ]; then
+            mv "$BMC/next" "$BMC/pid"; rm "$BMC/asked"; echo 1 > "$BMC/restarts"
+        elif [ -e "$BMC/next" ]; then
+            touch "$BMC/asked"
+        fi
+        cat "$BMC/pid" ;;
     *show*NRestarts*) cat "$BMC/restarts" ;;
     *show*ActiveState*) if [ -e "$BMC/dead" ]; then echo failed; else echo active; fi ;;
     *show*ActiveEnter*) echo 61000000 ;;
