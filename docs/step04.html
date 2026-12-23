@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 4：從 Redfish 追到 D-Bus</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step03.html">← Step 3</a><span class="off">Step 5 →</span></nav>
+
+<header>
+<span class="badge">Step 4</span>
+<h1>Redfish 上的每一個值，都是另一支程式給的</h1>
+<p class="lead">上一章說 Redfish「讀的是主機的狀態」，卻沒有看到它怎麼讀。這一章進到 BMC 裡面。你會看到 <code>bmcweb</code> 為了一頁 Redfish，在內部問了別的程式 25 次。再寫一支工具，把七個欄位一路追到給它的那支程式。最後把那些程式一支一支停掉，看 Redfish 會怎麼變。有一次，它若無其事地回了成功。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s4">4.4</a></td><td><code>tools/redfish-trace</code><span class="new">新增</span></td><td>比對七個欄位在 Redfish 和 BMC 內部的值，或列出一頁背後問了誰</td></tr>
+<tr><td><a href="#s4">4.4</a></td><td><code>docs/redfish-dbus.md</code><span class="new">新增</span></td><td>追蹤表：每個欄位是誰給的、bmcweb 的哪一行去問的</td></tr>
+<tr><td><a href="#s9">4.9</a></td><td><code>scripts/accept-step04.sh</code><span class="new">新增</span></td><td>驗收：比對、停掉七支程式、錄一次狀態改變</td></tr>
+<tr><td>—</td><td><code>tests/recorded/romulus-dbus.json</code><span class="new">新增</span></td><td>從真的 BMC 錄下來的對話，拿來當測試的假資料</td></tr>
+<tr><td>—</td><td><code>tests/test_redfish_trace.py</code>、<code>tests/test_accept_step04.py</code><span class="new">新增</span></td><td>工具和驗收腳本的測試，不用開 BMC</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step04.yml</code><span class="new">新增</span></td><td>在 GitHub 上跑測試和驗收的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>OpenBMC 是很多支小程式，各管一件事，用 D-Bus 互相問。Redfish 只是把問到的東西排成網頁。<br>
+<strong>誰和誰互動：</strong><code>bmcweb</code> 收你的 HTTPS，再透過 D-Bus 去問管狀態、設定、帳號、網路的程式。<br>
+<strong>這一步不做：</strong>不自己寫 D-Bus 的程式（Step 5），也不改 <code>bmcweb</code>（Step 11）。這裡只看和問。</div>
+</header>
+
+<h2 id="s1">4.1 為什麼不能停在 Redfish</h2>
+<p>Redfish 說錯話、少一個欄位、整頁變成 500 的時候，壞掉的通常不是 <code>bmcweb</code>，是它背後的某一支程式。要修，得先知道是哪一支。</p>
+<figure class="fig">
+<svg viewBox="0 0 900 404" role="img" aria-label="curl 問 bmcweb，bmcweb 透過 D-Bus 問七支程式，每一支給一個欄位">
+<defs><marker id="d1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="164" y="10" width="726" height="384" rx="12" fill="none" stroke="#5fd6b5" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="180" y="32">BMC</text>
+<rect x="12" y="170" width="104" height="64" rx="10" class="s-box b-pc"/><text class="s-key" x="64" y="198" text-anchor="middle">curl</text><text class="s-sm" x="64" y="220" text-anchor="middle">你的電腦</text>
+<line x1="118" y1="202" x2="184" y2="202" stroke="#a9b7d6" stroke-width="2" marker-end="url(#d1)"/><text class="s-sm" x="140" y="190" text-anchor="middle">HTTPS</text>
+<rect x="188" y="170" width="118" height="64" rx="10" class="s-box b-obmc"/><text class="s-key" x="247" y="198" text-anchor="middle">bmcweb</text><text class="s-sm" x="247" y="220" text-anchor="middle">排成 JSON</text>
+<line x1="308" y1="202" x2="346" y2="202" stroke="#a9b7d6" stroke-width="2" marker-end="url(#d1)"/>
+<rect x="350" y="28" width="58" height="352" rx="10" fill="#17364a" stroke="#5fd6b5" stroke-width="2"/><text class="s-lbl" x="379" y="198" text-anchor="middle" font-weight="700">D-Bus</text><text class="s-sm" x="379" y="218" text-anchor="middle">傳話</text>
+<g stroke="#a9b7d6" stroke-width="1.5"><line x1="410" y1="50" x2="440" y2="50" marker-end="url(#d1)"/><line x1="410" y1="100" x2="440" y2="100" marker-end="url(#d1)"/><line x1="410" y1="150" x2="440" y2="150" marker-end="url(#d1)"/><line x1="410" y1="200" x2="440" y2="200" marker-end="url(#d1)"/><line x1="410" y1="250" x2="440" y2="250" marker-end="url(#d1)"/><line x1="410" y1="300" x2="440" y2="300" marker-end="url(#d1)"/><line x1="410" y1="350" x2="440" y2="350" marker-end="url(#d1)"/></g>
+<g><rect x="444" y="30" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="80" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="130" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="180" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="230" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="280" width="206" height="40" rx="8" class="s-box b-obmc"/><rect x="444" y="330" width="206" height="40" rx="8" class="s-box b-obmc"/></g>
+<g><text class="s-mono" x="456" y="55">State.Host</text><text class="s-mono" x="456" y="105">State.Chassis</text><text class="s-mono" x="456" y="155">State.BMC</text><text class="s-mono" x="456" y="205">Settings</text><text class="s-mono" x="456" y="255">User.Manager</text><text class="s-mono" x="456" y="305">Network</text><text class="s-mono" x="456" y="355">Software.BMC.Updater</text></g>
+<g><text class="s-sm" x="664" y="55">主機開著嗎</text><text class="s-sm" x="664" y="105">機殼有供電嗎</text><text class="s-sm" x="664" y="155">BMC 上次什麼時候重開</text><text class="s-sm" x="664" y="205">停電回來要不要自動開機</text><text class="s-sm" x="664" y="255">密碼最短幾個字</text><text class="s-sm" x="664" y="305">網路卡的位址</text><text class="s-sm" x="664" y="355">韌體是哪一版</text></g>
+</svg>
+<figcaption>圖 4.1 — 這一章追的七個欄位，來自七支不同的程式。它們的名字前面都還有 <code>xyz.openbmc_project.</code>，圖上省略。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>daemon</td><td>在背景一直跑的程式，沒有畫面</td><td>圖 4.1 右邊的每一格</td></tr>
+<tr><td>D-Bus</td><td>同一台 Linux 上，程式之間傳訊息的標準做法。有一支負責轉送的程式，大家都連到它</td><td>BMC 裡幾乎所有的對話都走這裡</td></tr>
+<tr><td>service</td><td>一支程式在 D-Bus 上的名字</td><td>例如 <code>xyz.openbmc_project.State.Host</code></td></tr>
+<tr><td>object path</td><td>那支程式管的其中一個東西，寫法像檔案路徑，但不是檔案</td><td><code>/xyz/openbmc_project/state/host0</code></td></tr>
+<tr><td>interface</td><td>那個東西會的一組事情，有名字</td><td>一個 object 可以有好幾組</td></tr>
+<tr><td>property</td><td>interface 裡的一個值，可以讀，有的可以寫</td><td>Redfish 的欄位多半從這裡來</td></tr>
+<tr><td>signal</td><td>程式主動發出的通知，誰想聽都可以</td><td>值改變時會發一個，見 <a href="#s6">4.6</a></td></tr>
+<tr><td><code>busctl</code></td><td>systemd 附的命令列工具，用來看 D-Bus。BMC 上本來就有</td><td>這一章的主要工具</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">4.2 用 busctl 看一支程式的裡面</h2>
+<h3>先跑一次：看 State.BMC 管了什麼</h3>
+<p>安裝這一章要用的工具。image 沿用 Step 1 下載的，還沒有的話先照 <a href="step01.html#s3">Step 1</a> 做：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass ipmitool curl jq</pre></div>
+<p>開一台 BMC，到 Ready 之後給你一個 shell。<strong>到 4.8 為止，指令都在這個 shell 裡執行</strong>，離開它 BMC 就會關機：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd -- bash</pre></div>
+<p>定義一個小指令 <code>bmc</code>，後面接什麼，就在 BMC 上執行什麼。然後看一支程式：</p>
+<div class="cmd"><pre>bmc() {
+  sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"
+}
+bmc busctl tree xyz.openbmc_project.State.BMC
+bmc busctl introspect xyz.openbmc_project.State.BMC \
+  /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>`- /xyz
+  `- /xyz/openbmc_project
+    `- /xyz/openbmc_project/state
+      `- /xyz/openbmc_project/state/bmc0 <b class="n">1</b>
+NAME                    TYPE     SIGNATURE RESULT/VALUE                                    FLAGS
+.CurrentBMCState        property s         "xyz.openbmc_project.State.BMC.BMCState.Ready"  emits-change writable <b class="n">2</b>
+.LastRebootCause        property s         "xyz.openbmc_project.State.BMC.RebootCause.POR" emits-change writable
+.LastRebootTime         property t         1798016877000                                   emits-change writable <b class="n">3</b>
+.RequestedBMCTransition property s         "xyz.openbmc_project.State.BMC.Transition.None" emits-change writable <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>tree</code> 列出這支程式管的東西。它只管一個：<code>bmc0</code>。上面那幾層只是路徑，裡面是空的。</span></li>
+<li><b class="n">2</b><span><code>introspect</code> 列出那個東西的一組 interface 有哪些成員。這是 BMC 目前的狀態，Step 1 等的 <code>Ready</code> 就是它。<code>s</code> 代表型別是字串。</span></li>
+<li><b class="n">3</b><span><code>t</code> 是 64 位元的正整數，單位是毫秒。等一下要追的就是它。</span></li>
+<li><b class="n">4</b><span><code>emits-change</code>：值改變時會發 signal。<code>writable</code>：可以從外面改，<a href="#s8">4.8</a> 會真的去改。</span></li>
+</ol>
+<h3>要讀一個值，得說清楚四件事</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 250" role="img" aria-label="四層包起來的方框：service 裡有 object，object 裡有 interface，interface 裡有 property">
+<rect x="12" y="12" width="876" height="226" rx="12" class="s-box b-obmc"/><text class="s-lbl" x="30" y="38" font-weight="700">① service：找誰</text><text class="s-mono" x="30" y="58">xyz.openbmc_project.State.BMC</text>
+<rect x="250" y="70" width="622" height="154" rx="10" fill="#17233f" stroke="#c7a8ff" stroke-width="1.5"/><text class="s-lbl" x="268" y="96" font-weight="700">② object path：它的哪一個東西</text><text class="s-mono" x="268" y="116">/xyz/openbmc_project/state/bmc0</text>
+<rect x="470" y="126" width="388" height="86" rx="10" class="s-box" stroke="#c7a8ff"/><text class="s-lbl" x="488" y="150" font-weight="700">③ interface：哪一組</text><text class="s-mono" x="488" y="170">xyz.openbmc_project.State.BMC</text>
+<rect x="640" y="178" width="204" height="26" rx="6" fill="#3d3a20" stroke="#ffd86b" stroke-width="2"/><text class="s-key" x="742" y="196" text-anchor="middle">④ LastRebootTime</text>
+<text class="s-sm" x="30" y="150">一支程式可以管</text><text class="s-sm" x="30" y="168">很多個 object，</text><text class="s-sm" x="30" y="186">一個 object 可以有</text><text class="s-sm" x="30" y="204">很多個 interface</text>
+</svg>
+<figcaption>圖 4.2 — <code>busctl get-property</code> 後面的四個參數，就是由外到內的這四層。①和③在這裡剛好同名，但是兩件事：一個是程式的名字，一個是規格的名字。</figcaption>
+</figure>
+<div class="box"><h4>用過 Qt 的話，大部分都認得</h4>
+<table>
+<thead><tr><th>Qt</th><th>D-Bus</th><th>差在哪裡</th></tr></thead>
+<tbody>
+<tr><td><code>Q_PROPERTY</code> 和 <code>NOTIFY</code></td><td>property 和 <code>PropertiesChanged</code> signal</td><td>D-Bus 上所有 property 共用同一種 signal，內容寫著誰變了</td></tr>
+<tr><td>public slot</td><td>method</td><td>對方是另一支程式。它可能沒在跑、很忙，或不理你</td></tr>
+<tr><td><code>objectName</code>、<code>findChild()</code></td><td>object path</td><td>名字是全系統共用的，任何程式都能用它來找</td></tr>
+<tr><td>抽象類別</td><td>interface</td><td>用 YAML 寫規格，再產生各種語言的程式碼。Step 5 會做一次</td></tr>
+<tr><td><code>moc</code></td><td><code>sdbus++</code></td><td>一個讀標頭檔，一個讀 YAML</td></tr>
+</tbody></table>
+<p>最大的不同是<strong class="kw">每一次讀取都可能失敗</strong>。在 Qt 裡呼叫 <code>obj-&gt;value()</code> 不會「找不到人」，在 D-Bus 上會。<a href="#s7">4.7</a> 就是在看這件事的後果。</p></div>
+
+<h2 id="s3">4.3 同一個時間，兩種寫法</h2>
+<h3>先跑一次：兩邊都問 BMC 上次什麼時候重開</h3>
+<div class="cmd"><pre>bmc busctl get-property xyz.openbmc_project.State.BMC \
+  /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime
+curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Managers/bmc | jq .LastResetTime</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>t 1798016877000
+"2026-12-23T09:07:57+00:00"</pre></div>
+<p>自己換算一次，確認是同一個時間。<code>date</code> 的 <code>@</code> 後面接 1970 年起的秒數：</p>
+<div class="cmd"><pre>ms=$(bmc busctl get-property xyz.openbmc_project.State.BMC \
+  /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime | cut -d' ' -f2)
+date -u -d "@$((ms / 1000))" +%FT%T%:z</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>2026-12-23T09:07:57+00:00</pre></div>
+<p>中間的換算就在 <code>bmcweb</code> 裡。這是它的原始碼，不是這個 repo 的：</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/managers.hpp#L350-L375"><code>bmcweb redfish-core/lib/managers.hpp:350–375</code></a> — 圖 4.2 的四件事都在裡面（Apache-2.0，<code>7a92009</code>）</div><pre data-ext="bmcweb"><span class="l" data-n="350">inline void managerGetLastResetTime(</span><span class="l" data-n="351">    const std::shared_ptr&lt;bmcweb::AsyncResp&gt;&amp; asyncResp)</span><span class="l" data-n="352">{</span><span class="l" data-n="353">    BMCWEB_LOG_DEBUG("Getting Manager Last Reset Time");</span><span class="l" data-n="354"></span><span class="l" data-n="355">    dbus::utility::getProperty&lt;uint64_t&gt;(</span><span class="l" data-n="356">        "xyz.openbmc_project.State.BMC", "/xyz/openbmc_project/state/bmc0",</span><span class="l hl" data-n="357">        "xyz.openbmc_project.State.BMC", "LastRebootTime",</span><span class="l" data-n="358">        <span class="c">// ast-grep-ignore: long-lambda</span></span><span class="l hl" data-n="359">        [asyncResp](const boost::system::error_code&amp; ec,</span><span class="l" data-n="360">                    const uint64_t lastResetTime) {</span><span class="l" data-n="361">            if (ec)</span><span class="l" data-n="362">            {</span><span class="l" data-n="363">                BMCWEB_LOG_DEBUG("D-BUS response error {}", ec);</span><span class="l" data-n="364">                return;</span><span class="l" data-n="365">            }</span><span class="l" data-n="366"></span><span class="l" data-n="367">            <span class="c">// LastRebootTime is epoch time, in milliseconds</span></span><span class="l" data-n="368">            <span class="c">// https://github.com/openbmc/phosphor-dbus-interfaces/blob/7f9a128eb9296e926422ddc312c148b625890bb6/xyz/openbmc_project/State/BMC.interface.yaml#L19</span></span><span class="l hl" data-n="369">            uint64_t lastResetTimeStamp = lastResetTime / 1000;</span><span class="l" data-n="370"></span><span class="l" data-n="371">            <span class="c">// Convert to ISO 8601 standard</span></span><span class="l hl" data-n="372">            asyncResp-&gt;res.jsonValue["LastResetTime"] =</span><span class="l" data-n="373">                redfish::time_utils::getDateTimeUint(lastResetTimeStamp);</span><span class="l" data-n="374">        });</span><span class="l" data-n="375">}</span></pre></figure>
+<ul>
+<li><strong>四個參數寫死在程式裡。</strong>所以只要找到這一行，就知道 Redfish 的欄位是誰給的。這一章的追蹤表就是這樣一列一列找出來的。</li>
+<li><strong>它不等答案。</strong><code>getProperty</code> 送出問題就返回，回答到了才執行後面的 lambda。<code>[asyncResp]</code> 把整個回應的 <code>shared_ptr</code> 複製一份帶進去，等每一個 lambda 都做完，回應才會送出。lambda 和 capture 的寫法見 <a href="step02.html">Step 2</a>。</li>
+<li><strong>失敗時只是 <code>return</code>。</strong>問不到就不填這個欄位，頁面照樣成功。這是刻意的，但不是每個欄位都這樣。</li>
+</ul>
+<div class="box"><h4>怎麼找到「你手上那台」的原始碼版本</h4>
+<p>行號會隨版本改變，所以要先知道 image 裡的 <code>bmcweb</code> 是哪一版。順序是：</p>
+<table class="nw">
+<thead><tr><th>看哪裡</th><th>得到什麼</th></tr></thead>
+<tbody>
+<tr><td>BMC 的 <code>/etc/os-release</code></td><td><code>VERSION_ID</code> 是 <code>3.2.0-dev-412-g851a1c4d56</code>，<code>g</code> 後面是 <code>openbmc/openbmc</code> 的 commit</td></tr>
+<tr><td>那個 commit 的 <a href="https://github.com/openbmc/openbmc/blob/851a1c4d5605b765f46a49ae054e1ff898a803fe/meta-phosphor/recipes-phosphor/interfaces/bmcweb_git.bb">bmcweb_git.bb</a></td><td><code>SRCREV</code> 是 <code>7a92009…</code>，就是 <code>bmcweb</code> 的 commit</td></tr>
+</tbody></table>
+<p>別的程式也一樣，每一支都有自己的 <code>.bb</code> 檔。</p></div>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">OpenBMC 為什麼拆成這麼多支程式，用 D-Bus 溝通？</p>
+<p>每一支只管一件事，介面用 YAML 定好，所以可以換掉其中一支。例如感測器的程式有好幾種，<code>bmcweb</code> 不用改。一支當掉，systemd 重啟它就好，其他的照跑。代價是每次讀值都是跨程式的呼叫，可能失敗，也比較慢：我錄到 <code>bmcweb</code> 為了一頁 ComputerSystem 問了 25 次。所以呼叫的那一端要用非同步，而且每一次都要處理「對方不在」。</p></div>
+
+<h2 id="s4">4.4 redfish-trace：一次追七個欄位</h2>
+<h3>先跑一次：兩邊都問，比一比</h3>
+<p>還在剛才那個 shell 裡：</p>
+<div class="cmd"><pre>tools/redfish-trace; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>相符    Systems.PowerState                Off
+相符    Chassis.PowerState                Off
+相符    Managers.LastResetTime            2026-12-23T09:07:57+00:00
+相符    Systems.PowerRestorePolicy        AlwaysOff
+相符    AccountService.MinPasswordLength  8
+相符    EthernetInterfaces.MACAddress     86:4e:da:cf:fc:e7 <b class="n">1</b>
+相符    FirmwareInventory.Version         3.2.0-dev-412-g851a1c4d56
+結束碼 0</pre></div>
+<p>加 <code>-v</code>，每個欄位會多印三行。只看其中一個：</p>
+<div class="cmd"><pre>tools/redfish-trace -v | grep -A 3 Systems.PowerRestorePolicy</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>相符    Systems.PowerRestorePolicy        AlwaysOff
+    busctl get-property xyz.openbmc_project.Settings /xyz/openbmc_project/control/host0/power_restore_policy xyz.openbmc_project.Control.Power.RestorePolicy PowerRestorePolicy <b class="n">2</b>
+    → xyz.openbmc_project.Control.Power.RestorePolicy.Policy.AlwaysOff <b class="n">3</b>
+    https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L1328 <b class="n">4</b>
+相符    AccountService.MinPasswordLength  8</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>七個都<strong class="good">相符</strong>，結束碼 0。網路卡的位址每次開機都不同，所以不可能是寫死的。</span></li>
+<li><b class="n">2</b><span>要自己確認的話，把這一行貼到 <code>bmc</code> 後面執行。</span></li>
+<li><b class="n">3</b><span>D-Bus 上的原始值。Redfish 規格沒有 <code>Restore</code> 這種說法，<code>bmcweb</code> 要翻譯。</span></li>
+<li><b class="n">4</b><span>翻譯就在這一行附近。</span></li>
+</ol>
+<h3>追蹤表：七個欄位各是誰給的</h3>
+<p>service 和 interface 前面都省略了 <code>xyz.openbmc_project.</code>，object path 省略了 <code>/xyz/openbmc_project</code>。完整的名稱在 <code>docs/redfish-dbus.md</code>，行號是 <code>bmcweb</code> <code>7a92009</code> 的：</p>
+<table>
+<thead><tr><th>Redfish 欄位</th><th>service</th><th>object path</th><th>interface 和 property</th><th>bmcweb 的哪一行</th></tr></thead>
+<tbody>
+<tr><td><code>PowerState</code><br>Systems/system</td><td><code>State.Host</code></td><td><code>/state/host0</code></td><td><code>State.Host</code><br><code>CurrentHostState</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L462">systems.hpp:462</a></td></tr>
+<tr><td><code>PowerState</code><br>Chassis/chassis</td><td><code>State.Chassis</code></td><td><code>/state/chassis0</code></td><td><code>State.Chassis</code><br><code>CurrentPowerState</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/chassis.hpp#L219">chassis.hpp:219</a></td></tr>
+<tr><td><code>LastResetTime</code><br>Managers/bmc</td><td><code>State.BMC</code></td><td><code>/state/bmc0</code></td><td><code>State.BMC</code><br><code>LastRebootTime</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/managers.hpp#L357">managers.hpp:357</a></td></tr>
+<tr><td><code>PowerRestorePolicy</code><br>Systems/system</td><td><code>Settings</code></td><td><code>/control/host0/power_restore_policy</code></td><td><code>Control.Power.RestorePolicy</code><br><code>PowerRestorePolicy</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L1328">systems.hpp:1328</a></td></tr>
+<tr><td><code>MinPasswordLength</code><br>AccountService</td><td><code>User.Manager</code></td><td><code>/user</code></td><td><code>User.AccountPolicy</code><br><code>MinPasswordLength</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/account_service.hpp#L1451">account_service.hpp:1451</a></td></tr>
+<tr><td><code>MACAddress</code><br>…/EthernetInterfaces/eth0</td><td><code>Network</code></td><td><code>/network/eth0</code></td><td><code>Network.MACAddress</code><br><code>MACAddress</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/ethernet.hpp#L245">ethernet.hpp:245</a></td></tr>
+<tr><td><code>Version</code><br>…/FirmwareInventory</td><td><code>Software.BMC.Updater</code></td><td><code>/software/{id}</code></td><td><code>Software.Version</code><br><code>Version</code></td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/update_service.hpp#L1386">update_service.hpp:1386</a></td></tr>
+</tbody></table>
+<h3>程式從頭到尾</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 436" role="img" aria-label="工具先拿韌體編號，再在 BMC 上啟動 monitor，接著一頁一頁拿並記下 bmcweb 問了什麼，然後用 busctl 自己讀一次，最後比對">
+<defs><marker id="d4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="250" y1="66" x2="250" y2="84" marker-end="url(#d4)"/><line x1="250" y1="142" x2="250" y2="160" marker-end="url(#d4)"/><line x1="250" y1="250" x2="250" y2="268" marker-end="url(#d4)"/><line x1="250" y1="326" x2="250" y2="344" marker-end="url(#d4)"/><path d="M482,184 H520 V232 H486" marker-end="url(#d4)"/><line x1="482" y1="374" x2="626" y2="334" marker-end="url(#d4)"/><line x1="482" y1="386" x2="626" y2="386" marker-end="url(#d4)"/><line x1="482" y1="114" x2="626" y2="114" marker-end="url(#d4)"/></g>
+<rect x="20" y="12" width="460" height="54" rx="10" class="s-box b-pc"/><text class="s-lbl" x="38" y="35" font-weight="700">拿韌體編號</text><text class="s-sm" x="38" y="55">firmware_id()，第 277 行起。每個 image 不同，要問了才知道</text>
+<rect x="20" y="88" width="460" height="54" rx="10" class="s-box b-linux"/><text class="s-lbl" x="38" y="111" font-weight="700">在 BMC 上開始錄 D-Bus</text><text class="s-sm" x="38" y="131">Monitor，第 183 行起</text>
+<rect x="20" y="164" width="460" height="86" rx="10" class="s-box b-pc"/><text class="s-lbl" x="38" y="188" font-weight="700">每一頁做一次</text><text class="s-sm" x="38" y="210">redfish.get()，第 138 行起：拿那一頁</text><text class="s-sm" x="38" y="232">monitor.questions()，第 241 行起：bmcweb 剛才問了什麼</text>
+<rect x="20" y="272" width="460" height="54" rx="10" class="s-box b-linux"/><text class="s-lbl" x="38" y="295" font-weight="700">自己用 busctl 讀一次</text><text class="s-sm" x="38" y="315">read_properties()，第 252 行起</text>
+<rect x="20" y="348" width="460" height="74" rx="10" class="s-box b-pc"/><text class="s-lbl" x="38" y="372" font-weight="700">每個欄位比兩件事</text><text class="s-sm" x="38" y="392">換算後的值相等嗎？bmcweb 真的問過那裡嗎？</text><text class="s-sm" x="38" y="411">compare()，第 294 行起</text>
+<rect x="630" y="90" width="256" height="48" rx="10" class="s-box b-bad"/><text class="s-lbl" x="648" y="119">連不上、逾時：結束碼 2</text>
+<rect x="630" y="306" width="256" height="48" rx="10" class="s-box b-ok"/><text class="s-lbl" x="648" y="335">全部相符：結束碼 0</text>
+<rect x="630" y="362" width="256" height="60" rx="10" class="s-box" stroke="#ffd86b"/><text class="s-lbl" x="648" y="387">有不同：結束碼 1</text><text class="s-lbl" x="648" y="409">有欄位問不到：結束碼 2</text>
+<text class="s-sm" x="530" y="212">七頁</text>
+</svg>
+<figcaption>圖 4.3 — 綠框是在 BMC 上執行的，透過 SSH。BMC 上沒有 Python，只有 <code>busctl</code>，所以程式跑在你的電腦上。</figcaption>
+</figure>
+
+<h3>值一樣還不夠：要看到 bmcweb 真的去問</h3>
+<p>主機和機殼都是 <code>Off</code>。就算追蹤表把兩個寫反，比出來也會「相符」。所以工具同時錄下 <code>bmcweb</code> 在 D-Bus 上說的話，確認它問的就是表上寫的那個 property。</p>
+<figure class="code"><div class="cap"><code>tools/redfish-trace:267–274</code> — 三種問法都要認得</div><pre data-src="tools/redfish-trace" data-a="267" data-b="274"><span class="l" data-n="267">def asks(question, field):</span><span class="l" data-n="268">    """這個問題有沒有問到 field。bmcweb 有三種問法：要一個、要一整組、把 daemon 的東西全部要來。"""</span><span class="l" data-n="269">    if question.get("destination") != field.service:</span><span class="l" data-n="270">        return False</span><span class="l" data-n="271">    path, member, data = question["path"], question["member"], question["payload"]["data"]</span><span class="l" data-n="272">    if member == "GetManagedObjects":</span><span class="l hl" data-n="273">        return field.path.startswith(path.rstrip("/") + "/")</span><span class="l hl" data-n="274">    return path == field.path and (member, data) in (("Get", [field.interface, field.property]), ("GetAll", [field.interface]))</span></pre></figure>
+<table>
+<thead><tr><th>bmcweb 的問法</th><th>意思</th><th>這七個裡誰這樣問</th></tr></thead>
+<tbody>
+<tr><td><code>Get</code></td><td>要一個 property</td><td>主機、機殼、BMC、Settings 的四個</td></tr>
+<tr><td><code>GetAll</code></td><td>要一整組 interface 的所有 property</td><td>密碼長度、韌體版本</td></tr>
+<tr><td><code>GetManagedObjects</code></td><td>要那支程式管的所有東西，一次全部拿走</td><td>網路卡位址</td></tr>
+</tbody></table>
+
+<h3>怎麼知道哪些話是為了哪一頁說的</h3>
+<p><code>busctl monitor</code> 只會一直印，不會說「這一頁到此為止」。等個一秒再切開也不可靠，BMC 忙的時候會切錯。做法是在每一頁的前後，各送一個自己的記號：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 156" role="img" aria-label="一條時間軸，記號 0、第一頁的訊息、記號 1、第二頁的訊息、記號 2">
+<line x1="20" y1="80" x2="880" y2="80" stroke="#33466e" stroke-width="3"/>
+<g fill="#ffd86b"><path d="M60,66 l14,14 l-14,14 l-14,-14 z"/><path d="M430,66 l14,14 l-14,14 l-14,-14 z"/><path d="M790,66 l14,14 l-14,14 l-14,-14 z"/></g>
+<g><text class="s-key" x="60" y="118" text-anchor="middle">/trace/0</text><text class="s-key" x="430" y="118" text-anchor="middle">/trace/1</text><text class="s-key" x="790" y="118" text-anchor="middle">/trace/2</text></g>
+<g fill="#c7a8ff"><circle cx="140" cy="80" r="7"/><circle cx="170" cy="80" r="7"/><circle cx="196" cy="80" r="7"/><circle cx="250" cy="80" r="7"/><circle cx="282" cy="80" r="7"/><circle cx="340" cy="80" r="7"/><circle cx="520" cy="80" r="7"/><circle cx="560" cy="80" r="7"/><circle cx="640" cy="80" r="7"/></g>
+<text class="s-lbl" x="240" y="48" text-anchor="middle">bmcweb 為了第一頁問的</text><text class="s-lbl" x="600" y="48" text-anchor="middle">為了第二頁問的</text>
+<text class="s-sm" x="450" y="146" text-anchor="middle">訊息照順序印出來，兩個記號之間的，就是那一頁的</text>
+</svg>
+<figcaption>圖 4.4 — 記號是對 <code>bmcweb</code> 呼叫 <code>Ping</code>，把編號寫在 object path 裡。每一支 D-Bus 程式都會回答 <code>Ping</code>，而且什麼都不會改變。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>tools/redfish-trace:191–196</code> — 在 BMC 上執行的那一段 shell</div><pre data-src="tools/redfish-trace" data-a="191" data-b="196"><span class="l" data-n="191">    SCRIPT = (f"busctl --json=short call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s {WEB} || exit; "</span><span class="l hl" data-n="192">              f"busctl --json=short monitor {WEB} &amp; monitor=$!; "</span><span class="l" data-n="193">              <span class="c"># 每讀到一行就送一個記號。這一端結束或斷線時，read 會讀到結尾，接著把 monitor 關掉，</span></span><span class="l" data-n="194">              <span class="c"># 不會留一個在 BMC 上</span></span><span class="l hl" data-n="195">              f"while read -r mark; do busctl call {WEB} /trace/$mark org.freedesktop.DBus.Peer Ping &gt; /dev/null 2&gt;&amp;1; done; "</span><span class="l" data-n="196">              "kill $monitor")</span></pre></figure>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>monitor 剛啟動時還沒開始聽</td><td>一直送 0 號記號，聽見了才開始拿第一頁</td></tr>
+<tr><td>不能在 BMC 上留下一支 monitor</td><td>SSH 斷線時，<code>read</code> 會讀到結尾，迴圈結束，接著把它關掉</td></tr>
+<tr><td>為什麼不在 BMC 上跑 Python</td><td>image 只有 32 MiB，沒有放 Python</td></tr>
+<tr><td>為什麼不從電腦直接連 D-Bus</td><td>D-Bus 只給同一台機器用，沒有對外開 port。這也是需要 Redfish 的原因</td></tr>
+</tbody></table>
+
+<h2 id="s5">4.5 一頁背後問了誰</h2>
+<h3>先跑一次：表上沒有的欄位，也追得到</h3>
+<p>給工具一個路徑，它就列出 <code>bmcweb</code> 為了那一頁說的每一句話。先數一數，後面的 <code>awk</code> 只留「怎麼問」和「問誰」：</p>
+<div class="cmd"><pre>tools/redfish-trace /redfish/v1/Systems/system | tail -n +2 |
+  awk '{print $1, $2}' | sort | uniq -c | sort -rn</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>      8 Get xyz.openbmc_project.Settings <b class="n">1</b>
+      5 GetSubTree xyz.openbmc_project.ObjectMapper <b class="n">2</b>
+      3 Get xyz.openbmc_project.State.Host
+      2 Get xyz.openbmc_project.LED.GroupManager
+      1 ListUnits org.freedesktop.systemd1
+      1 GetUserInfo xyz.openbmc_project.User.Manager <b class="n">3</b>
+      1 GetSubTreePaths xyz.openbmc_project.ObjectMapper
+      1 GetAll xyz.openbmc_project.Watchdog
+      1 GetAll xyz.openbmc_project.State.Host
+      1 Get xyz.openbmc_project.State.Chassis
+      1 Get org.freedesktop.systemd1</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>問 <code>Settings</code> 的最多，一個 property 問一次。它管的是「使用者設定過、重開機後還要記得」的東西。</span></li>
+<li><b class="n">2</b><span><code>ObjectMapper</code> 有兩種問法，加起來六次。它不提供任何值，只回答「誰有這個東西」。</span></li>
+<li><b class="n">3</b><span>有登入的每一頁都有這一句：你用 <code>root</code> 登入，<code>bmcweb</code> 要先問這個帳號能做什麼。<a href="#s7">4.7</a> 會看到它的後果。</span></li>
+</ol>
+<h3>ObjectMapper：D-Bus 的查號台</h3>
+<p>知道 object 的名字，卻不知道是哪支程式在管，就問它：</p>
+<div class="cmd"><pre>bmc mapper get-service /xyz/openbmc_project/state/host0
+bmc busctl call xyz.openbmc_project.ObjectMapper /xyz/openbmc_project/object_mapper \
+  xyz.openbmc_project.ObjectMapper GetSubTreePaths sias /xyz/openbmc_project/sensors 0 0</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>xyz.openbmc_project.State.Host
+as 6 "/xyz/openbmc_project/sensors/fan_tach" "/xyz/openbmc_project/sensors/fan_tach/fan0" "/xyz/openbmc_project/sensors/fan_tach/fan1" "/xyz/openbmc_project/sensors/fan_tach/fan2" "/xyz/openbmc_project/sensors/voltage" "/xyz/openbmc_project/sensors/voltage/vbat"</pre></div>
+<p>第一行用的是 BMC 上現成的 <code>mapper</code> 指令。第二行直接呼叫 method，問「<code>sensors</code> 底下有哪些東西」。參數前面的 <code>sias</code> 是型別：字串、整數、一串字串。</p>
+<table>
+<thead><tr><th></th><th>名字寫死在 bmcweb 裡</th><th>先問 ObjectMapper</th></tr></thead>
+<tbody>
+<tr><td>例子</td><td>主機狀態，永遠問 <code>State.Host</code></td><td>韌體版本，先問誰有 <code>Software.Version</code> 這個 interface</td></tr>
+<tr><td>好處</td><td>少問一次</td><td>哪支程式提供都可以，板子上有幾個也不用先知道</td></tr>
+<tr><td>代價</td><td>換一支程式來做，名字要一樣</td><td>多一次來回，而且查號台自己也可能不在</td></tr>
+</tbody></table>
+
+<h3>順便解開 Step 3 留下的兩個問題</h3>
+<p>上一章發現，IPMI 有 2 筆事件，Redfish 是 0 筆。IPMI 列出 135 個感測器，Redfish 是空的。先看事件：</p>
+<div class="cmd"><pre>tools/redfish-trace /redfish/v1/Systems/system/LogServices/EventLog/Entries
+bmc "busctl tree --list xyz.openbmc_project.Logging | grep entry/; ls /var/log"
+ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P 0penBmc sel list</pre></div>
+<div class="out"><span class="cap">輸出（節錄：帳號的內容縮成 ...）</span><pre>GET /redfish/v1/Systems/system/LogServices/EventLog/Entries 回 200，bmcweb 在 D-Bus 上問了 1 次：
+  GetUserInfo xyz.openbmc_project.User.Manager /xyz/openbmc_project/user root = ... <b class="n">1</b>
+/xyz/openbmc_project/logging/entry/1 <b class="n">2</b>
+/xyz/openbmc_project/logging/entry/2
+journal
+messages <b class="n">3</b>
+obmc-console.log
+private
+   1 | 12/23/26 | 09:08:50 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted <b class="n">4</b>
+   2 | 12/23/26 | 09:08:55 UTC | System Event #0x90 | Undetermined system hardware failure | Asserted</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>除了問帳號，<code>bmcweb</code> 誰也沒問。所以答案不是從 D-Bus 來的。</span></li>
+<li><b class="n">2</b><span>D-Bus 上明明有兩筆，在 <code>Logging</code> 那支程式裡。</span></li>
+<li><b class="n">3</b><span><code>bmcweb</code> 讀的是 <code>/var/log</code> 底下 <code>redfish</code> 開頭的檔案，這台沒有，所以永遠是空的。</span></li>
+<li><b class="n">4</b><span>IPMI 讀的才是 D-Bus 的那兩筆。它們只是「BMC 開機了」和「BMC 到 Ready 了」，<code>ipmitool</code> 卻翻成硬體錯誤。</span></li>
+</ol>
+<p>再看感測器：</p>
+<div class="cmd"><pre>tools/redfish-trace /redfish/v1/Chassis/chassis/Sensors</pre></div>
+<div class="out"><span class="cap">輸出（節錄：太長的地方縮成 ...）</span><pre>GET /redfish/v1/Chassis/chassis/Sensors 回 200，bmcweb 在 D-Bus 上問了 3 次：
+  GetUserInfo xyz.openbmc_project.User.Manager /xyz/openbmc_project/user root = ...
+  GetSubTreePaths xyz.openbmc_project.ObjectMapper /xyz/openbmc_project/object_mapper /xyz/openbmc_project/inventory 0 ... = /xyz/openbmc_project/inventory/system/chassis
+  Get xyz.openbmc_project.ObjectMapper /xyz/openbmc_project/inventory/system/chassis/all_sensors xyz.openbmc_project.Association endpoints 失敗：UnknownObject</pre></div>
+<table>
+<thead><tr><th></th><th>Redfish 從哪裡拿</th><th>IPMI 從哪裡拿</th></tr></thead>
+<tbody>
+<tr><td>事件</td><td><code>/var/log/redfish*</code>。編 <code>bmcweb</code> 時有個選項 <code>redfish-dbus-log</code> 可以改成讀 D-Bus，Romulus 沒有開</td><td>D-Bus 的 <code>Logging</code></td></tr>
+<tr><td>感測器</td><td>問 ObjectMapper「這個機殼關聯了哪些感測器」，也就是最後那行的 <code>all_sensors</code>。沒有人建立這個關聯，所以是空的</td><td>編 image 時就寫好的清單，在不在都列出來</td></tr>
+</tbody></table>
+<p>D-Bus 上其實有四個感測器：三個風扇和一個電池電壓，剛才問 ObjectMapper 時看過了。它們只是沒有掛在機殼底下。Step 8 換成會建立關聯的那一種感測器程式。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">Redfish 上少了一筆你認為該有的資料，你怎麼查？</p>
+<p>從外往內，一層一層確認。先用 <code>busctl tree</code> 或 ObjectMapper 看 D-Bus 上有沒有那筆資料。沒有的話，問題在提供它的 daemon 或更底層。有的話，用 <code>busctl monitor</code> 錄 <code>bmcweb</code> 處理那一頁時問了什麼，看它問的是不是我以為的地方。我遇過事件紀錄是空的，D-Bus 上有兩筆，但 <code>bmcweb</code> 根本沒問 D-Bus，讀的是檔案，是編譯選項決定的。最後才讀原始碼確認。</p></div>
+
+<h2 id="s6">4.6 signal：值改變時，它會自己說</h2>
+<h3>先跑一次：讓機殼通電，錄下它說的話</h3>
+<p>開始錄機殼的 signal，三秒後叫機殼通電，再錄 20 秒。<code>jq</code> 只留下內容：</p>
+<div class="cmd"><pre>bmc "busctl --json=short monitor --match=\"type='signal',path='/xyz/openbmc_project/state/chassis0'\" &amp;
+  sleep 3; obmcutil chassison &gt; /dev/null; sleep 20; kill %1" |
+  jq -c '[(."timestamp-realtime" / 1e6 | floor | strftime("%T")), .payload.data[1]]' | cut -c1-140</pre></div>
+<div class="out"><span class="cap">輸出（時間是 UTC）</span><pre>["09:09:26",{"RequestedPowerTransition":{"type":"s","data":"xyz.openbmc_project.State.Chassis.Transition.On"}}] <b class="n">1</b>
+["09:09:28",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOn"}}] <b class="n">2</b>
+["09:09:32",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.TransitioningToOff"}}] <b class="n">3</b>
+["09:09:35",{"CurrentPowerState":{"type":"s","data":"xyz.openbmc_project.State.Chassis.PowerState.Off"}}] <b class="n">4</b>
+["09:09:35",{"LastStateChangeTime":{"type":"t","data":1798016975195}}]</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>收到要求，還沒動作。</span></li>
+<li><b class="n">2</b><span>開始供電。</span></li>
+<li><b class="n">3</b><span>失敗了，開始關。原因是 QEMU 沒有電壓調節器，見 <a href="step03.html#s6">Step 3</a>。</span></li>
+<li><b class="n">4</b><span>關好了。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 214" role="img" aria-label="同一次通電，上面是 signal，改變的當下就知道。下面是每五秒問一次，會晚知道，而且可能漏掉">
+<defs><marker id="d5" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#c7a8ff"/></marker><marker id="d6" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#6db8ff"/></marker></defs>
+<text class="s-lbl" x="14" y="100">機殼</text>
+<g><rect x="80" y="82" width="181" height="28" fill="#1e2d4f"/><rect x="261" y="82" width="264" height="28" fill="#ffd86b"/><rect x="525" y="82" width="202" height="28" fill="#8a7a3f"/><rect x="727" y="82" width="158" height="28" fill="#1e2d4f"/></g>
+<g><text class="s-sm" x="170" y="101" text-anchor="middle">關</text><text x="393" y="101" text-anchor="middle" style="fill:#1b1500;font-size:12px">正在開</text><text class="s-lbl" x="626" y="101" text-anchor="middle">正在關</text><text class="s-sm" x="806" y="101" text-anchor="middle">關</text></g>
+<text class="s-lbl" x="14" y="44">signal</text>
+<g stroke="#c7a8ff" stroke-width="2"><line x1="261" y1="78" x2="261" y2="42" marker-end="url(#d5)"/><line x1="525" y1="78" x2="525" y2="42" marker-end="url(#d5)"/><line x1="727" y1="78" x2="727" y2="42" marker-end="url(#d5)"/></g>
+<g><text class="s-sm" x="261" y="28" text-anchor="middle">4.0 秒</text><text class="s-sm" x="525" y="28" text-anchor="middle">9.9 秒</text><text class="s-sm" x="727" y="28" text-anchor="middle">14.4 秒</text></g>
+<text class="s-lbl" x="14" y="152">一直問</text>
+<g stroke="#6db8ff" stroke-width="2"><line x1="80" y1="154" x2="80" y2="116" marker-end="url(#d6)"/><line x1="305" y1="154" x2="305" y2="116" marker-end="url(#d6)"/><line x1="530" y1="154" x2="530" y2="116" marker-end="url(#d6)"/><line x1="755" y1="154" x2="755" y2="116" marker-end="url(#d6)"/></g>
+<g><text class="s-sm" x="80" y="172" text-anchor="middle">關</text><text class="s-sm" x="305" y="172" text-anchor="middle">正在開（晚 1.0 秒）</text><text class="s-sm" x="530" y="172" text-anchor="middle">正在關（晚 0.1 秒）</text><text class="s-sm" x="755" y="172" text-anchor="middle">關（晚 0.6 秒）</text></g>
+<text class="s-sm" x="450" y="202" text-anchor="middle">上半部是另一次真的錄到的時間，從收到要求算起。下半部是照每 5 秒問一次畫的示意</text>
+</svg>
+<figcaption>圖 4.5 — signal 在改變的當下就到。一直問的話會晚知道，兩次之間開了又關，還會整個漏掉。</figcaption>
+</figure>
+<p>這就是 Qt 的 <code>NOTIFY</code>，只是跨了程式。OpenBMC 裡很多程式靠它接力：例如主機的狀態管理程式，不用一直去問機殼好了沒。Redfish 也有類似的東西，叫 EventService，讓外面的程式訂閱。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">要知道一個狀態什麼時候改變，你會一直問，還是等通知？</p>
+<p>能等通知就等通知。D-Bus 的 property 改變時會發 <code>PropertiesChanged</code>，收到得快，平常也不花 CPU。一直問的話，間隔短會浪費，間隔長會漏掉很短的狀態。但等通知有兩個邊界要處理。一是開始聽之前的改變聽不到，所以要先訂閱，再讀一次目前的值。二是對方當掉時不會有通知，要另外留意它的名字還在不在。</p></div>
+
+<h2 id="s7">4.7 停掉一支程式，Redfish 會怎麼變</h2>
+<h3>先跑一次：把管主機狀態的那支停掉</h3>
+<div class="cmd"><pre>bmc systemctl stop xyz.openbmc_project.State.Host@0.service
+tools/redfish-trace
+curl -sk -u root:0penBmc -w '\n狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system |
+  grep -E 'PowerState|"State"|狀態碼'
+bmc systemctl start xyz.openbmc_project.State.Host@0.service</pre></div>
+<div class="out"><span class="cap">輸出（節錄：D-Bus 的錯誤訊息縮成 ...）</span><pre>問不到  Systems.PowerState                -  （Redfish 沒有這個欄位；D-Bus：...） <b class="n">1</b>
+相符    Chassis.PowerState                Off
+相符    Managers.LastResetTime            2026-12-23T09:07:57+00:00
+相符    Systems.PowerRestorePolicy        AlwaysOff
+相符    AccountService.MinPasswordLength  8
+相符    EthernetInterfaces.MACAddress     86:4e:da:cf:fc:e7
+相符    FirmwareInventory.Version         3.2.0-dev-412-g851a1c4d56
+    "State": "Enabled" <b class="n">2</b>
+}狀態碼 200 <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>只有這一個欄位問不到，其他六個不受影響，因為它們來自別的程式。</span></li>
+<li><b class="n">2</b><span><strong class="warn">狀態是 <code>Enabled</code></strong>。主機明明關著，剛才還是 <code>Disabled</code>。</span></li>
+<li><b class="n">3</b><span>整頁回 <strong>200</strong>，成功。<code>PowerState</code> 整個不見了，但沒有任何錯誤訊息。</span></li>
+</ol>
+<p>②是這樣來的：<code>bmcweb</code> 先把 <code>Status.State</code> 填成 <code>Enabled</code>，等問到主機狀態再改掉。問不到，預設值就留在那裡。</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L3133-L3134"><code>bmcweb redfish-core/lib/systems.hpp:3133–3134</code></a> — 還沒問任何人，就先填好了（Apache-2.0，<code>7a92009</code>）</div><pre data-ext="bmcweb"><span class="l" data-n="3133">    asyncResp-&gt;res.jsonValue["Status"]["Health"] = resource::Health::OK;</span><span class="l hl" data-n="3134">    asyncResp-&gt;res.jsonValue["Status"]["State"] = resource::State::Enabled;</span></pre></figure>
+<p>所以監控程式不能只看 <code>Status.State</code>，也不能把「沒有 <code>PowerState</code>」當成關機。沒有就是不知道。</p>
+
+<h3>七支都停過一次，有三種反應</h3>
+<table>
+<thead><tr><th>停掉</th><th>那一頁</th><th>少了什麼</th><th>看得出出事了嗎</th></tr></thead>
+<tbody>
+<tr><td><code>State.Host@0</code></td><td class="warn">200</td><td><code>PowerState</code>，而且 <code>Status.State</code> 變成 <code>Enabled</code></td><td>不容易</td></tr>
+<tr><td><code>State.Chassis@0</code></td><td class="warn">200</td><td>機殼的 <code>PowerState</code>，<code>Status.State</code> 也變成 <code>Enabled</code></td><td>不容易</td></tr>
+<tr><td><code>State.BMC</code></td><td class="warn">200</td><td><code>LastResetTime</code></td><td>不容易</td></tr>
+<tr><td><code>Settings</code></td><td>500</td><td>整頁算失敗，可是內容還在，只少了 <code>Settings</code> 給的欄位</td><td>可以</td></tr>
+<tr><td><code>User.Manager</code></td><td>500</td><td>全部。只要有登入，連首頁都是 500，內容是空的</td><td>可以</td></tr>
+<tr><td><code>Network</code></td><td>404</td><td>整頁。說沒有 <code>eth0</code> 這張網路卡，但你正在用它連線</td><td>可以，但會查錯方向</td></tr>
+<tr><td><code>Software.BMC.Updater</code></td><td>404</td><td>整頁。說沒有這個韌體</td><td>可以，但會查錯方向</td></tr>
+</tbody></table>
+<p>為什麼不一樣？因為每個欄位的 lambda 各自決定失敗時怎麼辦。<code>Settings</code> 那個 500 特別值得看，log 會直接說是哪一行：</p>
+<div class="cmd"><pre>bmc systemctl stop xyz.openbmc_project.Settings.service
+curl -sk -u root:0penBmc -o /dev/null -w '狀態碼 %{http_code}\n' https://127.0.0.1:2443/redfish/v1/Systems/system
+bmc "journalctl -u bmcweb -o cat | grep 'DBUS response error' | tail -n 1"
+bmc systemctl start xyz.openbmc_project.Settings.service</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>狀態碼 500
+[systems.hpp:1373] DBUS response error No route to host [generic:113]</pre></div>
+<p>照它說的，去看 <code>systems.hpp</code> 的那一段：</p>
+<figure class="code"><div class="cap"><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/lib/systems.hpp#L1363-L1376"><code>bmcweb redfish-core/lib/systems.hpp:1363–1376</code></a> — 註解和程式說的不一樣（Apache-2.0，<code>7a92009</code>）</div><pre data-ext="bmcweb"><span class="l" data-n="1363">        "xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError",</span><span class="l" data-n="1364">        <span class="c">// ast-grep-ignore: long-lambda</span></span><span class="l" data-n="1365">        [asyncResp](const boost::system::error_code&amp; ec, bool value) {</span><span class="l" data-n="1366">            if (ec)</span><span class="l" data-n="1367">            {</span><span class="l" data-n="1368">                <span class="c">// Service not available, no error, just don't return</span></span><span class="l" data-n="1369">                <span class="c">// StopBootOnFault information</span></span><span class="l hl" data-n="1370">                if (ec.value() != EBADR ||</span><span class="l hl" data-n="1371">                    ec.value() != boost::asio::error::host_unreachable)</span><span class="l" data-n="1372">                {</span><span class="l" data-n="1373">                    BMCWEB_LOG_ERROR("DBUS response error {}", ec);</span><span class="l" data-n="1374">                    messages::internalError(asyncResp-&gt;res);</span><span class="l" data-n="1375">                }</span><span class="l" data-n="1376">                return;</span></pre></figure>
+<p>註解說「服務不在，不算錯誤」，條件卻是「不等於 A，<strong class="warn">或者</strong>不等於 B」。一個數字不可能同時等於 A 和 B，所以這個條件永遠成立，每次都走到 <code>internalError</code>。應該是「而且」。這一段是讀程式的推論，不過剛才的 500 和 log 都符合。它記在 ROADMAP 的後續清單，是 Step 18 送上游 patch 的候選題目。</p>
+<div class="box"><h4>停掉 ObjectMapper 呢？它會自己回來</h4>
+<p>它登記過「有人找我，就把我叫起來」，這叫 D-Bus activation。停掉之後，<code>bmcweb</code> 一問，systemd 就重新啟動它。試了六次，第一個請求都回 500，接下來那一頁有時回 404，因為它剛醒來，資料還沒收齊。過一兩秒就正常了。上面那七支沒有登記，所以停了就是停了，錯誤訊息會說 <code>The name is not activatable</code>。</p></div>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">後端有一個服務掛掉時，API 應該回什麼？</p>
+<p>要讓呼叫的人分得出「值是空的」和「我不知道」。我在 OpenBMC 上把七個 daemon 各停一次，看到三種做法：回 200 但少一個欄位、整頁 500、回 404。少一個欄位對使用者最友善，其他資料還能用，但一定要有地方看得出少了，不能留著預設值。我就看到主機狀態問不到時，<code>Status</code> 還寫著 <code>Enabled</code>。404 最容易誤導，因為東西其實在，只是問不到。代價是每個欄位都要想清楚失敗時怎麼辦，也都要測。</p></div>
+
+<h2 id="s8">4.8 反過來：改 D-Bus，讓大家以為主機開著</h2>
+<h3>先跑一次：不經過 Redfish，直接改值</h3>
+<p>Step 3 說 QEMU 開不了主機，所以從來沒看過三個說法都是「開」。既然大家都只是轉述 D-Bus 上的值，改掉它就好：</p>
+<div class="cmd"><pre>S=xyz.openbmc_project.State
+bmc busctl set-property $S.Host /xyz/openbmc_project/state/host0 \
+  $S.Host CurrentHostState s $S.Host.HostState.Running
+bmc busctl set-property $S.Chassis /xyz/openbmc_project/state/chassis0 \
+  $S.Chassis CurrentPowerState s $S.Chassis.PowerState.On
+tools/bmc-status</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Redfish 主機  On           /redfish/v1/Systems/system  Status.State=Enabled
+Redfish 機殼  On           /redfish/v1/Chassis/chassis  Status.State=Enabled
+IPMI    機殼  on           chassis power status
+一致：都說是開的</pre></div>
+<p>Redfish 和 IPMI 都說是開的，45 秒後再問也沒有變。但是<strong class="kw">主機沒有真的開</strong>，只是紀錄被改了。之後需要「主機開著」的練習，可以用這個方法。</p>
+<p>這也說明一件事：在 BMC 上有 <code>root</code> 的人，可以讓 Redfish 說任何話。看完了，離開這個 shell，BMC 會跟著關機。剛才的改動只在那份 image 的複本裡，不會留下來：</p>
+<div class="cmd"><pre>exit</pre></div>
+
+<h2 id="s9">4.9 驗收：比對、停掉、錄下來</h2>
+<p>前面手動做的事，加上檢查追蹤表的行號，全部自動做一次。約四分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step04.sh qemu-system-arm \
+  ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略開機那幾行；User.Manager 那一列的七個欄位名稱縮成 ...）</span><pre>停掉一個 daemon 之後：
+
+| 停掉 | 問哪一頁 | 狀態碼 | 問不到的欄位 |
+| --- | --- | --- | --- |
+| State.Host@0 | Systems/system | 200，Status.State 說 Enabled | Systems.PowerState |
+| State.Chassis@0 | Chassis/chassis | 200 | Chassis.PowerState |
+| State.BMC | Managers/bmc | 200 | Managers.LastResetTime |
+| Settings | Systems/system | 500 | Systems.PowerRestorePolicy |
+| User.Manager | AccountService | 500 | ... |
+| Network | Managers/bmc/EthernetInterfaces/eth0 | 404 | EthernetInterfaces.MACAddress |
+| Software.BMC.Updater | UpdateService/FirmwareInventory/3f02c098 | 404 | FirmwareInventory.Version |
+
+obmcutil chassison 之後，D-Bus 上的 signal：
+
+| 時間（UTC） | CurrentPowerState |
+| --- | --- |
+| 09:12:25 | TransitioningToOn |
+| 09:12:29 | TransitioningToOff |
+| 09:12:31 | Off |
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 追蹤表 | 7 個欄位相符，結束碼 0 | ✅ | <b class="n">1</b>
+| 行號 | 看了 7 行 | ✅ | <b class="n">2</b>
+| 只改 D-Bus | PowerRestorePolicy 改成 Restore，Redfish 說 LastState | ✅ | <b class="n">3</b>
+| 停掉 State.Host@0 | 從 200 變成 200，問不到 1 個 | ✅ | <b class="n">4</b>
+| 停掉 State.Chassis@0 | 從 200 變成 200，問不到 1 個 | ✅ |
+| 停掉 State.BMC | 從 200 變成 200，問不到 1 個 | ✅ |
+| 停掉 Settings | 從 200 變成 500，問不到 1 個 | ✅ |
+| 停掉 User.Manager | 從 200 變成 500，問不到 7 個 | ✅ |
+| 停掉 Network | 從 200 變成 404，問不到 1 個 | ✅ |
+| 停掉 Software.BMC.Updater | 從 200 變成 404，問不到 1 個 | ✅ |
+| 全部啟動回來 | 7 個欄位相符，結束碼 0 | ✅ |
+| 狀態改變的 signal | 錄到 3 個：TransitioningToOn → TransitioningToOff → Off | ✅ |</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>ROADMAP 的第一個驗收標準：Redfish 說的，和 D-Bus 上的值對得起來。</span></li>
+<li><b class="n">2</b><span>行號是到 GitHub 抓那一版的 <code>bmcweb</code>，確認那一行真的有那個 property 的名字。</span></li>
+<li><b class="n">3</b><span>只改 D-Bus，Redfish 就跟著變，所以它不是另外存了一份。</span></li>
+<li><b class="n">4</b><span>第二個驗收標準：停掉一支，說得出 Redfish 會怎麼變。每一支停掉之前，都先確認那一頁是好的。</span></li>
+</ol>
+
+<h2 id="s10">4.10 常見錯誤</h2>
+<div class="traps">
+<section><h4>值一樣，就說找到來源了</h4><dl><dt>症狀</dt><dd>兩邊都是 <code>Off</code></dd><dt>後果</dt><dd>其實看的是機殼，不是主機。平常剛好一樣，出事時才發現</dd><dt>正解</dt><dd>改一下來源，看另一邊跟不跟著變，或錄下它問了誰。見 <a href="#s4">4.4</a></dd></dl></section>
+<section><h4>回 200，就當成每個值都對</h4><dl><dt>症狀</dt><dd>監控說主機 <code>Enabled</code></dd><dt>後果</dt><dd>管狀態的程式早就停了，沒有人知道</dd><dt>正解</dt><dd>檢查欄位在不在。不在就是不知道，不是關機</dd></dl></section>
+<section><h4>回 404，就去查設定</h4><dl><dt>症狀</dt><dd>Redfish 說沒有 <code>eth0</code></dd><dt>後果</dt><dd>查半天網路，其實是 <code>Network</code> 那支程式停了</dd><dt>正解</dt><dd>先 <code>busctl list</code> 看那個名字還在不在</dd></dl></section>
+<section><h4>busctl call 的參數照 cheatsheet 寫</h4><dl><dt>症狀</dt><dd>說 path 或 interface 的格式不對</dd><dt>後果</dt><dd>以為服務壞了</dd><dt>正解</dt><dd>順序是 service、object、interface、method，由外到內。官方 cheatsheet 的順序是舊的</dd></dl></section>
+<section><h4>先出事，才開始錄 monitor</h4><dl><dt>症狀</dt><dd>什麼都沒錄到</dd><dt>後果</dt><dd>以為沒有發 signal</dd><dt>正解</dt><dd>signal 不會留著等你。先開始錄，再去做那個動作</dd></dl></section>
+<section><h4>對照別的版本的原始碼</h4><dl><dt>症狀</dt><dd>那一行和行為對不起來</dd><dt>後果</dt><dd>看了半天不相干的程式</dd><dt>正解</dt><dd>從 <code>VERSION_ID</code> 找到那一版。見 <a href="#s3">4.3</a></dd></dl></section>
+</div>
+
+<h2 id="s11">4.11 小結與下一步</h2>
+<ul>
+<li>OpenBMC 的資料在 D-Bus 上，由很多支小程式各自提供。<code>bmcweb</code> 和 <code>ipmid</code> 都只是轉述。</li>
+<li>讀一個值要四件事：service、object path、interface、property。</li>
+<li>不知道是誰提供的，問 ObjectMapper。不知道 <code>bmcweb</code> 問了誰，用 <code>busctl monitor</code> 錄。</li>
+<li>每次讀取都可能失敗。同樣是對方不在，<code>bmcweb</code> 有 200、500、404 三種反應。</li>
+</ul>
+<p><strong>目前的限制：</strong>追蹤表只有七個欄位，而且寫的是 Romulus 的名字，換一台板子可能不同。工具也只看 <code>bmcweb</code> 問了什麼，看不到那些 daemon 自己又是從哪裡拿到值的，例如溫度來自 kernel，Step 8 才會往下追。到目前為止都是在看別人寫的程式。下一章 Step 5 自己寫一支：定義介面、放上 D-Bus，再用這一章的 <code>busctl</code> 去問它。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。輸出是在 GitHub 的 Ubuntu 24.04、QEMU 8.2.2 上跑的，image 是 Romulus <code>3.2.0-dev-412-g851a1c4d56</code>。Jenkins 每天會換新的 image，換了之後行號可能對不上，欄位應該還是一樣。之後的 step 可能會改這支工具，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary><code>busctl get-property</code> 要給哪四個參數？順序是什麼？</summary><p>service、object path、interface、property。由外到內：找誰、它的哪個東西、哪一組、哪一個值。</p></details>
+<details><summary>停掉 <code>State.Host@0</code> 之後，<code>Systems/system</code> 回什麼狀態碼？哪裡看得出不對勁？</summary><p>回 200。看得出來的只有 <code>PowerState</code> 不見了。<code>Status.State</code> 反而變成 <code>Enabled</code>，會誤導人。</p></details>
+<details><summary>工具為什麼不只比兩邊的值？</summary><p>值可能剛好一樣，例如主機和機殼都是 <code>Off</code>。要看到 <code>bmcweb</code> 真的問了那個 property，才算找到來源。</p></details>
+<details><summary>Redfish 的事件紀錄是空的，IPMI 卻有兩筆。為什麼？</summary><p>IPMI 讀 D-Bus 上的 <code>Logging</code>，Redfish 讀 <code>/var/log/redfish*</code>。這台沒有那種檔案，編譯時也沒有開讀 D-Bus 的選項。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step03.html">← Step 3</a><span class="off">Step 5 →</span></nav>
+</div>
+</body>
+</html>

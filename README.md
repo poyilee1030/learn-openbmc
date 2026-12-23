@@ -5,6 +5,7 @@
 - [ROADMAP.md](ROADMAP.md)：18 個 step 的內容和驗收標準
 - [docs/index.html](docs/index.html)：教學頁。GitHub 只會顯示原始碼，clone 下來用瀏覽器開
 - [docs/baseline.md](docs/baseline.md)：每一步量到的數據和踩過的坑
+- [docs/redfish-dbus.md](docs/redfish-dbus.md)：Redfish 欄位對 D-Bus property 的追蹤表
 
 ## 進度
 
@@ -13,7 +14,8 @@
 | 1 開一台 BMC，建立基線 | 完成。數據來自 GitHub Actions，自己的電腦要另外量 |
 | 2 現代 C++ 的門檻判斷函式庫 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，還沒在別的電腦上跑過 |
 | 3 用 Redfish 和 IPMI 問同一件事 | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。只測過主機關著和開機失敗，沒有主機真的開著的情況 |
-| 4 到 18 | 還沒開始 |
+| 4 從 Redfish 追到 D-Bus | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。追蹤表的行號是 bmcweb `7a92009` 的 |
+| 5 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -46,6 +48,21 @@ tools/bmc-status -v        # 結束碼 0 是一致，1 是不一致，2 是問�
 
 ```bash
 scripts/accept-step03.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
+```
+
+## 追一筆 Redfish 資料從哪裡來
+
+BMC 開著的時候，比對七個欄位在 Redfish 和 D-Bus 上的值，或看 bmcweb 為了一頁問了誰：
+
+```bash
+tools/redfish-trace -v                              # 結束碼 0 是相符，1 是不同，2 是問不到
+tools/redfish-trace /redfish/v1/Systems/system
+```
+
+完整驗收會自己開一台 BMC，再把七個 daemon 各停一次，約四分鐘：
+
+```bash
+scripts/accept-step04.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd
 ```
 
 ## 試試門檻判斷函式庫
