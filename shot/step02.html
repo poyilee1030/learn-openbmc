@@ -23,7 +23,7 @@ h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
 .lead{font-size:1.2rem;line-height:1.8}
 .legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
 .legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
-code{font-family:var(--mono);font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
 table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
 th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
 th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -59,6 +59,7 @@ td:first-child code{white-space:nowrap}
 
 .sim{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;padding:.2rem 0 .8rem;font-size:16px}
 .sim input{width:18rem;accent-color:var(--key)}.sim output{font-weight:700;color:var(--key)}
+.new{white-space:nowrap}
 .two h4{margin:.2rem 0 .3rem;font-size:1.08rem}
 </style>
 </head>
@@ -99,6 +100,7 @@ td:first-child code{white-space:nowrap}
 <rect x="14" y="34" width="176" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="102" y="64" text-anchor="middle" font-weight="700">設定</text><text class="s-sm" x="102" y="86" text-anchor="middle">之後來自 entity-manager</text>
 <a href="#s6"><rect x="232" y="34" width="208" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="336" y="60" text-anchor="middle">parseThreshold()</text><text class="s-sm" x="336" y="84" text-anchor="middle">threshold.cpp 第 89 行起</text></a>
 <a href="#s4"><rect x="482" y="34" width="218" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="591" y="60" text-anchor="middle">makeMonitor()</text><text class="s-sm" x="591" y="84" text-anchor="middle">全部都對，才做出 Monitor</text></a>
+<text class="s-sm" x="602" y="138">它記著每個警告現在的狀態</text>
 <rect x="14" y="164" width="176" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="102" y="194" text-anchor="middle" font-weight="700">讀值，例如 81.5</text><text class="s-sm" x="102" y="216" text-anchor="middle">之後來自感測器</text>
 <a href="#s2"><rect x="232" y="164" width="208" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="336" y="190" text-anchor="middle">nextState()</text><text class="s-sm" x="336" y="214" text-anchor="middle">threshold.hpp 第 57 行起</text></a>
 <rect x="482" y="164" width="218" height="70" rx="10" class="s-box b-pc"/><text class="s-lbl" x="591" y="194" text-anchor="middle" font-weight="700">狀態和上次一樣？</text><text class="s-sm" x="591" y="216" text-anchor="middle">一樣就結束</text>
@@ -216,7 +218,7 @@ git checkout threshold/modern/threshold.hpp</pre></div>
 build/threshold-test --gtest_brief=1</pre></div>
 <div class="out"><span class="cap">輸出（節錄：省略編譯的過程）</span><pre>[==========] 43 tests from 2 test suites ran. (41 ms total)
 [  PASSED  ] 43 tests.</pre></div>
-<p>只看其中一條，就看得到它在兩個版本上各跑一次：</p>
+<p>只挑名稱裡有 <code>InsideHysteresis</code> 的，看得到每一條在兩個版本上各跑一次：</p>
 <div class="cmd"><pre>build/threshold-test --gtest_filter='*InsideHysteresis*'</pre></div>
 <div class="out"><span class="cap">輸出（節錄：省略開頭和結尾）</span><pre>[ RUN      ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/classic
 [       OK ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/classic (0 ms)
@@ -397,7 +399,7 @@ limit 改成 90 之後，85 還是 1 <b class="n">3</b></pre></div>
 <table>
 <thead><tr><th>方括號</th><th>帶什麼進去</th><th>存起來以後再執行，安全嗎</th></tr></thead>
 <tbody>
-<tr><td><code>[limit]</code></td><td>抄一份</td><td class="good">安全</td></tr>
+<tr><td><code>[limit]</code></td><td>抄一份</td><td class="good">安全，除非抄的是指標</td></tr>
 <tr><td><code>[&amp;limit]</code></td><td>只記位置</td><td class="warn">原本的變數不在了就出事</td></tr>
 <tr><td><code>[&amp;]</code></td><td>用到的全部只記位置</td><td class="warn">同上，而且看不出記了誰</td></tr>
 <tr><td><code>[this]</code></td><td>抄的是指標，物件沒有抄</td><td class="warn">物件不在了就出事</td></tr>
@@ -419,7 +421,7 @@ freed by thread T0 here:
 <g stroke="#33466e"><line x1="170" y1="34" x2="170" y2="206"/><line x1="430" y1="34" x2="430" y2="206"/><line x1="690" y1="34" x2="690" y2="206"/></g>
 <text class="s-sm" x="170" y="24" text-anchor="middle">登記 lambda</text><text class="s-sm" x="430" y="24" text-anchor="middle">感測器被移除</text><text class="s-sm" x="690" y="24" text-anchor="middle">輪到 lambda 執行</text>
 <text class="s-lbl" x="14" y="68">Sensor 物件</text><rect x="120" y="48" width="310" height="32" fill="#2c5a8c"/><text class="s-lbl" x="275" y="69" text-anchor="middle">活著</text><rect x="430" y="48" width="456" height="32" fill="none" stroke="#33466e" stroke-dasharray="6 5"/><text class="s-sm" x="560" y="69" text-anchor="middle">記憶體已經還回去</text>
-<text class="s-mono" x="14" y="124">[this]</text><rect x="170" y="104" width="520" height="32" fill="#7d2f45"/><text class="s-lbl" x="300" y="125" text-anchor="middle">還記著舊的位址</text><text class="s-lbl" x="702" y="125">讀到別人的記憶體</text>
+<text class="s-mono" x="14" y="124">[this]</text><rect x="170" y="104" width="520" height="32" fill="#7d2f45"/><text class="s-lbl" x="300" y="125" text-anchor="middle">還記著舊的位址</text><text class="s-lbl" x="702" y="125">讀到還回去的記憶體</text>
 <text class="s-mono" x="14" y="180">weak_ptr</text><rect x="170" y="160" width="520" height="32" fill="#35692f"/><text class="s-lbl" x="300" y="181" text-anchor="middle">知道物件還在不在</text><text class="s-lbl" x="702" y="181">lock() 是空的，不做事</text>
 </svg>
 <figcaption>圖 2.5 — 兩個 lambda 都比物件活得久，這點改變不了。差別是執行時知不知道物件已經不在。</figcaption>
