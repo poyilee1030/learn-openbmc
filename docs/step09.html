@@ -207,20 +207,20 @@ xyz.openbmc_project.Sensor.Threshold.Warning  interface -  -  -
 
 設定              讀到    D-Bus 的警告                     函式庫                   Redfish
 79.5              79.5                                                              OK
-80                80      WarningAlarmHigh 開始 0.26 秒    WarningAlarmHigh 開始    Warning 0.50 秒 <b class="n">2</b>
+80                80      WarningAlarmHigh 開始 0.21 秒    WarningAlarmHigh 開始    Warning 0.52 秒 <b class="n">2</b>
 79                79                                                                Warning
 78                78                                                                Warning <b class="n">3</b>
-77.5              77.5    WarningAlarmHigh 解除 0.33 秒    WarningAlarmHigh 解除    OK 0.48 秒
-90                90      WarningAlarmHigh 開始 0.36 秒    WarningAlarmHigh 開始    Critical 0.64 秒 <b class="n">4</b>
-                          CriticalAlarmHigh 開始 0.37 秒   CriticalAlarmHigh 開始
+77.5              77.5    WarningAlarmHigh 解除 0.24 秒    WarningAlarmHigh 解除    OK 0.50 秒
+90                90      WarningAlarmHigh 開始 0.24 秒    WarningAlarmHigh 開始    Critical 0.56 秒 <b class="n">4</b>
+                          CriticalAlarmHigh 開始 0.25 秒   CriticalAlarmHigh 開始
 88                88                                                                Critical
-87.5              87.5    CriticalAlarmHigh 解除 0.32 秒   CriticalAlarmHigh 解除   Warning 0.54 秒 <b class="n">5</b>
+87.5              87.5    CriticalAlarmHigh 解除 0.18 秒   CriticalAlarmHigh 解除   Warning 0.98 秒 <b class="n">5</b>
 89.5              89.5                                                              Warning <b class="n">6</b>
-70                70      WarningAlarmHigh 解除 0.29 秒    WarningAlarmHigh 解除    OK 0.55 秒
-95                95      WarningAlarmHigh 開始 0.26 秒    WarningAlarmHigh 開始    Critical 0.49 秒
-                          CriticalAlarmHigh 開始 0.26 秒   CriticalAlarmHigh 開始
-70                70      WarningAlarmHigh 解除 0.28 秒    WarningAlarmHigh 解除    OK 0.45 秒
-                          CriticalAlarmHigh 解除 0.28 秒   CriticalAlarmHigh 解除
+70                70      WarningAlarmHigh 解除 0.20 秒    WarningAlarmHigh 解除    OK 0.40 秒
+95                95      WarningAlarmHigh 開始 0.31 秒    WarningAlarmHigh 開始    Critical 0.58 秒
+                          CriticalAlarmHigh 開始 0.31 秒   CriticalAlarmHigh 開始
+70                70      WarningAlarmHigh 解除 0.24 秒    WarningAlarmHigh 解除    OK 0.55 秒
+                          CriticalAlarmHigh 解除 0.25 秒   CriticalAlarmHigh 解除
 
 12 個溫度，每一個都相同。D-Bus 10 個事件，函式庫 10 個
 Redfish 每一次都和 D-Bus 相同</pre></div>
@@ -274,7 +274,7 @@ Redfish 每一次都和 D-Bus 相同</pre></div>
 </figure>
 <h3>怎麼知道 D-Bus 已經「看完」這個溫度</h3>
 <p>改了溫度之後，要等 dbus-sensors 讀到、比完門檻，才能去看警告。太早看，會把上一個溫度的結果當成這一個的：</p>
-<figure class="code"><div class="cap"><code>tools/alarm-trace:177–188</code> — 等到 Value 是新的，同一個回答裡的警告也是新的</div><pre data-src="tools/alarm-trace" data-a="177" data-b="188"><span class="l" data-n="177">    def wait(self, reading):</span><span class="l" data-n="178">        """等到 D-Bus 是這個溫度，回傳警告的狀態。dbus-sensors 讀到新的值時，馬上就比門檻，</span><span class="l" data-n="179">        做完才回答別人，所以同一個回答裡的警告也是新的。"""</span><span class="l" data-n="180">        deadline = time.monotonic() + self.timeout</span><span class="l" data-n="181">        while True:</span><span class="l hl" data-n="182">            value, alarms = self.read()</span><span class="l hl" data-n="183">            if value == reading:</span><span class="l" data-n="184">                return alarms</span><span class="l" data-n="185">            if time.monotonic() &gt; deadline:</span><span class="l" data-n="186">                raise NoAnswer(f"等了 {self.timeout:g} 秒，D-Bus 還是 {value} 度，該是 {reading:g} 度。"</span><span class="l" data-n="187">                               "用 tools/sensor-path 看是停在哪一層")</span><span class="l" data-n="188">            time.sleep(sensor_path.PAUSE)</span></pre></figure>
+<figure class="code"><div class="cap"><code>tools/alarm-trace:198–209</code> — 等到 Value 是新的，同一個回答裡的警告也是新的</div><pre data-src="tools/alarm-trace" data-a="198" data-b="209"><span class="l" data-n="198">    def wait(self, reading):</span><span class="l" data-n="199">        """等到 D-Bus 是這個溫度，回傳警告的狀態。dbus-sensors 讀到新的值時，馬上就比門檻，</span><span class="l" data-n="200">        做完才回答別人，所以同一個回答裡的警告也是新的。"""</span><span class="l" data-n="201">        deadline = time.monotonic() + self.timeout</span><span class="l" data-n="202">        while True:</span><span class="l hl" data-n="203">            value, alarms = self.read()</span><span class="l hl" data-n="204">            if value == reading:</span><span class="l" data-n="205">                return alarms</span><span class="l" data-n="206">            if time.monotonic() &gt; deadline:</span><span class="l" data-n="207">                raise NoAnswer(f"等了 {self.timeout:g} 秒，D-Bus 還是 {value} 度，該是 {reading:g} 度。"</span><span class="l" data-n="208">                               "用 tools/sensor-path 看是停在哪一層")</span><span class="l" data-n="209">            time.sleep(sensor_path.PAUSE)</span></pre></figure>
 <table>
 <thead><tr><th>你可能會問</th><th>這裡的情況</th></tr></thead>
 <tbody>
@@ -321,8 +321,7 @@ ThresholdAsserted ["QEMU_Temp","….Sensor.Threshold.Warning","WarningAlarmHigh"
   | grep 'high threshold' | sort | uniq -c
 rf /redfish/v1/Systems/system/LogServices/EventLog/Entries | grep count</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 80.000000, raw data: nan
-      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 85.000000, raw data: nan
-      1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 87.500000, raw data: nan
+      2 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 87.500000, raw data: nan
       1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 88.000000, raw data: nan
       1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 89.500000, raw data: nan
       1 Sensor name: QEMU_Temp, high threshold: 80.000000, assert value: 90.000000, raw data: nan
@@ -396,10 +395,10 @@ sleep 10</pre></div>
 <h3>六十個隨機的溫度，一個都不能不同</h3>
 <div class="cmd in"><pre>curve=$(for i in $(seq 60); do echo $((RANDOM % 22 + 74)).$((RANDOM % 10)); done)
 tools/alarm-trace $curve | tail -n 2</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>60 個溫度，每一個都相同。D-Bus 51 個事件，函式庫 51 個
+<div class="out"><span class="cap">輸出</span><pre>60 個溫度，每一個都相同。D-Bus 34 個事件，函式庫 34 個
 Redfish 每一次都和 D-Bus 相同</pre></div>
 <p>溫度在 74 到 95.9 之間亂跳，所以兩個門檻都會來回很多次。每一個溫度，都要兩邊的事件完全相同才算。</p>
-<figure class="code"><div class="cap"><code>tools/alarm-trace:302–305</code> — 比的是事件的順序和內容，不是最後的狀態</div><pre data-src="tools/alarm-trace" data-a="302" data-b="305"><span class="l" data-n="302">        expected = [event for row in rows for event in row.said]</span><span class="l hl" data-n="303">        if said is None or [event[1:] for event in heard] != expected:</span><span class="l" data-n="304">            row.verdict = "  ← 不同"</span><span class="l" data-n="305">            different.append(target)</span></pre></figure>
+<figure class="code"><div class="cap"><code>tools/alarm-trace:324–327</code> — 比的是事件的順序和內容，不是最後的狀態</div><pre data-src="tools/alarm-trace" data-a="324" data-b="327"><span class="l" data-n="324">        expected = [event for row in rows for event in row.said]</span><span class="l hl" data-n="325">        if said is None or [event[1:] for event in heard] != expected:</span><span class="l" data-n="326">            row.verdict = "  ← 不同"</span><span class="l" data-n="327">            different.append(target)</span></pre></figure>
 <table>
 <thead><tr><th>比的時候要注意</th><th>這裡怎麼做</th></tr></thead>
 <tbody>
@@ -436,11 +435,11 @@ tools/alarm-trace -d 2.55 80 79.5 78 77.5 77 | tail -n 2</pre></div>
   CriticalAlarmHigh  到 90 度開始，沒寫 Hysteresis
 
 設定              讀到    D-Bus 的警告                     函式庫                   Redfish
-80                80      WarningAlarmHigh 開始 0.74 秒    WarningAlarmHigh 開始    Warning 1.35 秒
+80                80      WarningAlarmHigh 開始 0.08 秒    WarningAlarmHigh 開始    Warning 0.26 秒
 79.5              79.5                                     WarningAlarmHigh 解除    Warning  ← 不同 <b class="n">1</b>
 78                78                                                                Warning
 77.5              77.5                                                              Warning
-77                77      WarningAlarmHigh 解除 0.21 秒                             OK 0.40 秒  ← 不同 <b class="n">2</b>
+77                77      WarningAlarmHigh 解除 0.24 秒                             OK 0.48 秒  ← 不同 <b class="n">2</b>
 
 5 個溫度，2 個不同。D-Bus 2 個事件，函式庫 2 個
 Redfish 每一次都和 D-Bus 相同
@@ -517,10 +516,10 @@ Redfish 每一次都和 D-Bus 相同
 
 設定              讀到    D-Bus 的警告                     函式庫                   Redfish
 70                70                                                                OK
-95 停 1 秒        95      WarningAlarmHigh 開始 0.24 秒    WarningAlarmHigh 開始    沒有等
-                          CriticalAlarmHigh 開始 0.25 秒   CriticalAlarmHigh 開始
-70                70      WarningAlarmHigh 解除 0.46 秒    WarningAlarmHigh 解除    OK
-                          CriticalAlarmHigh 解除 0.46 秒   CriticalAlarmHigh 解除
+95 停 1 秒        95      WarningAlarmHigh 開始 0.07 秒    WarningAlarmHigh 開始    沒有等
+                          CriticalAlarmHigh 開始 0.07 秒   CriticalAlarmHigh 開始
+70                70      WarningAlarmHigh 解除 0.26 秒    WarningAlarmHigh 解除    OK
+                          CriticalAlarmHigh 解除 0.27 秒   CriticalAlarmHigh 解除
 
 2 個溫度，每一個都相同。D-Bus 4 個事件，函式庫 4 個
 Redfish 每一次都和 D-Bus 相同</pre></div>
@@ -547,13 +546,11 @@ bmc 'systemctl reset-failed; systemctl restart xyz.openbmc_project.hwmontempsens
 sleep 10
 alarm
 rf $S | grep -m 2 -E '"Reading": [0-9]*\.|"Health"'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>85                85      WarningAlarmHigh 開始 0.62 秒    WarningAlarmHigh 開始    Warning 0.87 秒
+<div class="out"><span class="cap">輸出</span><pre>85                85      WarningAlarmHigh 開始 0.17 秒    WarningAlarmHigh 開始    Warning 0.36 秒
 b true
 b false
   "Reading": 79.0,
-    "Health": "OK",
-      "Reading": 80.0
-      "Reading": 90.0</pre></div>
+    "Health": "OK",</pre></div>
 <p>79 度在「維持原狀」的範圍裡，有沒有警告要看之前到過哪裡。<strong class="warn">這個「之前」只記在服務的記憶體裡，</strong>重新啟動就忘了，從沒有警告開始。溫度還在 80 度以上的話，重新啟動後第一次讀就會再警告，所以不會漏掉真正過熱的。</p>
 
 <h2 id="s9">9.9 Step 8 留下的問題：Redfish 為什麼偶爾要好幾秒</h2>
@@ -584,10 +581,10 @@ b false
   ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
 <div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 SHA-256: f8abfc42811feaa4b4e93b28c80ed1c14982c67b297a71f1e56eba07866de557
-login: 57.8 秒
-Ready: 83.2 秒
+login: 53.9 秒
+Ready: 63.1 秒
 CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
-multi-user: 62.9 秒
+multi-user: 46.2 秒
 VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 | 檢查 | 結果 | 符合 |
 | --- | --- | --- |
@@ -598,9 +595,9 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
       D-Bus 10 個事件，函式庫 10 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
 | 隨機的溫度和函式庫相同
       | 60 個溫度，每一個都相同。
-      D-Bus 37 個事件，函式庫 37 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
+      D-Bus 38 個事件，函式庫 38 個。Redfish 每一次都和 D-Bus 相同 | ✅ |
 | 改溫度後幾秒看得到（最快／中位數／最慢）
-      | D-Bus 的警告 0.17／0.27／0.36，Redfish 的 Health 0.40／0.51／0.91
+      | D-Bus 的警告 0.11／0.29／0.59，Redfish 的 Health 0.32／0.50／5.29
       | ✅ |
 | 沒寫 Hysteresis，差在解除的時候 | 不同的溫度：79.5 77 89.5 87 | ✅ |
 | 把 2.55 給函式庫，就沒有不同
