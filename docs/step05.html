@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 5：第一個 D-Bus 服務</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><span class="off">Step 6 →</span></nav>
+
+<header>
+<span class="badge">Step 5</span>
+<h1>自己寫一支服務，讓 busctl 找得到它</h1>
+<p class="lead">上一章都在問別人寫的程式。這一章換你被問：用 YAML 定義一個介面，寫一支「開機計數器」放上 D-Bus，再用同一個 <code>busctl</code> 去讀它、叫它歸零。D-Bus 的部分大多是工具產生的，自己寫的只有一個檔案。真正要想清楚的是另一半：檔案不見、壞掉、寫不進去，或寫到一半斷電時，這個數字還能不能信。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案（都在 <code>boot-counter/</code>，除非寫了完整路徑）</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s3">5.3</a></td><td><code>yaml/…/BootCounter.interface.yaml</code>、<code>.errors.yaml</code><span class="new">新增</span></td><td>介面的規格：一個 property、一個 method、一個 signal、一種錯誤</td></tr>
+<tr><td><a href="#s3">5.3</a></td><td><code>meson.build</code>、<code>gen/…/meson.build</code><span class="new">新增</span></td><td>下載 sdbusplus，把 YAML 變成 C++，再一起編譯</td></tr>
+<tr><td><a href="#s4">5.4</a></td><td><code>src/main.cpp</code><span class="new">新增</span></td><td>唯一認得 D-Bus 的檔案</td></tr>
+<tr><td><a href="#s5">5.5</a></td><td><code>src/state.cpp</code><span class="new">新增</span></td><td>規則：什麼時候加一，檔案裡寫成什麼樣子</td></tr>
+<tr><td><a href="#s6">5.6</a></td><td><code>src/counter.cpp</code><span class="new">新增</span></td><td>把規則和檔案接起來，決定出事時怎麼辦</td></tr>
+<tr><td><a href="#s7">5.7</a></td><td><code>src/state_file.cpp</code><span class="new">新增</span></td><td>存檔，斷電也不會留下半個檔案</td></tr>
+<tr><td><a href="#s8">5.8</a></td><td><code>scripts/accept-step05.sh</code><span class="new">新增</span></td><td>驗收：在一條臨時的 D-Bus 上，用 <code>busctl</code> 從外面檢查</td></tr>
+<tr><td>—</td><td><code>tests/</code>、<code>tests/test_accept_step05.py</code>（repo 根目錄）、<code>.github/workflows/step05.yml</code><span class="new">新增</span></td><td>單元測試、驗收腳本自己的測試，和在 GitHub 上跑的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>規格寫在 YAML，收送訊息交給產生的程式碼，自己只寫「次數該是多少」和「怎麼存才不會丟」。<br>
+<strong>誰和誰互動：</strong><code>busctl</code> 透過 D-Bus 找到 <code>boot-counter</code>，<code>boot-counter</code> 把次數存在一個檔案裡。<br>
+<strong>這一步不做：</strong>不放進 BMC（Step 7），也不改 Redfish（Step 11）。整章都在你的電腦上跑，不用開 BMC。</div>
+</header>
+
+<h2 id="s1">5.1 為什麼從開機計數器開始</h2>
+<p>因為它小，卻碰得到一支真的 OpenBMC 服務會有的每一件事：對外有介面，有一個會變的值，變的時候要通知別人，而且重開機之後還要記得。下面是有人呼叫 <code>Reset</code> 時發生的事：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 372" role="img" aria-label="busctl 送出 Reset，經過 D-Bus 和產生的程式碼，到我們寫的 Service、Counter、StateFile，存進磁碟之後，再把 signal 和回覆送回來">
+<defs><marker id="e1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker><marker id="e1g" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#9be15d"/></marker></defs>
+<rect x="300" y="12" width="588" height="348" rx="12" fill="none" stroke="#c7a8ff" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-sm" x="318" y="34">boot-counter 這支程式</text>
+<rect x="12" y="60" width="128" height="62" rx="10" class="s-box b-pc"/><text class="s-key" x="76" y="87" text-anchor="middle">busctl call</text><text class="s-sm" x="76" y="108" text-anchor="middle">呼叫 Reset</text>
+<rect x="12" y="222" width="128" height="62" rx="10" class="s-box b-pc"/><text class="s-key" x="76" y="249" text-anchor="middle">busctl monitor</text><text class="s-sm" x="76" y="270" text-anchor="middle">在旁邊聽的人</text>
+<rect x="196" y="44" width="56" height="256" rx="10" fill="#17364a" stroke="#5fd6b5" stroke-width="2"/><text class="s-lbl" x="224" y="168" text-anchor="middle" font-weight="700">D-Bus</text><text class="s-sm" x="224" y="188" text-anchor="middle">傳話</text>
+<a href="#s3"><rect x="322" y="52" width="164" height="78" rx="10" fill="#17233f" stroke="#c7a8ff" stroke-width="2" stroke-dasharray="4 3"/><text class="s-lbl" x="404" y="80" text-anchor="middle" font-weight="700">產生的程式碼</text><text class="s-sm" x="404" y="100" text-anchor="middle">從 YAML 來，解開訊息</text><text class="s-sm" x="404" y="118" text-anchor="middle">再呼叫 reset()</text></a>
+<a href="#s4"><rect x="540" y="52" width="156" height="78" rx="10" class="s-box b-obmc"/><text class="s-key" x="618" y="80" text-anchor="middle">Service</text><text class="s-sm" x="618" y="100" text-anchor="middle">main.cpp 第 <tspan>44</tspan> 行起</text><text class="s-sm" x="618" y="118" text-anchor="middle">D-Bus 只到這裡</text></a>
+<a href="#s6"><rect x="540" y="176" width="156" height="62" rx="10" class="s-box b-obmc"/><text class="s-key" x="618" y="203" text-anchor="middle">Counter</text><text class="s-sm" x="618" y="224" text-anchor="middle">先存檔，再改記憶體</text></a>
+<a href="#s5"><rect x="730" y="176" width="142" height="62" rx="10" class="s-box b-obmc"/><text class="s-key" x="801" y="203" text-anchor="middle">onStart()</text><text class="s-sm" x="801" y="224" text-anchor="middle">啟動時才用到的規則</text></a>
+<a href="#s7"><rect x="540" y="284" width="156" height="62" rx="10" class="s-box b-obmc"/><text class="s-key" x="618" y="311" text-anchor="middle">StateFile</text><text class="s-sm" x="618" y="332" text-anchor="middle">暫存檔、fsync、改名</text></a>
+<rect x="746" y="284" width="126" height="62" rx="10" class="s-box b-linux"/><text class="s-lbl" x="809" y="311" text-anchor="middle" font-weight="700">次數檔</text><text class="s-sm" x="809" y="332" text-anchor="middle">在磁碟上</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="142" y1="82" x2="192" y2="82" marker-end="url(#e1)"/><line x1="254" y1="82" x2="318" y2="82" marker-end="url(#e1)"/><line x1="488" y1="82" x2="536" y2="82" marker-end="url(#e1)"/><line x1="604" y1="132" x2="604" y2="172" marker-end="url(#e1)"/><line x1="604" y1="240" x2="604" y2="280" marker-end="url(#e1)"/><line x1="698" y1="315" x2="742" y2="315" marker-end="url(#e1)"/><line x1="698" y1="207" x2="726" y2="207" stroke-dasharray="4 3"/></g>
+<g stroke="#9be15d" stroke-width="2" fill="none"><path d="M536,116 H512 V253 H256" marker-end="url(#e1g)"/><line x1="194" y1="253" x2="144" y2="253" marker-end="url(#e1g)"/></g>
+<text class="s-sm" x="322" y="244">PropertiesChanged</text><text class="s-sm" x="322" y="274">Cleared，帶著歸零前的次數</text>
+</svg>
+<figcaption>圖 5.1 — 灰線是去，綠線是回。存進磁碟之後才會走綠線，所以聽到 <code>Cleared</code> 就代表已經存好了。虛線框是工具產生的，紫色實線框是這一步寫的，都可以點。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<p>service、object path、interface、property、signal 在 <a href="step04.html#s1">Step 4</a> 講過。這一章多了這些：</p>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>session bus、system bus</td><td>D-Bus 有兩種。登入的每個人各有一條 session bus，給自己的程式用；整台電腦共用一條 system bus，給系統服務用</td><td>開發時用 session bus，不用 <code>root</code>。BMC 上的服務都在 system bus</td></tr>
+<tr><td>sd-bus</td><td>systemd 附的 C 函式庫，負責連線和收送訊息</td><td>最底下那一層，不會直接碰到</td></tr>
+<tr><td>sdbusplus</td><td>OpenBMC 把 sd-bus 包成 C++ 的函式庫</td><td><code>main.cpp</code> 用的 <code>bus</code> 和 <code>object_t</code> 都是它的</td></tr>
+<tr><td><code>sdbus++</code></td><td>sdbusplus 附的工具，讀 YAML，產生 C++</td><td>地位像 Qt 的 <code>moc</code></td></tr>
+<tr><td>wrap</td><td>Meson 的檔案，寫著「少了這個函式庫，就去哪裡下載哪一版」</td><td><code>subprojects/</code> 裡的兩個</td></tr>
+<tr><td>boot ID</td><td>kernel 每次開機時產生的一串編號，在 <code>/proc/sys/kernel/random/boot_id</code></td><td>用來分辨「重開機」和「服務重新啟動」</td></tr>
+<tr><td><code>errno</code></td><td>C 函式失敗時，把原因的代號放在這裡</td><td>包成 <code>std::system_error</code> 丟出去</td></tr>
+<tr><td><code>fsync()</code></td><td>要 kernel 把檔案真的寫進磁碟，寫完才回來</td><td>斷電不丟資料的關鍵，見 <a href="#s7">5.7</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">5.2 先把它跑起來</h2>
+<h3>先跑一次：編譯，放上 D-Bus，讀次數</h3>
+<p>安裝工具，然後編譯。<code>meson setup</code> 第一次會從 GitHub 下載 sdbusplus。指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>sudo apt install git g++ meson pkg-config libsystemd-dev libgtest-dev \
+  nlohmann-json3-dev python3-yaml python3-mako python3-inflection \
+  python3-jsonschema dbus strace</pre></div>
+<div class="cmd"><pre>meson setup build-counter boot-counter
+meson compile -C build-counter</pre></div>
+<p>開一個 shell，它有一條自己的 session bus，和你桌面正在用的分開，離開就消失。<strong>到 5.7 為止，指令都在這個 shell 裡執行：</strong></p>
+<div class="cmd"><pre>dbus-run-session -- bash</pre></div>
+<p>把服務放到背景，再從外面問它：</p>
+<div class="cmd"><pre>export DBUS_STARTER_BUS_TYPE=session
+N=io.github.poyilee1030.BootCounter
+O=/io/github/poyilee1030/boot_counter
+rm -rf /tmp/bc &amp;&amp; mkdir /tmp/bc
+build-counter/boot-counter /tmp/bc/count &amp;
+sleep 1
+busctl --user get-property $N $O $N Count
+cat /tmp/bc/count</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>t 1 <b class="n">1</b>
+1 fde72140-834b-45b2-8a74-a90154d009db <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>t</code> 是 64 位元的正整數，值是 1。<strong class="good">你的程式在 D-Bus 上了。</strong>四個參數和 Step 4 一樣：service、object、interface、property。</span></li>
+<li><b class="n">2</b><span>次數檔只有一行：次數，和這次開機的 boot ID。你的編號會不同。</span></li>
+</ol>
+<div class="box"><h4>那個 export 在做什麼：選哪一條 bus</h4>
+<p>程式裡寫的是 <code>new_default()</code>，連到哪一條看環境。順序是這樣（<a href="https://github.com/systemd/systemd/blob/v255/src/libsystemd/sd-bus/sd-bus.c">systemd 255 的 <code>bus_choose_default()</code></a>，讀原始碼得到的）：</p>
+<table class="nw">
+<thead><tr><th>情況</th><th>連到</th></tr></thead>
+<tbody>
+<tr><td>有設 <code>DBUS_STARTER_BUS_TYPE</code></td><td>照它說的</td></tr>
+<tr><td>程式屬於某個登入的使用者</td><td>session bus</td></tr>
+<tr><td>都不是，例如 BMC 上的系統服務，或 container 裡</td><td>system bus</td></tr>
+</tbody></table>
+<p>在桌面的終端機裡，不設也會是 session bus。設了，在哪裡跑都一樣。<code>busctl</code> 的 <code>--user</code> 也是同一個意思。Step 7 放進 BMC 時，程式一行都不用改，就會連到 system bus。</p></div>
+
+<h2 id="s3">5.3 YAML 是規格，C++ 是產生的</h2>
+<h3>先跑一次：看它對外長什麼樣子</h3>
+<div class="cmd"><pre>busctl --user introspect $N $O $N</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>NAME                              TYPE      SIGNATURE RESULT/VALUE FLAGS
+.Reset                            method    -         -            -
+.Count                            property  t         1            emits-change
+.Cleared                          signal    t         -            -</pre></div>
+<p>這三行一個字一個字都來自 YAML：</p>
+<figure class="code"><div class="cap"><code>boot-counter/yaml/io/github/poyilee1030/BootCounter.interface.yaml:5–31</code> — 介面的規格</div><pre data-src="boot-counter/yaml/io/github/poyilee1030/BootCounter.interface.yaml" data-a="5" data-b="31"><span class="l" data-n="5">methods:</span><span class="l hl" data-n="6">    - name: Reset</span><span class="l" data-n="7">      description: &gt;</span><span class="l" data-n="8">          Set Count back to zero, on disk first and then on D-Bus. The next boot</span><span class="l" data-n="9">          is number one again.</span><span class="l" data-n="10">      errors:</span><span class="l hl" data-n="11">          - self.Error.SaveFailed</span><span class="l" data-n="12"></span><span class="l" data-n="13">properties:</span><span class="l hl" data-n="14">    - name: Count</span><span class="l" data-n="15">      type: uint64</span><span class="l" data-n="16">      default: 0</span><span class="l" data-n="17">      flags:</span><span class="l hl" data-n="18">          - readonly</span><span class="l" data-n="19">      description: &gt;</span><span class="l" data-n="20">          The number of boots since the first start of the service or the last</span><span class="l" data-n="21">          Reset, including the current boot.</span><span class="l" data-n="22"></span><span class="l" data-n="23">signals:</span><span class="l hl" data-n="24">    - name: Cleared</span><span class="l" data-n="25">      description: &gt;</span><span class="l" data-n="26">          Reset has set Count to zero.</span><span class="l" data-n="27">      properties:</span><span class="l" data-n="28">          - name: Previous</span><span class="l" data-n="29">            type: uint64</span><span class="l" data-n="30">            description: &gt;</span><span class="l" data-n="31">                Value of Count just before the Reset.</span></pre></figure>
+<h3>一行 YAML，變成哪一段 C++</h3>
+<p><code>sdbus++</code> 把這 39 行 YAML 變成一個 class，光 <code>server.hpp</code> 和 <code>server.cpp</code> 就有 365 行。你要記得的只有這幾個對應：</p>
+<table>
+<thead><tr><th>YAML</th><th>產生的 C++</th><th>誰來呼叫</th></tr></thead>
+<tbody>
+<tr><td>檔案路徑 <code>io/github/poyilee1030/BootCounter</code></td><td>介面名稱，也是 namespace 加 class 名稱</td><td>—</td></tr>
+<tr><td><code>methods: Reset</code></td><td><code>virtual void reset() = 0;</code></td><td>它呼叫你。純虛擬函式，不寫就編不過</td></tr>
+<tr><td><code>properties: Count</code></td><td><code>count()</code> 讀，<code>count(值)</code> 改</td><td>你呼叫它。值真的有變，就自動發 <code>PropertiesChanged</code></td></tr>
+<tr><td><code>flags: readonly</code></td><td>沒有給外面用的「寫入」入口</td><td>別人想改會被拒絕</td></tr>
+<tr><td><code>signals: Cleared</code></td><td><code>void cleared(uint64_t previous);</code></td><td>你呼叫它，它送出 signal</td></tr>
+<tr><td><code>errors: SaveFailed</code></td><td>一個可以 <code>throw</code> 的例外</td><td>你丟出來，它變成 D-Bus 的錯誤回給對方</td></tr>
+</tbody></table>
+<p>有人呼叫 <code>Reset</code> 時，先進到產生的這個函式，再轉到你寫的 <code>reset()</code>：</p>
+<figure class="code"><div class="cap"><code>build-counter/gen/…/server.cpp:16–42</code> — 收到 Reset 時（sdbus++ 產生的，不是手寫的）</div><pre data-ext="generated"><span class="l" data-n="16">int BootCounter::_callback_Reset(</span><span class="l" data-n="17">        sd_bus_message* msg, void* context, sd_bus_error* error)</span><span class="l" data-n="18">{</span><span class="l" data-n="19">    auto o = static_cast&lt;BootCounter*&gt;(context);</span><span class="l" data-n="20"></span><span class="l" data-n="21">    try</span><span class="l" data-n="22">    {</span><span class="l" data-n="23">        return sdbusplus::sdbuspp::method_callback(</span><span class="l" data-n="24">                msg, o-&gt;get_bus().getInterface(), error,</span><span class="l" data-n="25">                std::function(</span><span class="l" data-n="26">                    [=]()</span><span class="l" data-n="27">                    {</span><span class="l hl" data-n="28">                        return o-&gt;reset(</span><span class="l" data-n="29">                                );</span><span class="l" data-n="30">                    }</span><span class="l" data-n="31">                ));</span><span class="l" data-n="32">    }</span><span class="l hl" data-n="33">    catch(const ::sdbusplus::io::github::poyilee1030::BootCounter::Error::SaveFailed&amp; e)</span><span class="l" data-n="34">    {</span><span class="l" data-n="35">        return e.set_error(o-&gt;get_bus().getInterface(), error);</span><span class="l" data-n="36">    }</span><span class="l" data-n="37">    catch (const std::exception&amp;)</span><span class="l" data-n="38">    {</span><span class="l hl" data-n="39">        o-&gt;get_bus().set_current_exception(std::current_exception());</span><span class="l" data-n="40">        return 1;</span><span class="l" data-n="41">    }</span><span class="l" data-n="42">}</span></pre></figure>
+<ul>
+<li><strong><code>static_cast&lt;BootCounter*&gt;(context)</code>：</strong>sd-bus 是 C 函式庫，只會用 <code>void*</code> 帶資料。Step 2 說 <code>void*</code> 轉錯沒有人會發現，所以把它關在產生的程式碼裡，自己寫的部分就不用碰。</li>
+<li><strong>第一個 <code>catch</code>：</strong>YAML 列出的錯誤，回給呼叫的人。</li>
+<li><strong>第二個 <code>catch</code>：</strong>其他例外先記下來，回到主迴圈再丟一次，<strong class="warn">整支服務就結束了</strong>。<a href="#s6">5.6</a> 會真的讓它發生。</li>
+</ul>
+<h3>Meson 怎麼把 YAML 接進編譯</h3>
+<figure class="code"><div class="cap"><code>boot-counter/meson.build:31–49</code> — 找 sdbusplus、產生程式碼、編成執行檔</div><pre data-src="boot-counter/meson.build" data-a="31" data-b="49"><span class="l hl" data-n="31">sdbusplus = dependency('sdbusplus')</span><span class="l" data-n="32"></span><span class="l" data-n="33"><span class="c"># 產生程式碼的工具。sdbusplus 是下載回來的話，用它附的那一份</span></span><span class="l" data-n="34">sdbuspp = find_program('sdbus++', native: true)</span><span class="l" data-n="35">sdbuspp_gen = find_program('sdbus++-gen-meson', native: true)</span><span class="l" data-n="36"></span><span class="l" data-n="37"><span class="c"># 產生的檔案要用 &lt;io/github/poyilee1030/BootCounter/server.hpp&gt; 引用，</span></span><span class="l" data-n="38"><span class="c"># 而 meson 只能產生在 meson.build 自己的目錄，所以目錄要一層一層照介面名稱放</span></span><span class="l hl" data-n="39">subdir('gen/io/github/poyilee1030/BootCounter')</span><span class="l" data-n="40"></span><span class="l" data-n="41">executable(</span><span class="l" data-n="42">    'boot-counter',</span><span class="l" data-n="43">    'src/main.cpp',</span><span class="l hl" data-n="44">    generated,</span><span class="l" data-n="45">    dependencies: sdbusplus,</span><span class="l" data-n="46">    include_directories: include_directories('gen'),</span><span class="l" data-n="47">    link_with: counter,</span><span class="l" data-n="48">    install: true,</span><span class="l" data-n="49">)</span></pre></figure>
+<figure class="code"><div class="cap"><code>boot-counter/gen/io/github/poyilee1030/BootCounter/meson.build:5–21</code> — 產生那一步：輸入兩個 YAML，輸出五個檔案</div><pre data-src="boot-counter/gen/io/github/poyilee1030/BootCounter/meson.build" data-a="5" data-b="21"><span class="l" data-n="5">generated = custom_target(</span><span class="l" data-n="6">    'BootCounter-cpp',</span><span class="l" data-n="7">    input: [</span><span class="l" data-n="8">        yaml / name + '.interface.yaml',</span><span class="l" data-n="9">        yaml / name + '.errors.yaml',</span><span class="l" data-n="10">    ],</span><span class="l" data-n="11">    <span class="c"># 它還會產生 client.hpp 和 aserver.hpp，這裡用不到，所以沒有列</span></span><span class="l hl" data-n="12">    output: ['common.hpp', 'server.hpp', 'server.cpp', 'error.hpp', 'error.cpp'],</span><span class="l" data-n="13">    command: [</span><span class="l hl" data-n="14">        sdbuspp_gen,</span><span class="l" data-n="15">        '--command', 'cpp',</span><span class="l" data-n="16">        '--tool', sdbuspp,</span><span class="l" data-n="17">        '--directory', yaml,</span><span class="l" data-n="18">        '--output', meson.current_build_dir(),</span><span class="l" data-n="19">        name,</span><span class="l" data-n="20">    ],</span><span class="l" data-n="21">)</span></pre></figure>
+<p>YAML 改了，下次編譯會自動重新產生，和改了有 <code>Q_OBJECT</code> 的標頭檔一樣。產生的檔案在 <code>build-counter/gen/</code>，不進 repo。</p>
+<table>
+<thead><tr><th>你可能會問</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>sdbusplus 為什麼不用 <code>apt</code> 裝</td><td>Ubuntu 沒有這個套件。<code>subprojects/sdbusplus.wrap</code> 寫著網址和 commit，和 ROADMAP 對照的那版 OpenBMC（<code>6a1fa23</code>）用的相同</td></tr>
+<tr><td>Step 7 也會這樣下載嗎</td><td>不會。Yocto 先編好 sdbusplus，<code>dependency()</code> 直接找到它，就不看 wrap</td></tr>
+<tr><td>名稱為什麼是 <code>io.github.…</code>，不是 <code>xyz.openbmc_project.…</code></td><td>D-Bus 的名稱照網域倒著寫，用自己能代表的那個，才不會和別人撞名。<code>xyz.openbmc_project</code> 是上游專案的，那裡的介面要經過審查</td></tr>
+<tr><td><code>Count</code> 為什麼用 <code>uint64</code></td><td>上游的<a href="https://github.com/openbmc/phosphor-dbus-interfaces/blob/2f5fa8708fd43717a5a6f2eaee84450355e54974/requirements.md">介面守則</a>建議數量用 <code>size</code>，但它的大小跟著 CPU 走：電腦上是 64 位元，BMC 的 32 位元 ARM 上會變成另一種型別。同一個介面在兩邊不同，測過的東西就不算數</td></tr>
+</tbody></table>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">為什麼要用 YAML 產生程式碼，不直接呼叫 sd-bus？</p>
+<p>介面是程式之間的約定，寫成 YAML，伺服器、客戶端和文件都從同一份產生，不會各說各的。型別轉換和錯誤處理也只寫一次，自己的程式不用碰 <code>void*</code>。我這支服務的介面 39 行，產生的伺服器端有 365 行。代價是編譯多一步，出錯時要讀得懂產生的程式碼，所以我會把它打開來看，例如才知道沒列在 YAML 的例外會讓整支服務結束。</p></div>
+
+<h2 id="s4">5.4 唯一認得 D-Bus 的檔案：main.cpp</h2>
+<h3>先跑一次：呼叫 Reset，旁邊有人在聽</h3>
+<p>先讓 <code>monitor</code> 在背景錄，再呼叫 <code>Reset</code>，然後試著直接改 <code>Count</code>：</p>
+<div class="cmd"><pre>busctl --user monitor $N &gt; /tmp/bc/monitor.txt &amp;
+sleep 1
+busctl --user call $N $O $N Reset
+busctl --user get-property $N $O $N Count
+busctl --user set-property $N $O $N Count t 99
+sleep 1; kill %2
+grep -oE 'Type=\S+|Member=\S+|STRING "Count"|UINT64 [0-9]+' /tmp/bc/monitor.txt | head -n 10</pre></div>
+<div class="out"><span class="cap">輸出（節錄：太長的介面名稱縮成 ...）</span><pre>Monitoring bus message stream.
+t 0 <b class="n">1</b>
+Failed to set property Count on interface ...: Property 'Count' is not writable. <b class="n">2</b>
+Type=method_call <b class="n">3</b>
+Member=Reset
+Type=signal <b class="n">4</b>
+Member=PropertiesChanged
+STRING "Count"
+UINT64 0
+Type=signal <b class="n">5</b>
+Member=Cleared
+UINT64 1
+Type=method_return <b class="n">6</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>歸零了。<code>call</code> 沒有印東西，代表成功而且沒有回傳值。</span></li>
+<li><b class="n">2</b><span>YAML 寫了 <code>readonly</code>，所以從外面改不動。擋下來的是產生的程式碼，不是我們寫的。</span></li>
+<li><b class="n">3</b><span>有人呼叫 <code>Reset</code>。從這裡開始，是 <code>monitor</code> 聽到的順序。</span></li>
+<li><b class="n">4</b><span><code>Count</code> 變成 0。這個 signal 是 <code>count(0)</code> 自動發的，每個 property 都共用它。</span></li>
+<li><b class="n">5</b><span><strong class="good">我們自己定義的 <code>Cleared</code></strong>，帶著歸零前的次數 1。</span></li>
+<li><b class="n">6</b><span>最後才回覆呼叫的人。</span></li>
+</ol>
+
+<h3>繼承產生的 class，填上 reset()</h3>
+<figure class="code"><div class="cap"><code>boot-counter/src/main.cpp:28–66</code> — 整個 D-Bus 的部分就是這個 class</div><pre data-src="boot-counter/src/main.cpp" data-a="28" data-b="66"><span class="l" data-n="28">using Generated = sdbusplus::server::object_t&lt;</span><span class="l" data-n="29">    sdbusplus::server::io::github::poyilee1030::BootCounter&gt;;</span><span class="l" data-n="30"></span><span class="l" data-n="31">class Service : public Generated</span><span class="l" data-n="32">{</span><span class="l" data-n="33">  public:</span><span class="l" data-n="34">    Service(sdbusplus::bus_t&amp; bus, bootcounter::Counter&amp; bootCounter) :</span><span class="l" data-n="35">        <span class="c">// defer_emit：先不要通知大家物件出現了，等 Count 填好再說</span></span><span class="l" data-n="36">        Generated(bus, instance_path, action::defer_emit), counter(bootCounter)</span><span class="l" data-n="37">    {</span><span class="l" data-n="38">        <span class="c">// true 是不要發 PropertiesChanged，因為還沒有人看過舊的值</span></span><span class="l" data-n="39">        count(counter.count(), true);</span><span class="l" data-n="40">        emit_object_added();</span><span class="l" data-n="41">    }</span><span class="l" data-n="42"></span><span class="l" data-n="43">    <span class="c">// 有人呼叫 Reset 時，產生的程式碼會轉到這裡</span></span><span class="l hl" data-n="44">    void reset() override</span><span class="l" data-n="45">    {</span><span class="l" data-n="46">        std::uint64_t previous = 0;</span><span class="l" data-n="47">        try</span><span class="l" data-n="48">        {</span><span class="l" data-n="49">            previous = counter.reset();</span><span class="l" data-n="50">        }</span><span class="l" data-n="51">        catch (const std::exception&amp; error)</span><span class="l" data-n="52">        {</span><span class="l" data-n="53">            <span class="c">// 只有 YAML 列出的錯誤會變成 D-Bus 的錯誤回給對方。</span></span><span class="l" data-n="54">            <span class="c">// 別的例外會一路傳到 process_loop()，整個服務就結束了</span></span><span class="l" data-n="55">            using sdbusplus::error::io::github::poyilee1030::boot_counter::</span><span class="l" data-n="56">                SaveFailed;</span><span class="l" data-n="57">            std::cerr &lt;&lt; "Reset 沒有存成：" &lt;&lt; error.what() &lt;&lt; '\n';</span><span class="l hl" data-n="58">            throw SaveFailed();</span><span class="l" data-n="59">        }</span><span class="l hl" data-n="60">        count(0); <span class="c">// 值有變的話，會自動發出 PropertiesChanged</span></span><span class="l hl" data-n="61">        cleared(previous); <span class="c">// 我們自己定義的 signal</span></span><span class="l" data-n="62">    }</span><span class="l" data-n="63"></span><span class="l" data-n="64">  private:</span><span class="l" data-n="65">    bootcounter::Counter&amp; counter;</span><span class="l" data-n="66">};</span></pre></figure>
+<table>
+<thead><tr><th>Qt 裡會怎麼做</th><th>這裡</th></tr></thead>
+<tbody>
+<tr><td>繼承 <code>QObject</code>，寫 <code>Q_OBJECT</code></td><td>繼承產生的 class，外面再包一層 <code>object_t</code></td></tr>
+<tr><td><code>emit cleared(previous);</code></td><td><code>cleared(previous);</code> 也是一般的函式呼叫，但聽的人在別的程式裡</td></tr>
+<tr><td><code>setValue()</code> 裡自己寫「有變才 <code>emit valueChanged()</code>」</td><td><code>count(值)</code> 已經寫好了，值沒變就不發</td></tr>
+<tr><td>slot 裡丟例外，程式結束</td><td>一樣，除非那個例外列在 YAML 裡</td></tr>
+</tbody></table>
+
+<h3>main() 從頭到尾</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 470" role="img" aria-label="main 的流程：檢查參數、讀 boot ID、算次數並存檔、連上 bus、放上物件、登記名稱，然後進入主迴圈。右邊是結束的方式">
+<defs><marker id="e2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker><marker id="e2r" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#ff7088"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2"><line x1="260" y1="66" x2="260" y2="84" marker-end="url(#e2)"/><line x1="260" y1="140" x2="260" y2="158" marker-end="url(#e2)"/><line x1="260" y1="214" x2="260" y2="232" marker-end="url(#e2)"/><line x1="260" y1="288" x2="260" y2="306" marker-end="url(#e2)"/><line x1="260" y1="362" x2="260" y2="380" marker-end="url(#e2)"/></g>
+<g><rect x="30" y="12" width="460" height="52" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="43" font-weight="700">① 參數是一個或兩個嗎</text><text class="s-sm" x="472" y="43" text-anchor="end">第 83 行</text></g>
+<g><rect x="30" y="88" width="460" height="52" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="110" font-weight="700">② 讀 boot ID 和次數檔，需要就加一、存檔</text><text class="s-sm" x="48" y="129">這時還沒有人看得到它</text><text class="s-sm" x="472" y="129" text-anchor="end">第 91 行起</text></g>
+<g><rect x="30" y="162" width="460" height="52" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="193" font-weight="700">③ 連上 bus</text><text class="s-sm" x="472" y="193" text-anchor="end">第 98 行</text></g>
+<g><rect x="30" y="236" width="460" height="52" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="258" font-weight="700">④ 放上物件，填好 Count，再通知大家它出現了</text><text class="s-sm" x="472" y="279" text-anchor="end">第 101 行</text></g>
+<g><rect x="30" y="310" width="460" height="52" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="332" font-weight="700">⑤ 登記名稱</text><text class="s-sm" x="48" y="351">名稱出現，就代表可以用了</text><text class="s-sm" x="472" y="351" text-anchor="end">第 104 行</text></g>
+<g><rect x="30" y="384" width="460" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="48" y="410" font-weight="700">⑥ 主迴圈：等訊息、處理，一直重複</text><text class="s-sm" x="48" y="432">有人呼叫 Reset，就是在這裡面執行的</text><text class="s-sm" x="472" y="432" text-anchor="end">第 105 行</text></g>
+<path d="M150,454 V464 H12 V396 H26" fill="none" stroke="#a9b7d6" stroke-width="2" marker-end="url(#e2)"/>
+<g stroke="#ff7088" stroke-width="2"><line x1="492" y1="38" x2="596" y2="38" marker-end="url(#e2r)"/><line x1="492" y1="114" x2="596" y2="114" marker-end="url(#e2r)"/><line x1="492" y1="188" x2="596" y2="188" marker-end="url(#e2r)"/><line x1="492" y1="419" x2="596" y2="419" marker-end="url(#e2r)"/></g>
+<g><rect x="600" y="12" width="286" height="52" rx="10" class="s-box b-bad"/><text class="s-lbl" x="616" y="43">用法不對：結束碼 2</text></g>
+<g><rect x="600" y="88" width="286" height="52" rx="10" class="s-box b-bad"/><text class="s-lbl" x="616" y="119">檔案在，卻讀不到：結束碼 1</text></g>
+<g><rect x="600" y="162" width="286" height="52" rx="10" class="s-box b-bad"/><text class="s-lbl" x="616" y="193">連不上 D-Bus：結束碼 1</text></g>
+<g><rect x="600" y="384" width="286" height="70" rx="10" class="s-box b-bad"/><text class="s-lbl" x="616" y="410">沒列在 YAML 的例外，</text><text class="s-lbl" x="616" y="432">或 D-Bus 斷線：結束碼 1</text></g>
+</svg>
+<figcaption>圖 5.2 — 順序是刻意的：數字先準備好，名稱最後才登記。Step 7 會用 systemd 的 <code>Type=dbus</code>，它就是看名稱出現沒有，來判斷服務啟動好了。</figcaption>
+</figure>
+<p>⑥ 就是 Qt 的 <code>app.exec()</code>。整支程式只有一條執行緒，一次處理一個訊息，所以不用擔心兩個 <code>Reset</code> 同時進來。代價是 <code>reset()</code> 存檔的那段時間，別人的問題要排隊。</p>
+
+<h2 id="s5">5.5 什麼時候加一：分清楚「重開機」和「重新啟動服務」</h2>
+<h3>先跑一次：假裝重開機</h3>
+<p>第二個參數可以換掉 boot ID 的來源。定義一個小指令，用 <code>kill -9</code> 砍掉服務，再用指定的 boot ID 啟動它：</p>
+<div class="cmd"><pre>restart() {
+  pkill -9 -x boot-counter
+  echo "$1" &gt; /tmp/bc/boot_id
+  build-counter/boot-counter /tmp/bc/count /tmp/bc/boot_id &amp;
+  sleep 1
+  busctl --user get-property $N $O $N Count
+}
+restart boot-a
+restart boot-a
+restart boot-b
+cat /tmp/bc/count</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略 shell 說「Killed」的那幾行）</span><pre>t 1 <b class="n">1</b>
+t 1 <b class="n">2</b>
+t 2 <b class="n">3</b>
+2 boot-b</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>剛才歸零了，換了一個 boot ID，所以是 1。</span></li>
+<li><b class="n">2</b><span>同一個 boot ID 再啟動一次，<strong class="good">還是 1</strong>。服務當掉不算重開機。</span></li>
+<li><b class="n">3</b><span>boot ID 換了，加一。</span></li>
+</ol>
+<h3>規則是一個不碰檔案的函式</h3>
+<figure class="code"><div class="cap"><code>boot-counter/src/state.cpp:11–25</code> — 存著的狀態，加上這次的 boot ID，算出新的狀態</div><pre data-src="boot-counter/src/state.cpp" data-a="11" data-b="25"><span class="l" data-n="11">State onStart(const std::optional&lt;State&gt;&amp; saved, const std::string&amp; bootId)</span><span class="l" data-n="12">{</span><span class="l" data-n="13">    State state = saved.value_or(State{});</span><span class="l hl" data-n="14">    if (state.bootId == bootId)</span><span class="l" data-n="15">    {</span><span class="l" data-n="16">        return state;</span><span class="l" data-n="17">    }</span><span class="l" data-n="18">    <span class="c">// 無號整數加過頭會變回 0，看起來像剛歸零，所以停在最大值</span></span><span class="l" data-n="19">    if (state.count != std::numeric_limits&lt;std::uint64_t&gt;::max())</span><span class="l" data-n="20">    {</span><span class="l hl" data-n="21">        ++state.count;</span><span class="l" data-n="22">    }</span><span class="l" data-n="23">    state.bootId = bootId;</span><span class="l" data-n="24">    return state;</span><span class="l" data-n="25">}</span></pre></figure>
+<p>最直覺的寫法是「每次啟動就加一」。那樣的話，服務當掉、systemd 把它叫起來，次數就多一次，愈不穩定的 BMC 看起來重開機愈多次。所以檔案裡除了次數，還要記<strong class="kw">它是在哪一次開機算的</strong>。</p>
+<table>
+<thead><tr><th>檔案裡</th><th>這次的 boot ID</th><th>結果</th><th>要存檔嗎</th></tr></thead>
+<tbody>
+<tr><td>沒有檔案</td><td>A</td><td>1，A</td><td>要</td></tr>
+<tr><td>7，A</td><td>A</td><td>7，A</td><td class="good">不用，沒有變</td></tr>
+<tr><td>7，A</td><td>B</td><td>8，B</td><td>要</td></tr>
+<tr><td>0，A（剛歸零）</td><td>A</td><td>0，A</td><td class="good">不用</td></tr>
+</tbody></table>
+<p>這個函式不碰檔案，也不碰 D-Bus，所以上面每一列都是一條單元測試，不用真的重開機，也不用等。</p>
+
+<h3>讀檔案時，有一點不對就不算數</h3>
+<figure class="code"><div class="cap"><code>boot-counter/src/state.cpp:32–59</code> — 看得懂才回傳，看不懂就是 nullopt</div><pre data-src="boot-counter/src/state.cpp" data-a="32" data-b="59"><span class="l" data-n="32">std::optional&lt;State&gt; fromText(std::string_view text)</span><span class="l" data-n="33">{</span><span class="l" data-n="34">    State state;</span><span class="l" data-n="35">    const char* const end = text.data() + text.size();</span><span class="l" data-n="36"></span><span class="l" data-n="37">    <span class="c">// from_chars 不收正負號、空白和 0x，超過範圍會回報，</span></span><span class="l" data-n="38">    <span class="c">// 不像 atoi 默默給錯的數字。next 是第一個沒讀進去的字元</span></span><span class="l hl" data-n="39">    const auto [next, error] = std::from_chars(text.data(), end, state.count);</span><span class="l" data-n="40">    if (error != std::errc{} || next == end || *next != ' ')</span><span class="l" data-n="41">    {</span><span class="l" data-n="42">        return std::nullopt;</span><span class="l" data-n="43">    }</span><span class="l" data-n="44"></span><span class="l" data-n="45">    <span class="c">// 剩下的要剛好是「開機編號加一個換行」。編號裡只能有看得見的字元，</span></span><span class="l" data-n="46">    <span class="c">// 所以多出來的空白、第二行和斷電留下的 0 都會被擋下來</span></span><span class="l" data-n="47">    std::string_view rest(next + 1, end);</span><span class="l hl" data-n="48">    if (rest.size() &lt; 2 || rest.back() != '\n')</span><span class="l" data-n="49">    {</span><span class="l" data-n="50">        return std::nullopt;</span><span class="l" data-n="51">    }</span><span class="l" data-n="52">    rest.remove_suffix(1);</span><span class="l hl" data-n="53">    if (!std::ranges::all_of(rest, [](char c) { return c &gt; ' ' &amp;&amp; c &lt;= '~'; }))</span><span class="l" data-n="54">    {</span><span class="l" data-n="55">        return std::nullopt;</span><span class="l" data-n="56">    }</span><span class="l" data-n="57">    state.bootId = rest;</span><span class="l" data-n="58">    return state;</span><span class="l" data-n="59">}</span></pre></figure>
+<div class="box"><h4>這段用到的新寫法</h4>
+<table class="nw">
+<thead><tr><th>寫法</th><th>意思</th><th>以前怎麼寫</th></tr></thead>
+<tbody>
+<tr><td><code>std::from_chars</code></td><td>把文字轉成數字，告訴你讀到哪裡、有沒有出錯</td><td><code>atoi</code>：<code>"12abc"</code> 給 12，<code>"abc"</code> 給 0，都不說有問題</td></tr>
+<tr><td><code>const auto [next, error] =</code></td><td>回傳值有兩個欄位，直接拆開取名字</td><td>先存成結構，再用 <code>.ptr</code>、<code>.ec</code></td></tr>
+<tr><td><code>std::errc{}</code></td><td>錯誤代號的「沒有錯誤」</td><td><code>0</code></td></tr>
+<tr><td><code>std::ranges::all_of(rest, …)</code></td><td>每一個都符合條件嗎。直接給容器，不用寫頭尾</td><td><code>for</code> 迴圈，或 <code>std::all_of(begin, end, …)</code></td></tr>
+<tr><td><code>bool operator==(…) const = default;</code></td><td>在 <code>state.hpp</code>。每個成員都相等才算相等，由編譯器寫</td><td>自己一個一個比，加了成員常常忘記改</td></tr>
+</tbody></table></div>
+<p>結尾的換行是故意要求的。只有 <code>7 b0c6d6f5</code> 的檔案，看起來也像正常的，但它可能是寫到一半就斷了。有結尾記號，才分得出「寫完了」和「被切斷」。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">怎麼讓一支常駐程式容易測試？</p>
+<p>把「決定要做什麼」和「真的去做」分開。我的開機計數器分三層：規則是純函式，給舊狀態和 boot ID，回傳新狀態；存檔是一層；D-Bus 是最外面一層，只負責轉接。這樣 29 條單元測試不到一秒就跑完，不用 D-Bus，也不用重開機。外面那一層就用真的 bus 測。代價是多幾個檔案，而且一定要有另一組測試確認它們接得起來。</p></div>
+
+<h2 id="s6">5.6 檔案有狀況時，四種情況四種做法</h2>
+<h3>先跑一次：內容損壞、無法寫入、讀不到</h3>
+<p>第一種，次數檔只剩半行：</p>
+<div class="cmd"><pre>printf '12 boo' &gt; /tmp/bc/count
+restart boot-c
+head /tmp/bc/count /tmp/bc/count.corrupt</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略「Killed」那一行）</span><pre>/tmp/bc/count 的內容看不懂，從 1 開始數 <b class="n">1</b>
+原來的檔案留在 /tmp/bc/count.corrupt
+t 1
+==&gt; /tmp/bc/count &lt;==
+1 boot-c
+==&gt; /tmp/bc/count.corrupt &lt;==
+12 boo</pre></div>
+<p>第二種，寫不進去。在暫存檔的位置放一個目錄，效果就像磁碟滿了：</p>
+<div class="cmd"><pre>mkdir /tmp/bc/count.tmp
+busctl --user call $N $O $N Reset
+busctl --user get-property $N $O $N Count
+restart boot-d
+cat /tmp/bc/count
+rmdir /tmp/bc/count.tmp</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略「Killed」那一行）</span><pre>Reset 沒有存成：建立 /tmp/bc/count.tmp: Is a directory
+Call failed: The count could not be saved, so it was not changed. <b class="n">2</b>
+t 1 <b class="n">3</b>
+次數沒有存成，下次開機會少算：建立 /tmp/bc/count.tmp: Is a directory
+t 2 <b class="n">4</b>
+1 boot-c</pre></div>
+<p>第三種，檔案在，卻讀不到。這裡用一個目錄代替：</p>
+<div class="cmd"><pre>mkdir /tmp/bc/dir
+build-counter/boot-counter /tmp/bc/dir; echo "結束碼 $?"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>boot-counter: 讀取 /tmp/bc/dir: Is a directory
+結束碼 1 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>壞掉的檔案改名留著，從 1 開始數，而且說出來。</span></li>
+<li><b class="n">2</b><span>呼叫的人收到 YAML 裡寫的那句話。詳細原因在服務自己的 stderr。</span></li>
+<li><b class="n">3</b><span><strong class="good">次數沒有變，服務也還在。</strong></span></li>
+<li><b class="n">4</b><span>重開機時寫不進去：次數還是算得出來，照樣給人讀。只是檔案停在舊的那一次。</span></li>
+<li><b class="n">5</b><span>讀不到就不啟動。D-Bus 上沒有這個名字，問的人就知道「不知道」，不會拿到假的 1。</span></li>
+</ol>
+<h3>為什麼不是全部都「從頭開始」</h3>
+<table>
+<thead><tr><th>情況</th><th>好的次數還在嗎</th><th>做法</th><th>如果反過來做</th></tr></thead>
+<tbody>
+<tr><td>檔案不存在</td><td>從來沒有過</td><td>從 1 開始，不警告</td><td>第一次開機就不能用</td></tr>
+<tr><td>內容損壞</td><td>不在了，等多久也不會好</td><td>留下證據，從 1 開始</td><td>停下來的話，每次開機都停，要有人登入去刪檔案</td></tr>
+<tr><td>無法寫入</td><td>在，舊的還讀得到</td><td>繼續服務，說一聲</td><td>flash 滿了，連讀都不能讀</td></tr>
+<tr><td>讀不到</td><td class="warn">可能還在</td><td>停下來，不碰它</td><td>當成不存在，就會蓋掉好的次數</td></tr>
+</tbody></table>
+<figure class="code"><div class="cap"><code>boot-counter/src/counter.cpp:11–38</code> — 四種情況都在這個建構子裡</div><pre data-src="boot-counter/src/counter.cpp" data-a="11" data-b="38"><span class="l" data-n="11">Counter::Counter(StateFile stateFile, const std::string&amp; bootId) :</span><span class="l" data-n="12">    file(std::move(stateFile))</span><span class="l" data-n="13">{</span><span class="l" data-n="14">    <span class="c">// 讀不到時 read() 會丟例外，這裡不接，讓整個服務停下來</span></span><span class="l hl" data-n="15">    const std::optional&lt;std::string&gt; text = file.read();</span><span class="l" data-n="16">    const std::optional&lt;State&gt; saved = text ? fromText(*text) : std::nullopt;</span><span class="l" data-n="17">    state = onStart(saved, bootId);</span><span class="l hl" data-n="18">    if (saved == state)</span><span class="l" data-n="19">    {</span><span class="l" data-n="20">        return; <span class="c">// 同一次開機重新啟動，沒有東西要存</span></span><span class="l" data-n="21">    }</span><span class="l" data-n="22"></span><span class="l" data-n="23">    <span class="c">// stderr 在 BMC 上會進 journal，用 journalctl 看得到</span></span><span class="l" data-n="24">    try</span><span class="l" data-n="25">    {</span><span class="l" data-n="26">        if (text &amp;&amp; !saved)</span><span class="l" data-n="27">        {</span><span class="l" data-n="28">            std::cerr &lt;&lt; file.path().string() &lt;&lt; " 的內容看不懂，從 1 開始數\n";</span><span class="l" data-n="29">            <span class="c">// 改名失敗也會丟例外，後面的 write() 就不會執行，不會蓋掉它</span></span><span class="l hl" data-n="30">            std::cerr &lt;&lt; "原來的檔案留在 " + file.moveAside().string() + "\n";</span><span class="l" data-n="31">        }</span><span class="l" data-n="32">        file.write(toText(state));</span><span class="l" data-n="33">    }</span><span class="l hl" data-n="34">    catch (const std::system_error&amp; error)</span><span class="l" data-n="35">    {</span><span class="l" data-n="36">        std::cerr &lt;&lt; "次數沒有存成，下次開機會少算：" &lt;&lt; error.what() &lt;&lt; '\n';</span><span class="l" data-n="37">    }</span><span class="l" data-n="38">}</span></pre></figure>
+<ul>
+<li><strong><code>read()</code> 不在 <code>try</code> 裡：</strong>讀不到時的例外直接往外丟，<code>main()</code> 接住，結束碼 1。</li>
+<li><strong><code>optional</code> 分出「不存在」和「損壞」：</strong><code>text</code> 是空的代表沒有檔案，<code>text</code> 有值但 <code>saved</code> 是空的代表看不懂。</li>
+</ul>
+<h3>歸零：先存檔，再改記憶體</h3>
+<figure class="code"><div class="cap"><code>boot-counter/src/counter.cpp:40–48</code> — 失敗的話，什麼都沒有改</div><pre data-src="boot-counter/src/counter.cpp" data-a="40" data-b="48"><span class="l" data-n="40">std::uint64_t Counter::reset()</span><span class="l" data-n="41">{</span><span class="l" data-n="42">    State cleared = state;</span><span class="l" data-n="43">    cleared.count = 0;</span><span class="l" data-n="44">    <span class="c">// 先存檔，成功了才改記憶體裡的。反過來的話，存檔失敗時</span></span><span class="l" data-n="45">    <span class="c">// D-Bus 上說 0，重開機後舊的次數又跑回來</span></span><span class="l hl" data-n="46">    file.write(toText(cleared));</span><span class="l hl" data-n="47">    return std::exchange(state, cleared).count;</span><span class="l" data-n="48">}</span></pre></figure>
+<p><code>std::exchange(state, cleared)</code> 是「換成新的，把舊的還給我」，省掉一個暫存變數。存檔失敗會在上一行就丟例外離開，走不到這裡。</p>
+
+<h3>試試看：丟出沒列在 YAML 的例外</h3>
+<p>5.3 說那樣整支服務會結束。把 <code>throw SaveFailed();</code> 改成原來的例外，再來一次：</p>
+<div class="cmd"><pre>sed -i 's/throw SaveFailed();/throw;/' boot-counter/src/main.cpp
+meson compile -C build-counter &gt; /dev/null
+restart boot-d
+mkdir /tmp/bc/count.tmp
+busctl --user call $N $O $N Reset
+busctl --user get-property $N $O $N Count
+rmdir /tmp/bc/count.tmp
+git checkout boot-counter/src/main.cpp
+meson compile -C build-counter &gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略「Killed」和 git 的那幾行，太長的介面名稱縮成 ...）</span><pre>t 2
+Reset 沒有存成：建立 /tmp/bc/count.tmp: Is a directory
+boot-counter: 建立 /tmp/bc/count.tmp: Is a directory <b class="n">1</b>
+Call failed: Message recipient disconnected from message bus without replying <b class="n">2</b>
+Failed to get property Count on interface ...: The name ... was not provided by any .service files <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>例外一路傳到 <code>main()</code>，服務結束了。</span></li>
+<li><b class="n">2</b><span>呼叫的人只知道對方斷線，不知道為什麼。</span></li>
+<li><b class="n">3</b><span>之後所有人都找不到它。<strong class="warn">一次寫入失敗，變成整支服務消失。</strong></span></li>
+</ol>
+
+<h2 id="s7">5.7 斷電也不會留下半個檔案</h2>
+<h3>先跑一次：看它真正做了哪些動作</h3>
+<p><code>strace</code> 會記下程式向 kernel 要求的每一件事。只看和存檔有關的：</p>
+<div class="cmd"><pre>strace -y -e trace=openat,write,fsync,rename -o /tmp/bc/trace.txt \
+  build-counter/boot-counter /tmp/bc/new &amp;
+sleep 1
+grep '/tmp/bc' /tmp/bc/trace.txt | sed 's/AT_FDCWD<[^&gt;]*&gt;/AT_FDCWD/'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>openat(AT_FDCWD, "/tmp/bc/new", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory) <b class="n">1</b>
+openat(AT_FDCWD, "/tmp/bc/new.tmp", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 3&lt;/tmp/bc/new.tmp&gt;
+write(3&lt;/tmp/bc/new.tmp&gt;, "1 fde72140-834b-45b2-8a74-a90154"..., 39) = 39 <b class="n">2</b>
+fsync(3&lt;/tmp/bc/new.tmp&gt;)               = 0 <b class="n">3</b>
+rename("/tmp/bc/new.tmp", "/tmp/bc/new") = 0 <b class="n">4</b>
+openat(AT_FDCWD, "/tmp/bc", O_RDONLY|O_CLOEXEC|O_DIRECTORY) = 3&lt;/tmp/bc&gt;
+fsync(3&lt;/tmp/bc&gt;)                       = 0 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>先看有沒有舊的。沒有，所以是第一次。</span></li>
+<li><b class="n">2</b><span>內容寫進 <code>new.tmp</code>，不是 <code>new</code>。</span></li>
+<li><b class="n">3</b><span>等 kernel 真的把內容寫進磁碟。</span></li>
+<li><b class="n">4</b><span>改名。這一步是一瞬間的：別人看到的不是舊的整份，就是新的整份。</span></li>
+<li><b class="n">5</b><span>目錄也要 <code>fsync</code>，因為「這個名字指到哪個檔案」是記在目錄裡的。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="三種存檔方式的時間軸。直接改寫，中途斷電會留下半個檔案。改名但不 fsync，改名之後斷電可能是空的。先 fsync 再改名，任何時候斷電都是完整的">
+<g><text class="s-lbl" x="14" y="28" font-weight="700">直接改寫原本的檔案</text>
+<rect x="14" y="40" width="150" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="89" y="61" text-anchor="middle" style="fill:#e9eefb">舊的，完整</text>
+<rect x="166" y="40" width="250" height="34" rx="6" fill="#5a2434"/><text class="s-sm" x="291" y="61" text-anchor="middle" style="fill:#e9eefb">清空、寫入中：空的或半個</text>
+<rect x="418" y="40" width="240" height="34" rx="6" fill="#5a2434"/><text class="s-sm" x="538" y="61" text-anchor="middle" style="fill:#e9eefb">寫完了，但還在記憶體裡</text>
+<rect x="660" y="40" width="226" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="773" y="61" text-anchor="middle" style="fill:#e9eefb">kernel 寫進磁碟，完整</text></g>
+<g><text class="s-lbl" x="14" y="118" font-weight="700">寫暫存檔，直接改名，沒有 fsync</text>
+<rect x="14" y="130" width="402" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="215" y="151" text-anchor="middle" style="fill:#e9eefb">寫的是 .tmp，原本的檔案沒有動</text>
+<rect x="418" y="130" width="240" height="34" rx="6" fill="#5a2434"/><text class="s-sm" x="538" y="151" text-anchor="middle" style="fill:#e9eefb">名字換了，內容可能還沒到磁碟</text>
+<rect x="660" y="130" width="226" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="773" y="151" text-anchor="middle" style="fill:#e9eefb">完整</text>
+<line x1="417" y1="122" x2="417" y2="172" stroke="#ffd86b" stroke-width="2"/><text class="s-sm" x="417" y="186" text-anchor="middle">rename</text></g>
+<g><text class="s-lbl" x="14" y="224" font-weight="700">這裡的做法：寫暫存檔、fsync、改名、fsync 目錄</text>
+<rect x="14" y="236" width="543" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="285" y="257" text-anchor="middle" style="fill:#e9eefb">原本的檔案沒有動</text>
+<rect x="559" y="236" width="130" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="624" y="257" text-anchor="middle" style="fill:#e9eefb">舊的或新的</text>
+<rect x="691" y="236" width="195" height="34" rx="6" fill="#244a35"/><text class="s-sm" x="788" y="257" text-anchor="middle" style="fill:#e9eefb">一定是新的</text>
+<g stroke="#ffd86b" stroke-width="2"><line x1="417" y1="228" x2="417" y2="278"/><line x1="558" y1="228" x2="558" y2="278"/><line x1="690" y1="228" x2="690" y2="278"/></g><text class="s-sm" x="417" y="294" text-anchor="middle">fsync 檔案</text><text class="s-sm" x="558" y="294" text-anchor="middle">rename</text><text class="s-sm" x="690" y="294" text-anchor="middle">fsync 目錄</text></g>
+<text class="s-sm" x="14" y="320">時間由左到右。綠色：這時斷電，次數檔是完整的。紅色：這時斷電，次數檔可能是空的或只有一半</text>
+</svg>
+<figcaption>圖 5.3 — 只有第三種全部是綠的。長度只是示意，不是量出來的時間。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>boot-counter/src/state_file.cpp:106–146</code> — 存檔：成功就換好，失敗就把暫存檔刪掉</div><pre data-src="boot-counter/src/state_file.cpp" data-a="106" data-b="146"><span class="l" data-n="106">void StateFile::write(std::string_view text) const</span><span class="l" data-n="107">{</span><span class="l" data-n="108">    <span class="c">// 暫存檔要在同一個目錄，因為 rename() 不能跨檔案系統。</span></span><span class="l" data-n="109">    <span class="c">// 名稱是固定的，斷電留下來的那個，下次就會被蓋掉，不會越積越多</span></span><span class="l" data-n="110">    const std::string temporary = file.string() + ".tmp";</span><span class="l" data-n="111">    try</span><span class="l" data-n="112">    {</span><span class="l hl" data-n="113">        const Descriptor out(temporary, O_WRONLY | O_CREAT | O_TRUNC);</span><span class="l" data-n="114">        if (!out.isOpen())</span><span class="l" data-n="115">        {</span><span class="l" data-n="116">            fail("建立 " + temporary);</span><span class="l" data-n="117">        }</span><span class="l" data-n="118">        writeAll(out, text, temporary);</span><span class="l" data-n="119">        <span class="c">// write() 只把資料交給 kernel。fsync() 等到真的寫進磁碟才回來。</span></span><span class="l" data-n="120">        <span class="c">// 少了它，斷電後可能名字換好了，內容卻還是空的</span></span><span class="l hl" data-n="121">        if (fsync(out.get()) != 0)</span><span class="l" data-n="122">        {</span><span class="l" data-n="123">            fail("fsync " + temporary);</span><span class="l" data-n="124">        }</span><span class="l" data-n="125">        <span class="c">// rename() 一步換好：別人看到的不是舊的整份，就是新的整份</span></span><span class="l hl" data-n="126">        if (rename(temporary.c_str(), file.c_str()) != 0)</span><span class="l" data-n="127">        {</span><span class="l" data-n="128">            fail("改名成 " + file.string());</span><span class="l" data-n="129">        }</span><span class="l" data-n="130">    }</span><span class="l" data-n="131">    catch (const std::system_error&amp;)</span><span class="l" data-n="132">    {</span><span class="l hl" data-n="133">        unlink(temporary.c_str());</span><span class="l" data-n="134">        throw;</span><span class="l" data-n="135">    }</span><span class="l" data-n="136"></span><span class="l" data-n="137">    <span class="c">// 「這個名字指到哪個檔案」記在目錄裡，目錄也要 fsync，</span></span><span class="l" data-n="138">    <span class="c">// 不然斷電後可能又變回舊的那一份</span></span><span class="l" data-n="139">    const std::filesystem::path parent =</span><span class="l" data-n="140">        file.has_parent_path() ? file.parent_path() : ".";</span><span class="l" data-n="141">    const Descriptor directory(parent, O_RDONLY | O_DIRECTORY);</span><span class="l hl" data-n="142">    if (!directory.isOpen() || fsync(directory.get()) != 0)</span><span class="l" data-n="143">    {</span><span class="l" data-n="144">        fail("fsync " + parent.string());</span><span class="l" data-n="145">    }</span><span class="l" data-n="146">}</span></pre></figure>
+<h3>檔案也要記得關：又是 RAII</h3>
+<p><code>open()</code> 給你一個整數，用完要 <code>close()</code>。上面那個函式有好幾條路會丟例外離開，每一條都要關。做法和 Step 2 的 <code>unique_ptr</code> 一樣，綁在物件上，離開時自動關：</p>
+<figure class="code"><div class="cap"><code>boot-counter/src/state_file.cpp:25–56</code> — 打開的檔案，離開範圍就關掉</div><pre data-src="boot-counter/src/state_file.cpp" data-a="25" data-b="56"><span class="l" data-n="25">class Descriptor</span><span class="l" data-n="26">{</span><span class="l" data-n="27">  public:</span><span class="l" data-n="28">    Descriptor(const std::filesystem::path&amp; path, int flags) :</span><span class="l" data-n="29">        <span class="c">// 0644：自己可以讀寫，別人只能讀。只有建立新檔案時才用得到</span></span><span class="l" data-n="30">        fd(open(path.c_str(), flags | O_CLOEXEC, 0644))</span><span class="l" data-n="31">    {}</span><span class="l" data-n="32"></span><span class="l hl" data-n="33">    ~Descriptor()</span><span class="l" data-n="34">    {</span><span class="l" data-n="35">        if (fd &gt;= 0)</span><span class="l" data-n="36">        {</span><span class="l hl" data-n="37">            close(fd);</span><span class="l" data-n="38">        }</span><span class="l" data-n="39">    }</span><span class="l" data-n="40"></span><span class="l hl" data-n="41">    Descriptor(const Descriptor&amp;) = delete;</span><span class="l hl" data-n="42">    Descriptor&amp; operator=(const Descriptor&amp;) = delete;</span><span class="l" data-n="43"></span><span class="l" data-n="44">    bool isOpen() const</span><span class="l" data-n="45">    {</span><span class="l" data-n="46">        return fd &gt;= 0;</span><span class="l" data-n="47">    }</span><span class="l" data-n="48"></span><span class="l" data-n="49">    int get() const</span><span class="l" data-n="50">    {</span><span class="l" data-n="51">        return fd;</span><span class="l" data-n="52">    }</span><span class="l" data-n="53"></span><span class="l" data-n="54">  private:</span><span class="l" data-n="55">    int fd;</span><span class="l" data-n="56">};</span></pre></figure>
+<table>
+<thead><tr><th>考量</th><th>為什麼用 <code>open()</code>，不用 <code>std::ofstream</code> 或 <code>QSaveFile</code></th></tr></thead>
+<tbody>
+<tr><td><code>std::ofstream</code></td><td>沒有辦法 <code>fsync</code>，也問不到失敗的原因</td></tr>
+<tr><td><code>QSaveFile</code></td><td>Qt 裡做這件事的就是它，也是先寫暫存檔再改名。但 BMC 的 flash 很小，不會為了存一個數字放進 Qt</td></tr>
+</tbody></table>
+<h3>試試看：在每一步各砍它一次</h3>
+<p>隨機的時間點很難剛好砍在關鍵的那幾微秒。<code>strace</code> 還會另一招：程式走到指定的那個系統呼叫時，送它一個 <code>SIGKILL</code>。每次都從「7，boot-a」開始，這次的 boot ID 是 <code>boot-b</code>：</p>
+<div class="cmd"><pre>echo boot-b &gt; /tmp/bc/boot_id
+for step in write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
+  echo '7 boot-a' &gt; /tmp/bc/cut
+  strace -o /dev/null -P /tmp/bc/cut -P /tmp/bc/cut.tmp -P /tmp/bc \
+    -e trace=write,fsync,rename -e inject=${step%%:*}:signal=KILL:${step#*:} \
+    build-counter/boot-counter /tmp/bc/cut /tmp/bc/boot_id
+  echo "砍在 $step，次數檔是：$(cat /tmp/bc/cut)"
+done</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略「Killed」的那幾行）</span><pre>砍在 write:when=1，次數檔是：7 boot-a <b class="n">1</b>
+砍在 fsync:when=1，次數檔是：7 boot-a
+砍在 rename:when=1，次數檔是：7 boot-a
+砍在 fsync:when=2，次數檔是：8 boot-b <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>改名之前的每一步，次數檔都還是舊的那一行。</span></li>
+<li><b class="n">2</b><span>改名之後，就是新的。<strong class="good">沒有任何一次是空的或只有半行。</strong></span></li>
+</ol>
+<div class="box"><h4>這件事驗證到什麼程度</h4>
+<table class="nw">
+<thead><tr><th>怎麼測</th><th>證明了什麼</th></tr></thead>
+<tbody>
+<tr><td>在存檔的每一步各砍一次</td><td>程式不管死在哪一步，檔案都是完整的一行</td></tr>
+<tr><td>限制檔案大小，讓寫入到一半失敗</td><td>舊的內容還在，暫存檔有刪掉</td></tr>
+<tr><td><code>strace</code> 看順序</td><td><code>fsync</code> 真的在改名之前</td></tr>
+<tr><td class="warn">真的斷電</td><td class="warn">沒有測過</td></tr>
+</tbody></table>
+<p>前三種都拿不掉 <code>fsync</code> 的必要，也證明不了它有用：程式死掉時 kernel 還活著，會把資料寫完。少了 <code>fsync</code> 會怎樣，是照 <a href="https://man7.org/linux/man-pages/man2/fsync.2.html"><code>fsync(2)</code> 手冊</a>的說明推論的。</p></div>
+<p>看完了，離開這個 shell。服務會跟著它的 bus 一起結束：</p>
+<div class="cmd"><pre>exit</pre></div>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">怎麼安全地更新一個設定檔，斷電也不會壞？</p>
+<p>不要改原本的檔案。寫一個暫存檔在同一個目錄，<code>fsync</code> 它，再 <code>rename</code> 蓋過去，最後 <code>fsync</code> 那個目錄。<code>rename</code> 保證看到的不是舊的就是新的，<code>fsync</code> 保證內容比名字先到磁碟。我在開機計數器這樣做，用 <code>strace</code> 在每一步各砍一次程式，檔案都是完整的，也確認了順序。代價是每次存檔要等磁碟，也多寫一次 flash，所以只在值真的變了才存。</p></div>
+
+<h2 id="s8">5.8 驗收：從外面檢查</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>前面手動做的事，加上單元測試，自動做一次。它會開自己的 bus，不會碰到你桌面的。第一次要編 sdbusplus，在 GitHub 的 4 核心機器上全部約一分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step05.sh 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（節錄：開 sanitizer 再跑一次的那幾列只留第一列）</span><pre>| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 單元測試 | 過 29 條 | ✅ | <b class="n">1</b>
+| 單元測試，開 ASan 和 UBSan | 過 29 條 | ✅ | <b class="n">2</b>
+| D-Bus 上看得到的介面 | Count、Reset、Cleared | ✅ |
+| 第一次啟動、kill -9 後重啟、重開機兩次 | Count 是 1、1、2、3 | ✅ |
+| 從外面改 Count | 被拒絕，還是 3 | ✅ |
+| 呼叫 Reset | Count 變成 0，次數檔也是 | ✅ | <b class="n">3</b>
+| monitor 看到的 signal | Cleared 帶著歸零前的 3，PropertiesChanged 說 Count 是 0 | ✅ | <b class="n">4</b>
+| 歸零之後重啟、再重開機 | Count 是 0、1 | ✅ |
+| 無法寫入時呼叫 Reset | 回報錯誤，Count 還是 1，服務還在 | ✅ |
+| 無法寫入時重開機 | Count 是 2，stderr 有說沒存成 | ✅ |
+| 次數檔內容損壞 | 從 1 開始，壞掉的檔案留在 count.corrupt | ✅ |
+| 次數檔讀不到 | 不啟動，結束碼 1 | ✅ |
+| 存檔的順序 | write fsync rename fsync目錄 | ✅ | <b class="n">5</b>
+| 在存檔的五個步驟各砍一次 | 次數檔裡是 7 7 7 7 8，再啟動都是 8 | ✅ |
+| ASan 和 UBSan：D-Bus 上看得到的介面 | Count、Reset、Cleared | ✅ | <b class="n">6</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>規則、格式和存檔的單元測試。</span></li>
+<li><b class="n">2</b><span class="good"><strong>ASan 和 UBSan 沒有任何回報。</strong></span></li>
+<li><b class="n">3</b><span>ROADMAP 的驗收標準：讀得到 <code>Count</code>，呼叫 <code>Reset</code> 之後是 0。</span></li>
+<li><b class="n">4</b><span>同一條標準的後半：<code>monitor</code> 看得到 <code>Cleared</code>。</span></li>
+<li><b class="n">5</b><span><a href="#s7">5.7</a> 的順序和「每一步各砍一次」，由 <code>strace</code> 確認。</span></li>
+<li><b class="n">6</b><span>從這列開始，D-Bus 上的檢查用開著 sanitizer 的版本再做一次。</span></li>
+</ol>
+
+<h2 id="s9">5.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>以為同一個名字不會有兩支程式</h4><dl><dt>症狀</dt><dd>忘了關舊的，又啟動一支，兩支都沒有錯誤訊息</dd><dt>後果</dt><dd><code>request_name()</code> 會把名字搶過來。舊的那支還在跑，但沒有人找得到它</dd><dt>正解</dt><dd><code>busctl --user status $N</code> 看現在是哪一個 PID。實測過，兩支都活著</dd></dl></section>
+<section><h4>method 裡丟出沒列在 YAML 的例外</h4><dl><dt>症狀</dt><dd>呼叫的人看到「連線中斷」</dd><dt>後果</dt><dd>整支服務結束</dd><dt>正解</dt><dd>在邊界接住，換成 YAML 列出的錯誤。見 <a href="#s6">5.6</a></dd></dl></section>
+<section><h4>照 sdbusplus 的 README 裝套件</h4><dl><dt>症狀</dt><dd><code>No module named 'jsonschema'</code></dd><dt>後果</dt><dd><code>meson setup</code> 過了，編譯時才停下來</dd><dt>正解</dt><dd>多裝 <code>python3-jsonschema</code>。README 還沒有列</dd></dl></section>
+<section><h4>在 container 或系統服務裡跑，卻連不上</h4><dl><dt>症狀</dt><dd><code>new_default(): … No such file or directory</code></dd><dt>後果</dt><dd>它去找 system bus 了，以為是程式壞掉</dd><dt>正解</dt><dd>設 <code>DBUS_STARTER_BUS_TYPE=session</code>。見 <a href="#s2">5.2</a></dd></dl></section>
+<section><h4>讀不到檔案，就當成沒有檔案</h4><dl><dt>症狀</dt><dd>權限設錯一次，次數變回 1</dd><dt>後果</dt><dd>好的資料被蓋掉，回不來</dd><dt>正解</dt><dd>只有 <code>ENOENT</code> 才是「不存在」，其他都停下來</dd></dl></section>
+<section><h4>用背景函式開 busctl monitor</h4><dl><dt>症狀</dt><dd><code>kill</code> 了，它卻還在寫檔案</dd><dt>後果</dt><dd>下一次的紀錄混進上一次的，前面還多出一堆空的 byte</dd><dt>正解</dt><dd>bash 函式放到背景會多一層 shell，要直接執行 <code>busctl</code>。寫驗收腳本時踩到的</dd></dl></section>
+</div>
+
+<h2 id="s10">5.10 小結與下一步</h2>
+<ul>
+<li>介面寫在 YAML，<code>sdbus++</code> 產生 C++，你只要繼承它，填上 method。</li>
+<li>D-Bus 只留在最外面一層。規則是純函式，存檔是另一層，都能單獨測。</li>
+<li>不存在、損壞、寫不進去、讀不到，是四件不同的事。先問「好的資料還在不在」，再決定怎麼做。</li>
+<li>存檔：暫存檔、<code>fsync</code>、改名、<code>fsync</code> 目錄。</li>
+</ul>
+<p><strong>目前的限制：</strong>它只在電腦上跑過，boot ID 是假裝換的，也沒有真的斷電。system bus 會管誰可以用哪個名字，開發用的 session bus 不管，這也還沒碰到。這些都要放進 BMC 才知道，是 Step 7 的事。在那之前，下一章 Step 6 先學會自己編一份 image。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，sdbusplus 是 <code>69b33d9</code>。輸出是在 <code>ubuntu:24.04</code> 的 container 裡跑的。之後的 step 可能會改這支服務，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>服務當掉，systemd 把它叫起來，<code>Count</code> 會變嗎？它怎麼知道的？</summary><p>不會。檔案裡記著上次加一時的 boot ID，和現在的相同，就代表沒有重開機。</p></details>
+<details><summary>為什麼 <code>Count</code> 有變時，不用自己發 <code>PropertiesChanged</code>？</summary><p>產生的 <code>count(值)</code> 會比較新舊，有變就發。只有自己定義的 <code>Cleared</code> 要自己呼叫。</p></details>
+<details><summary>暫存檔為什麼要和次數檔放在同一個目錄，不放 <code>/tmp</code>？</summary><p><code>rename()</code> 不能跨檔案系統，而 <code>/tmp</code> 常常是另一個。跨過去就只能複製，複製到一半斷電，又是半個檔案。</p></details>
+<details><summary>在每一步砍掉程式都沒事，為什麼還不能說「斷電也沒事」？</summary><p><code>kill</code> 只殺掉程式，kernel 還活著，會把手上的資料寫完。斷電時 kernel 手上的資料也沒了，那才是 <code>fsync</code> 要擋的情況。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step04.html">← Step 4</a><span class="off">Step 6 →</span></nav>
+</div>
+</body>
+</html>
