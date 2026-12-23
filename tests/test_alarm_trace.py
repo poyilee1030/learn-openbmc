@@ -7,6 +7,7 @@
 import json
 import math
 import os
+import queue
 import re
 import shutil
 import socket
@@ -61,6 +62,8 @@ class Daemon(threading.Thread):
         self.test, self.poll, self.lag, self.deaf = test, 0.05, 0, 0
         self.thresholds, self.alarms, self.value = [], {}, None
         self.lock, self.listeners, self.stuck, self.history = threading.RLock(), [], False, []
+        self.outbox = queue.Queue()
+        threading.Thread(target=self.deliver, daemon=True).start()
         self.off = 0  # 每個門檻偷偷差幾度
         self.quiet = False  # 警告變了，卻不通知
         self.mute = False  # 不准我們送記號
@@ -112,13 +115,17 @@ class Daemon(threading.Thread):
         message = json.dumps({"type": "signal", "member": member, "payload": {"type": "?", "data": data}}) + "\n"
         self.history.append((time.monotonic(), dict(self.alarms), self.value))
         for listener in self.listeners:
-            threading.Timer(self.lag, self.send, (listener, message)).start() if self.lag else self.send(listener, message)
+            self.outbox.put((time.monotonic() + self.lag, listener, message))
 
-    def send(self, listener, message):
-        try:
-            listener.sendall(message.encode())
-        except OSError:
-            pass
+    def deliver(self):
+        """晚 lag 秒才送到，但順序不變，和真的 D-Bus 一樣。"""
+        while True:
+            due, listener, message = self.outbox.get()
+            time.sleep(max(0.0, due - time.monotonic()))
+            try:
+                listener.sendall(message.encode())
+            except OSError:
+                pass
 
     def serve(self, connection):
         lines = connection.makefile()
