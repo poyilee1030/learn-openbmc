@@ -1,0 +1,43 @@
+name: stats
+on:
+  push:
+    paths: [.github/workflows/demo6-stats.yml]
+permissions: {}
+jobs:
+  stats:
+    runs-on: ubuntu-24.04
+    permissions: {actions: read}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: build-record, path: rec, run-id: 51318772858, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-own, path: own, run-id: 51318772858, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-image, path: official, run-id: 51301568621, github-token: "${{ github.token }}"}
+      - uses: actions/checkout@v5
+        with: {ref: step-6, path: repo}
+      - shell: bash {0}
+        run: |
+          sudo apt-get install -y -qq squashfs-tools > /dev/null
+          python3 - <<'E'
+          import re,glob,os,collections
+          T=collections.defaultdict(float);C=collections.defaultdict(float);n=0
+          for f in glob.glob('rec/buildstats/*/*/do_*'):
+              s=open(f,errors='replace').read(); m=re.search(r'Elapsed time: ([\d.]+)',s)
+              if not m: continue
+              n+=1; r=os.path.basename(os.path.dirname(f)); t=os.path.basename(f); T[(r,t)]=float(m[1])
+              u=sum(float(x) for x in re.findall(r'(?:Child )?rusage ru_[us]time: ([\d.]+)',s)); C[r]+=u
+          print(n,'tasks'); print('-- elapsed'); 
+          for k,v in sorted(T.items(),key=lambda x:-x[1])[:20]: print(f'{v:8.0f} {k[0]} {k[1]}')
+          tot=sum(C.values()); print('-- cpu min',tot/60)
+          for k,v in sorted(C.items(),key=lambda x:-x[1])[:25]: print(f'{v/60:7.1f} {100*v/tot:5.1f}% {k}')
+          nat=sum(v for k,v in C.items() if '-native-' in k or 'cross' in k); print('native+cross cpu %',100*nat/tot)
+          E
+          find own official -type f | xargs sha256sum
+          O=$(find own -name '*.static.mtd'); F=$(find official -name '*.static.mtd')
+          python3 repo/tools/image-diff $F $O; echo "rc $?"
+          mkdir x; unsquashfs -q -n -o $((4864*1024)) -d x/f $F > /dev/null 2>&1; unsquashfs -q -n -o $((4864*1024)) -d x/o $O > /dev/null 2>&1
+          diff x/f/etc/os-release x/o/etc/os-release; cat x/o/etc/os-release
+          for f in $(cd x/f; find . -type f); do cmp -s x/f/$f x/o/$f || { echo "== $f $(stat -c %s x/f/$f x/o/$f | paste -sd' ') $(file -b x/f/$f | cut -c1-90)"; cmp -l x/f/$f x/o/$f 2>/dev/null | wc -l; diff <(strings -n 6 x/f/$f) <(strings -n 6 x/o/$f) | head -12 | cut -c1-160; }; done 2>&1 | head -300
+          dd if=$F of=k1 bs=1K skip=512 count=4352 status=none; dd if=$O of=k2 bs=1K skip=512 count=4352 status=none; cmp -l k1 k2 | wc -l; cmp k1 k2; sudo apt-get install -y -qq device-tree-compiler u-boot-tools >/dev/null; dumpimage -l k1 > l1; dumpimage -l k2 > l2; diff l1 l2; head -40 l1
+          dd if=$F of=u1 bs=1K count=384 status=none; dd if=$O of=u2 bs=1K count=384 status=none; cmp -l u1 u2 | wc -l; diff <(strings -n 6 u1) <(strings -n 6 u2)
