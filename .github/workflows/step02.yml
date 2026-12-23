@@ -1,0 +1,42 @@
+name: Step 2
+
+# 編譯、測試、sanitizer 和 bugs/ 的範例，約三分鐘。
+# 只在手動觸發，或相關檔案改動時才跑。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/step02.yml
+      - .clang-format
+      - threshold/**
+      - scripts/accept-step02.sh
+      - tests/test_accept_step02.py
+
+permissions: {}
+
+jobs:
+  accept:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/accept-step02.sh
+      - name: clang-format
+        run: |
+          clang-format --version
+          find threshold -name '*.?pp' -print0 | xargs -0 clang-format --dry-run -Werror
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ meson libgtest-dev > /dev/null
+          meson --version
+          pkg-config --modversion gtest
+      - name: Accept
+        run: |
+          set -o pipefail
+          scripts/accept-step02.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 tests/test_accept_step02.py

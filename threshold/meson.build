@@ -31,3 +31,11 @@ test(
         link_with: [classic, modern],
     ),
 )
+
+# 自己餵溫度進去看結果：printf '79\n81\n' | build/threshold-replay 80 2
+executable(
+    'threshold-replay',
+    'examples/replay.cpp',
+    include_directories: here,
+    link_with: modern,
+)
