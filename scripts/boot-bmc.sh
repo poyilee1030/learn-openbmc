@@ -186,7 +186,7 @@ setsid "$QEMU" -M "$MACHINE" "${MEMORY[@]}" \
     -net nic \
     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \
     -display none -monitor none -serial "file:$WORK/console.log" \
-    "${QMP[@]}" \
+    "${QMP[@]}" $EXTRA \
     < /dev/null > /dev/null 2> "$WORK/qemu.err" &
 QPID=$!
 

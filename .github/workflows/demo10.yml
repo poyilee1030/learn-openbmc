@@ -1,0 +1,23 @@
+name: explore10
+on:
+  push:
+    branches: [step-10-demo]
+    paths: [.github/workflows/demo10.yml]
+permissions: {}
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [a], qemu: [ubuntu, jenkins], fru: [blank, file]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51454090469", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null; Q=$(command -v qemu-system-arm)
+          if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=./qemu-system-arm; fi
+          if [ ${{ matrix.fru }} = file ]; then export FRUFILE=/tmp/board.bin; python3 demo/mk.py $FRUFILE "Learn EVB"; export EXTRA="-drive file=$FRUFILE,format=raw,if=none,id=fru -device at24c-eeprom,bus=aspeed.i2c.bus.7,address=0x50,drive=fru,rom-size=256"; fi
+          grep -m1 'model name' /proc/cpuinfo; time scripts/boot-bmc.sh -M ast2600-evb -q $Q image/evb-learn.static.mtd -- bash demo/${{ matrix.what }}.sh
