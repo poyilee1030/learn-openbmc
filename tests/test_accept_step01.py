@@ -45,6 +45,11 @@ class AcceptStep01(unittest.TestCase):
         self.assertEqual(self.out.count("✅"), 5)
         self.assertIn("Ready 1.5~1.5", self.out)
 
+    def test_both_qemu_versions_count_as_size_error(self):
+        for version in ("8", "11"):
+            with self.subTest(qemu=version):
+                self.assertEqual(self.run_script(FAKE_QEMU_VERSION=version), 0, self.out)
+
     def test_broken_image_must_fail_for_the_right_reason(self):
         # 例如磁碟滿了，kernel.mtd 沒複製完：一樣是結束碼 1，但沒有測到想測的東西
         self.assertEqual(self.run_script(reason="other"), 1)

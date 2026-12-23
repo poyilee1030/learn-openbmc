@@ -102,7 +102,7 @@ prepare || { echo "準備不了壞掉的 image，磁碟滿了嗎？" >&2; exit 2
 
 for broken in short blank kernel; do
     case $broken in
-        short) name="只有前 1 MiB" reason="device requires" ;;
+        short) name="只有前 1 MiB" reason="block backend provides" ;;
         blank) name="內容全是 0" reason="還沒到 Ready" ;;
         kernel) name="kernel 被清掉 64 KiB" reason="Bad Data Hash" ;;
     esac

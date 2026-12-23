@@ -78,5 +78,6 @@ scripts/accept-step01.sh qemu-system-arm ~/openbmc-lab/obmc-phosphor-image-romul
 | 設了 `trap`，收到訊號就會馬上清理 | bash 要等前景的指令結束才執行 trap。用卡住 30 秒的假 SSH 測，`kill` 之後 32 秒才停；`--` 後面的指令沒跑完，就完全不理。改成放到背景再 `wait`，真的開機時測，0.2 秒內就關掉 |
 | 放到背景再 `wait` 就沒有副作用 | 背景的指令預設讀不到鍵盤，也會忽略 Ctrl+C，`-- bash` 會變得很難用。要加 `<&0` 和 `env --default-signal=INT,QUIT` |
 | 壞 image 有失敗，就代表擋下來了 | 磁碟滿了、port 被佔住也會失敗，卻被算成通過。驗收現在會檢查失敗的原因 |
+| QEMU 的錯誤訊息每一版都一樣 | 檔案太小時，8.2.2 說 `device requires ... bytes`，11.0.2 說 `n25q256a device '...' requires ... bytes`。比對 `block backend provides`，兩版都有 |
 | 在驗收途中按 Ctrl+C 會整個停下來 | 只中斷正在開的那一台，接著又開下一台，還記成一次失敗。外層的腳本也要有自己的 trap |
 | 用 `pgrep qemu-system-arm` 就能確認沒有殘留 | QEMU 換成別的檔名時，這個檢查永遠會過。改用執行檔自己的名稱找 |

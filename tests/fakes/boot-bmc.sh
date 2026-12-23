@@ -5,7 +5,13 @@
 image=${!#}
 basename "$image" >> "$FAKE_DIR/boots"
 case $(basename "$image") in
-    short.mtd) reason="qemu-system-arm: device requires 33554432 bytes, block backend provides 9 bytes" ;;
+    short.mtd)
+        # 兩個版本的 QEMU 說法不同，都是實際錄到的
+        if [ "$FAKE_QEMU_VERSION" = 11 ]; then
+            reason="qemu-system-arm: n25q256a device '/machine/unattached/device[15]' requires 33554432 bytes, mtd0 block backend provides 1048576 bytes"
+        else
+            reason="qemu-system-arm: device requires 33554432 bytes, block backend provides 1048576 bytes"
+        fi ;;
     blank.mtd) reason="等了 2 秒還沒到 Ready。登入提示：沒出現；最後的狀態：還沒問到" ;;
     kernel.mtd) reason="等了 2 秒還沒到 Ready。登入提示：沒出現；最後的狀態：還沒問到"$'\n'"Bad Data Hash" ;;
     *)
