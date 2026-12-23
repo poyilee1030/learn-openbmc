@@ -74,7 +74,7 @@ trace() { # trace <alarm-trace 的參數...>：結果放進 SAID，結束碼放�
     CODE=$?
     printf '%s\n\n' "$SAID" >&2
 }
-last() { grep '個溫度，' <<< "$SAID"; }
+last() { tail -n 2 <<< "$SAID" | sed 'N; s/\n/。/'; } # 最後兩行是結論
 different() { sed -n 's/^\(-\{0,1\}[0-9.]*\) .*← 不同.*/\1/p' <<< "$SAID" | xargs; } # 哪些溫度不同
 
 wait_for_sensor
@@ -137,7 +137,8 @@ summary() { # 從 stdin 讀秒數，印「最快／中位數／最慢」
 alarm=$(grep -o 'Alarm[HL][a-z]* [開解][始除] [0-9.]* 秒' <<< "$TIMES" | cut -d' ' -f3 | summary)
 # [ ]*$：Redfish 那一欄在最後面，才不會拿到前面 D-Bus 的秒數
 health=$(grep -oE '(OK|Warning|Critical) [0-9.]+ 秒$' <<< "$TIMES" | cut -d' ' -f2 | summary)
-median=$(cut -d／ -f2 <<< "$health")
+median=${health#*／}
+median=${median%／*}
 awk -v a="${median:-999}" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
 ok=$?
 row "改溫度後幾秒看得到（最快／中位數／最慢）" "D-Bus 的警告 ${alarm:-沒有}，Redfish 的 Health ${health:-沒有}" $ok
