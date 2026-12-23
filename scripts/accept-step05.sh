@@ -270,6 +270,8 @@ for tool in git g++ meson pkg-config busctl dbus-run-session strace mktemp; do
 done
 DIR=$(mktemp -d) || exit 2
 INNER= # 在臨時的 bus 上跑的那一半。它有自己的 process group，離開時整組關掉
+# 由下面的 trap 呼叫
+# shellcheck disable=SC2317
 cleanup() {
     if [ -n "$INNER" ]; then
         kill -- "-$INNER" 2> /dev/null
