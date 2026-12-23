@@ -33,7 +33,7 @@ echo "@@EXIT $?"
 echo '@@BLOCK 10'
 bmc obmcutil poweron
 for i in {1..40}; do
-  tools/bmc-status | awk '{printf "%s %s  ", $1, $3} END {print ""}'
+  tools/bmc-status | awk '/^(Redfish|IPMI)/ {printf "%-13s", $3} END {print ""}'
   sleep 1
 done | uniq
 echo "@@EXIT $?"
