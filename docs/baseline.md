@@ -13,6 +13,8 @@ Step 2 不用開 BMC。用 Ubuntu 24.04 的 GCC 13，重跑 `scripts/accept-step
 
 Step 5 也不用開 BMC。重跑 `scripts/accept-step05.sh`，每一列都應該一樣，和電腦快慢無關。
 
+Step 6 起，image 可以自己編。同一個 commit 編出來的內容應該相同，用 `tools/image-diff` 比，不用看秒數。編譯時間只看數量級，它跟著機器、網路和快取走。
+
 ## Step 1：開一台 BMC
 
 ### 環境
@@ -396,3 +398,29 @@ GitHub 的 4 核心機器：
 | 按 Ctrl+C，背景的程式也會收到 | bash 讓背景的程式不理 Ctrl+C，外面結束了，裡面還在跑。要放進自己的 process group，離開時整組關掉（自審發現） |
 | 用背景函式跑 `busctl monitor`，`kill $!` 就會停 | 函式放到背景會多一層 shell，只殺到外面那層。舊的 monitor 還在寫，紀錄檔前面多出一堆空的 byte，`grep` 說是 binary file |
 | `char` 比大小，在哪裡都一樣 | 有沒有正負號看 CPU：x86 有，ARM 沒有。檢查「看得見的字元」要上下限都寫，單靠 `> ' '` 在 BMC 上擋不住中文 |
+
+## Step 6：自己編出 image
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-23 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，寫在 [`image/openbmc.commit`](../image/openbmc.commit) |
+| 官方的 image | Jenkins 用同一個 commit 編的 `3.2.0-dev-412-g851a1c4d56`，SHA-256 `f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51301568621)，到 2027-03-23 |
+| 自己編的 image | SHA-256 `23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130`。留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51325128729)，到 2027-03-23 |
+
+### 編譯時間和磁碟
+
+| 情況 | CPU | 沿用快取 | 分鐘 |
+| --- | --- | --- | --- |
+| 第一次，只有 `evb-ast2600` 的快取 | AMD EPYC 7763 | 3,496 項裡的 1,548 項 | 158 |
+| 什麼都沒改，在另一台重編 | Intel Xeon 6975P-C | 3,496 項裡的 3,470 項 | 4，下載 openbmc 另外算 |
+| 接著編 Hello World 版 | 同上 | 只重做變了的部分 | 8 |
+
+- 都是 6,708 個 task 左右，開了 `rm_work`。
+- **磁碟：** 第一次最多比開始前多用 27 GB。結束時下載的原始碼 12 GB、快取 3.8 GB、編譯目錄 8.7 GB。有完整的快取時只多用 4 GB。
+- **時間花在哪裡：** 四個核心一共算了 603 分鐘。最多的是 `phosphor-dbus-interfaces`（9.5%）、kernel（8.1%）、`cli11`（5.2%）、`qemu-system-native`（4.9%）。最久的一步是 `phosphor-dbus-interfaces` 的 `do_compile`，2,018 秒。
+- **容差：** 時間都只量了一次，只看數量級。
+

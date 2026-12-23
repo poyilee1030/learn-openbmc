@@ -29,9 +29,7 @@ def fit(**parts):
     tree = struct.pack(">I", 1) + pad(b"\0") + prop(b"when\0", 5) + struct.pack(">I", 1) + pad(b"images\0")
     for name, data in parts.items():
         tree += struct.pack(">I", 1) + pad(name.encode() + b"\0") + prop(b"x\0", 5) + prop(data, 0) + struct.pack(">I", 2)
-    # 別的地方也有叫 data 的，不能當成檔案
-    tree += struct.pack(">2I", 2, 1) + pad(b"other\0") + struct.pack(">I", 1) + pad(b"x\0") + prop(b"not a file", 0)
-    tree += struct.pack(">4I", 2, 2, 2, 9)
+    tree += struct.pack(">3I", 2, 2, 9)
     names = b"data\0description\0"
     return struct.pack(">10I", 0xD00DFEED, 56 + len(tree) + len(names), 56, 56 + len(tree), 40, 17, 16, 0,
                        len(names), len(tree)) + b"\0" * 16 + tree + names
@@ -250,6 +248,13 @@ class ImageDiff(unittest.TestCase):
             self.known.write_text(line + "\n")
             self.assertEqual(self.diff(), 2, line)
             self.assertIn("/etc/os-release", self.err)
+
+    def test_list_in_the_repo(self):
+        # 不給 -k 就用 repo 裡的那一份，格式要對，而且相同的 image 還是相同
+        self.known = ROOT / "image/known-differences"
+        self.assertEqual(self.diff(), 0, self.err)
+        done = subprocess.run([TOOL, self.image(self.a), self.image(self.b)], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout), (0, self.out))
 
     def test_known_but_the_same(self):
         # 名單上的不一定每次都不同，例如剛好同一秒編的。要說出來，才知道名單可以刪

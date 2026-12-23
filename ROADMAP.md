@@ -48,7 +48,7 @@ Step 2 可以和 Step 1、3、4 並行。Step 6 開始需要較大的磁碟和�
 | Step 1 起 | Linux，能執行下載的 `qemu-system-arm`，或用 `sudo apt install qemu-system-arm` |
 | Step 2、5 | C++23 編譯器、Meson；Ubuntu 24.04 內建的 GCC 13.3 可以 |
 | Step 6 起 | OpenBMC 文件建議至少 8 threads、16 GB 記憶體、200 GB 磁碟 |
-| Step 6 起，Ubuntu 24.04 | 關閉 AppArmor 對 user namespace 的限制，**會降低整台電腦的防護** |
+| Step 6 起，Ubuntu 24.04 | 放行 bitbake 使用 user namespace。文件的做法是整台關掉限制，**會降低整台電腦的防護**；只放行 bitbake 的做法在 Step 6 |
 | Step 17 | Docker |
 
 - Yocto 手冊的建議更高：編 `core-image-sato` 要 32 GB 記憶體、16 核心、140 GB 磁碟。
@@ -263,7 +263,9 @@ busctl get-property xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc
 - [Bootlin Yocto 教材](https://bootlin.com/doc/training/yocto/yocto-slides.pdf)：先看 basics 和 layers
 - [Hello World using devtool](https://github.com/openbmc/docs/blob/master/development/devtool-hello-world.md)
 
-**指令**
+**指令**（✅ 實測）
+
+`scripts/build-image.sh 目錄` 會做下面這些，並固定 openbmc 的版本。不想改自己電腦的安全設定，就在 [Actions](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step06-build.yml) 編，或照[教學頁](docs/step06.html)的 6.2 只放行 bitbake。
 
 ```bash
 sudo apt install git gcc g++ make file wget \
@@ -278,7 +280,7 @@ git clone https://github.com/openbmc/openbmc.git && cd openbmc
 bitbake obmc-phosphor-image
 ```
 
-image 在 `build/romulus/tmp/deploy/images/romulus/`。官方估計第一次要 30 到 120 分鐘，看硬體而定。在 4 vCPU 的雲端機器上，320 分鐘還沒編完（見[實測紀錄](#實測紀錄)）。
+image 在 `build/romulus/tmp/deploy/images/romulus/`。官方估計第一次要 30 到 120 分鐘，看硬體而定。在 4 vCPU 的雲端機器上，有一半的快取時是 158 分鐘，有完整的快取時是 4 分鐘。
 
 不再編譯時還原安全設定：
 
@@ -289,16 +291,19 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
 
 **內容**
 
-- [ ] 固定 `openbmc/openbmc` 的 commit，寫進 repo
-- [ ] 記下編譯時間、磁碟用量和 CPU 核心數
-- [ ] 用 `devtool modify phosphor-state-manager` 做一次 Hello World
-- [ ] 用自己的話說明 recipe、`.bbappend`、layer、machine 各自負責什麼
+- [x] 固定 `openbmc/openbmc` 的 commit，寫進 repo：[`image/openbmc.commit`](image/openbmc.commit)
+- [x] 記下編譯時間、磁碟用量和 CPU 核心數：[`scripts/build-image.sh`](scripts/build-image.sh) 每次都會印
+- [x] 用 `devtool modify phosphor-state-manager` 做一次 Hello World：[`image/hello.patch`](image/hello.patch)
+- [x] 用自己的話說明 recipe、`.bbappend`、layer、machine 各自負責什麼。在教學頁的 6.4
+- [x] 拆開兩個 image 比每一個檔案：[`tools/image-diff`](tools/image-diff)
 
 **驗收標準**
 
-- [ ] 量測端是 BMC：Step 1 的腳本不改，直接開自己編的 image，在容差內到達 Ready
-- [ ] Step 3 和 Step 4 的測試在這個 image 上全過
-- [ ] `journalctl` 看得到 Hello World 訊息
+- [x] 量測端是 BMC：Step 1 的腳本不改，直接開自己編的 image，在容差內到達 Ready
+- [x] Step 3 和 Step 4 的測試在這個 image 上全過
+- [x] `journalctl` 看得到 Hello World 訊息
+
+**結果：** 〔〕數據在 [docs/baseline.md](docs/baseline.md#step-6自己編出-image)，教學頁是 [docs/step06.html](docs/step06.html)。
 
 ---
 
@@ -723,6 +728,9 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [ ] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
+- [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
+- [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
+- [ ] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)
