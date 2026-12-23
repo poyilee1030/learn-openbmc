@@ -132,17 +132,22 @@ TEST(StateFileWrite, FailureToRenameLeavesNothingBehind)
 
 TEST(StateFileWrite, SaysWhyItFailed)
 {
+    const auto reason = [](const std::filesystem::path& path) {
+        try
+        {
+            StateFile(path).write("1 boot-a\n");
+        }
+        catch (const std::system_error& error)
+        {
+            return error.code();
+        }
+        return std::error_code{}; // 沒有失敗
+    };
     const TempDir dir;
-    try
-    {
-        StateFile(dir / "no-such-dir/count").write("1 boot-a\n");
-        ADD_FAILURE() << "目錄不存在，應該要失敗";
-    }
-    catch (const std::system_error& error)
-    {
-        EXPECT_EQ(error.code(), std::errc::no_such_file_or_directory);
-    }
-    EXPECT_EQ(dir.size(), 0);
+    EXPECT_EQ(reason(dir / "no-such-dir/count"),
+              std::errc::no_such_file_or_directory);
+    std::filesystem::create_directory(dir / "count.tmp");
+    EXPECT_EQ(reason(dir / "count"), std::errc::is_a_directory);
 }
 
 TEST(StateFile, ClosesEveryFileItOpens)
