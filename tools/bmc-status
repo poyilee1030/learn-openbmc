@@ -141,7 +141,8 @@ def ask_ipmi(host, port, user, password, seconds):
         raise NoAnswer(f"{seconds:g} 秒內沒有回答") from None
     if done.returncode != 0:
         # 密碼不對、port 不對、BMC 沒開，ipmitool 印的都是同一句，所以只能把可能的原因都列出來
-        raise NoAnswer(f"{done.stderr.strip()}（帳號、密碼、port 不對，或 BMC 沒開，都是這一句）")
+        reason = " ".join(done.stderr.split())
+        raise NoAnswer(f"{reason}（帳號、密碼、port 不對，或 BMC 沒開，都是這一句。用 ipmitool -v 再問一次會多說一點）")
     answer = re.fullmatch(r"Chassis Power is (on|off)", done.stdout.strip())
     if not answer:
         raise NoAnswer(f"看不懂 ipmitool 的回答：{done.stdout.strip()}")
