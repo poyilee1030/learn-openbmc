@@ -34,15 +34,8 @@ jobs:
         run: |
           R=$PWD/meta-learn/recipes-learn/boot-counter/boot-counter_git.bb; cp $R /tmp/good
           cd ~/bb/openbmc && set +u +e && . ./setup romulus > /dev/null
-          b() { bitbake "$@" 2>&1 | grep -vE '^(Loading|Loaded|Parsing|Initialising|Checking|Sstate|NOTE: (Executing|Running|recipe|Resolving|Reconnecting))|^$|^(BB_VERSION|BUILD_SYS|NATIVE|TARGET|MACHINE|DISTRO|TUNE|meta)' | cut -c1-400 | head -${L:-25}; }
-          echo "@@ devtool modify"; devtool modify boot-counter 2>&1 | tail -8; ls workspace/sources/boot-counter; cat workspace/appends/*; git -C workspace/sources/boot-counter log --oneline | head -3
-          sed -i 's/Counts/COUNTS/' workspace/sources/boot-counter/src/counter.cpp
-          echo "@@ devtool build"; devtool build boot-counter 2>&1 | tail -4; devtool status 2>&1 | tail -2; devtool reset boot-counter 2>&1 | tail -3
-          echo "@@ branch main"; sed -i 's/nobranch=1/branch=main/' $R; b -c fetch boot-counter; cp /tmp/good $R
+          b() { bitbake "$@" 2>&1 | grep -vE 'CLOSED|Hash Equiv' | grep -iE 'ERROR|installed-vs|/usr/share/dbus|not found|QA Issue' | cut -c1-300 | head -20; }
           echo "@@ no FILES"; sed -i '/^FILES/d' $R; b boot-counter; cp /tmp/good $R
-          echo "@@ no sdbus++"; sed -i 's/ ${PYTHON_PN}-sdbus++-native//' $R; L=40 b boot-counter; cp /tmp/good $R
-          echo "@@ tests on"; sed -i 's/-Dtests=disabled//' $R; L=40 b boot-counter; cp /tmp/good $R
-          echo "@@ bad rev"; sed -i 's/^SRCREV = "..../SRCREV = "0000/' $R; b -c fetch boot-counter; cp /tmp/good $R
-          echo "@@ compat"; sed -i 's/COMPAT_meta-learn = "blacksail"/COMPAT_meta-learn = "scarthgap"/' $GITHUB_WORKSPACE/meta-learn/conf/layer.conf; b -c fetch boot-counter; git -C $GITHUB_WORKSPACE checkout -q meta-learn/conf
-          echo "@@ getvar"; bitbake-getvar -r obmc-phosphor-image OBMC_IMAGE_EXTRA_INSTALL 2>&1 | tail -12
+          echo "@@ no sdbus++"; sed -i 's/ ${PYTHON_PN}-sdbus++-native//' $R; b boot-counter; cp /tmp/good $R
+          echo "@@ tests on"; sed -i 's/-Dtests=disabled//' $R; b boot-counter; cp /tmp/good $R
           true
