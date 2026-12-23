@@ -61,7 +61,7 @@ for _ in sys.stdin:
     if broken == "hang" or broken == "hang later" and scene()["new"]:
         time.sleep(30)
     value = degrees(layer) + (broken if isinstance(broken, float) else 0)
-    if broken == "missing":
+    if broken == "missing" or time.time() < scene()["ready"]:
         print("cat: can't open '/sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input': No such file or directory" if layer == "sysfs"
               else "Failed to get property Value on interface xyz.openbmc_project.Sensor.Value: Unknown object", flush=True)
     elif broken == "nan":
@@ -80,7 +80,7 @@ class Web(Bmc):
         if self.headers.get("Authorization") != LOGIN:
             return self.answer(401)
         broken = self.server.scene()["broken"].get("redfish")
-        if self.path != SENSOR or broken == "missing":
+        if self.path != SENSOR or broken == "missing" or time.time() < self.server.scene()["ready"]:
             return self.answer(404)
         value = None if broken == "null" else self.server.degrees("redfish") + (broken if isinstance(broken, float) else 0)
         if broken == "list":
@@ -158,7 +158,7 @@ class SensorPath(unittest.TestCase):
         (self.dir / "bin").mkdir()
         (self.dir / "bin/sshpass").write_text(SSHPASS)
         (self.dir / "bin/sshpass").chmod(0o755)
-        self.scene = {"old": 0, "new": 0, "at": 0, "delay": {}, "broken": {}}
+        self.scene = {"old": 0, "new": 0, "at": 0, "ready": 0, "delay": {}, "broken": {}}
         self.change()
         self.qemu = Qemu(self)
         self.addCleanup(self.qemu.listener.close)
@@ -244,6 +244,23 @@ class SensorPath(unittest.TestCase):
         self.change(broken={"login": 1})
         self.assertEqual(self.ask(42), 0, self.err)
         self.assertLess(self.rows()[0]["sysfs"][1], 0.4)
+
+    def test_waits_for_a_sensor_that_is_not_there_yet(self):
+        # 真的發生過：BMC 剛到 Ready，entity-manager 和 dbus-sensors 還沒忙完，D-Bus 上還沒有這顆感測器
+        self.change(ready=time.time() + 1.5)
+        self.assertEqual(self.ask(42), 0, self.err)
+        self.assertLess(self.rows()[0]["Redfish"][1], 0.5)
+
+    def test_reading_does_not_wait(self):
+        # 只是看一眼的時候，現在是什麼就說什麼
+        self.change(ready=time.time() + 20)
+        self.assertEqual(self.ask(), 2)
+        self.assertLess(self.seconds, 3)
+
+    def test_connection_refused_is_not_worth_waiting_for(self):
+        self.change(broken={"ssh": "refused"})
+        self.assertEqual(self.ask("-t", 20, 42), 2)
+        self.assertLess(self.seconds, 3)
 
     def test_stops_when_a_layer_is_gone(self):
         # 前一次還卡在讀取時，同一條連線不能再拿來問，會拿到上一次的回答

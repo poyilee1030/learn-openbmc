@@ -12,7 +12,7 @@
 # 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題，130 = 按了 Ctrl+C
 set -u
 
-LIMIT=2.0 # Redfish 最慢幾秒要看得到，見 docs/baseline.md 的 Step 8
+LIMIT=1.0 # Redfish 通常幾秒內要看得到（中位數），見 docs/baseline.md 的 Step 8
 
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
@@ -74,11 +74,21 @@ there=$(bmc 'ls /usr/share/entity-manager/configurations/learn-openbmc/*')
 # 沒有那個目錄是正常的，所以不管 ls 的結束碼，但要確定連得上
 extra=$(bmc 'ls /etc/entity-manager/configurations 2> /dev/null; true')
 ok=$?
-[ $ok -eq 0 ] && [ -n "$there" ] && [ -z "$extra" ]
+[ "$ok" -eq 0 ] && [ -n "$there" ] && [ -z "$extra" ]
 ok=$?
 row "設定檔在 image 裡" "${there:-沒有}${extra:+；/etc 裡還有 $extra}" $ok
 
-# 3. 從 Chassis 的清單走到這顆感測器，不是只有知道路徑的人才找得到
+# 3. Ready 只代表服務都啟動了，感測器還要等 entity-manager 看完設定、dbus-sensors 再去讀
+START=$SECONDS
+for _ in {1..30}; do
+    "$SENSOR" > /dev/null 2>&1
+    ok=$?
+    [ $ok -ne 0 ] || break
+    sleep 1
+done
+row "感測器出現了" "到這裡之後又等了 $((SECONDS - START)) 秒" $ok
+
+# 4. 從 Chassis 的清單走到這顆感測器，不是只有知道路徑的人才找得到
 found=
 for chassis in $(links /redfish/v1/Chassis); do
     found+=$(links "$chassis/Sensors" | grep '/temperature_QEMU_Temp$')
@@ -87,7 +97,7 @@ done
 ok=$?
 row "從 Chassis 找得到" "${found:-沒有}" $ok
 
-# 4. 每個溫度，四層都要對。後兩個不在 0.5 度的格子上，要往下捨去到我們算的那一格
+# 5. 每個溫度，四層都要對。後兩個不在 0.5 度的格子上，要往下捨去到我們算的那一格
 while read -r target expected; do
     said=$("$SENSOR" "$target")
     code=$?
@@ -103,7 +113,7 @@ done << END
 -10.3 -10.5
 END
 
-# 5. 要幾秒。dbus-sensors 每隔一段時間讀一次，改的時候剛好落在哪裡是碰運氣，所以要量很多次。
+# 6. 要幾秒。dbus-sensors 每隔一段時間讀一次，改的時候剛好落在哪裡是碰運氣，所以要量很多次。
 # 每一輪都重新執行工具，重新登入的時間不固定，才不會每次都剛好落在同一個地方
 measured=$(for ((i = 0; i < ROUNDS; i++)); do
     base=$((RANDOM % 60 + 20))
@@ -114,17 +124,18 @@ echo "改溫度之後，每一層幾秒看得到："
 echo
 echo "| 哪一層 | 最快 | 中位數 | 最慢 |"
 echo "| --- | --- | --- | --- |"
+median() { times "$1" | awk '{ v[NR] = $1 } END { if (NR) printf "%.3f", (v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2 }'; }
 for layer in sysfs D-Bus Redfish; do
-    times $layer | awk -v layer=$layer '{ v[NR] = $1 }
-        END { if (NR) printf "| %s | %.2f | %.2f | %.2f |\n", layer, v[1], (v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2, v[NR] }'
+    echo "| $layer | $(times $layer | head -n 1) | $(median $layer) | $(times $layer | tail -n 1) |"
 done
 echo
 count=$(times Redfish | grep -c .)
-slowest=$(times Redfish | tail -n 1)
-# 少了幾次就是有幾次沒等到，不能只看等到的那些
-[ "$count" -eq $((ROUNDS * 2)) ] && awk -v a="$slowest" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
+typical=$(median Redfish)
+# 少了幾次就是有幾次沒等到，不能只看等到的那些。
+# 比中位數，不比最慢的：整台 BMC 偶爾會停一下，那時候每一層都慢，不是這條路的問題
+[ "$count" -eq $((ROUNDS * 2)) ] && awk -v a="$typical" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'
 ok=$?
-row "幾秒後 Redfish 看得到" "$count 次，最慢 ${slowest:-沒有} 秒" $ok
+row "幾秒後 Redfish 看得到" "$count 次，中位數 ${typical:-沒有} 秒，最慢 $(times Redfish | tail -n 1) 秒" $ok
 
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"

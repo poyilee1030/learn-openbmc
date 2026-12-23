@@ -23,11 +23,17 @@ BMC_QMP=/fake/qmp "$@" || exit 1
 
 # 假的 sensor-path，照真的格式印。
 #   FAKE_CODE   這個溫度要用別的結束碼，例如 25=1      FAKE_SEEN  這個溫度每一層都讀成別的，例如 42.3=42.5
+#   FAKE_LATE   前幾次來看的時候，感測器還沒出現
 #   FAKE_LOST   量時間的第一輪，Redfish 沒有等到
 #   FAKE_SLOW   Redfish 要幾秒，依序用，最後一個一直用
 PATH_TOOL = r"""#!/bin/bash
 [ "$BMC_PASSWORD" = 0penBmc ] && [ "$BMC_QMP" = /fake/qmp ] || exit 2
 echo "$*" >> "$FAKE_DIR/asked"
+if [ $# -eq 0 ]; then
+    n=$(($(cat "$FAKE_DIR/looks" 2> /dev/null || echo 0) + 1)); echo $n > "$FAKE_DIR/looks"
+    [ $n -gt "${FAKE_LATE:-0}" ] || exit 2
+    exit 0
+fi
 target=$1
 seen=$(awk -v t="$target" 'BEGIN { s = int(t * 2); if (s > t * 2) s--; print s / 2 }')
 [ "${FAKE_SEEN%=*}" != "$target" ] || seen=${FAKE_SEEN#*=}
@@ -88,7 +94,7 @@ class AcceptStep08(unittest.TestCase):
         shutil.copy(ROOT / "scripts/accept-step08.sh", self.dir / "scripts")
 
     def accept(self, *args, **env):
-        for name in ("asked", "times", "jobs"):
+        for name in ("asked", "times", "jobs", "looks"):
             (self.dir / name).unlink(missing_ok=True)
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir), **env}
         done = subprocess.run([self.dir / "scripts/accept-step08.sh", *(args or ("-n", "4", "qemu", "image"))],
@@ -104,7 +110,7 @@ class AcceptStep08(unittest.TestCase):
     def test_everything_fine(self):
         self.assertEqual(self.accept(), 0, self.out + self.err)
         self.assertNotIn("❌", self.out)
-        self.assertEqual(self.out.count("✅"), 9, self.out)
+        self.assertEqual(self.out.count("✅"), 10, self.out)
         self.assertEqual((self.dir / "boot.args").read_text().split()[:6],
                          ["-M", "ast2600-evb", "-q", "qemu", "image", "--"])
 
@@ -140,6 +146,11 @@ class AcceptStep08(unittest.TestCase):
         self.rejected("沒有卡住的服務", FAKE_DOWN="list-jobs")
         self.rejected("設定檔在 image 裡", FAKE_DOWN="ls /etc")
 
+    def test_sensor_that_takes_a_while(self):
+        self.assertEqual(self.accept(FAKE_LATE="5"), 0, self.out)
+        self.assertEqual((self.dir / "looks").read_text().strip(), "6")
+        self.rejected("感測器出現了", FAKE_LATE="999")
+
     def test_sensor_must_be_listed(self):
         self.rejected("從 Chassis 找得到", FAKE_CHASSIS="")
         self.rejected("從 Chassis 找得到", FAKE_SENSORS="")
@@ -159,8 +170,10 @@ class AcceptStep08(unittest.TestCase):
 
     def test_slow_redfish(self):
         limit = float(re.search(r"^LIMIT=([\d.]+)", (ROOT / "scripts/accept-step08.sh").read_text(), re.M)[1])
-        self.assertEqual(self.accept(FAKE_SLOW=f"0.2 {limit} 0.3"), 0, self.out)
-        self.rejected("幾秒後 Redfish 看得到", FAKE_SLOW=f"0.2 {limit + 0.01} 0.3")
+        # 看中位數。真的量到過一次整台 BMC 停了一下，連 sysfs 都慢了 1.6 秒，那不是這條路慢
+        self.assertEqual(self.accept(FAKE_SLOW=f"9 {limit}"), 0, self.out)
+        self.assertIn("最慢 9 秒", self.out)
+        self.rejected("幾秒後 Redfish 看得到", FAKE_SLOW=f"0.2 {limit + 0.01}")
 
     def test_a_change_that_never_arrived(self):
         # 只看有等到的那些的話，等不到的反而不會被算進「最慢」
@@ -168,8 +181,8 @@ class AcceptStep08(unittest.TestCase):
 
     def test_median_and_slowest(self):
         self.assertEqual(self.accept("-n", "3", "qemu", "image", FAKE_SLOW="0.10 0.50 0.30"), 0, self.out)
-        self.assertIn("| Redfish | 0.10 | 0.30 | 0.50 |", self.out)
-        self.assertIn("| D-Bus | 0.40 | 0.40 | 0.40 |", self.out)
+        self.assertIn("| Redfish | 0.10 | 0.300 | 0.50 |", self.out)
+        self.assertIn("| D-Bus | 0.40 | 0.400 | 0.40 |", self.out)
 
     def test_usage(self):
         for args in (["qemu"], ["-n", "0", "qemu", "image"], ["-n", "x", "qemu", "image"], ["-z"]):

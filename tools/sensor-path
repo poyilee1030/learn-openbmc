@@ -6,6 +6,7 @@
 
     scripts/boot-bmc.sh -M ast2600-evb IMAGE -- tools/sensor-path 42 25 61.5
 
+剛開好機時，感測器要過幾秒才會出現，給溫度時會等它。
 這顆感測器 0.5 度一格，往下捨去：設 42.3 度，每一層都該是 42 度。
 
 結束碼：0 = 每一層都對，1 = 有一層的值不對，或等到最後還是舊的，2 = 有一層問不到，或用法有問題
@@ -41,6 +42,10 @@ PAUSE = 0.05  # 問完一次停多久再問。一直問的話，BMC 的 CPU 都�
 
 class NoAnswer(Exception):
     """問不到。和「值不對」是兩回事，所以結束碼也不同。"""
+
+
+class NotThere(NoAnswer):
+    """那一層有回答，只是還沒有這顆感測器。剛開好機時，等一下就會有。"""
 
 
 class Qemu:
@@ -112,9 +117,9 @@ class Bmc:
         try:
             value = self.convert(line)
         except (ValueError, IndexError):
-            raise NoAnswer(line) from None
+            raise NotThere(line) from None
         if not math.isfinite(value):  # dbus-sensors 讀不到硬體時，會放 nan
-            raise NoAnswer(line)
+            raise NotThere(line)
         return value
 
 
@@ -135,12 +140,12 @@ class Redfish:
             response = self.connection.getresponse()
             body = response.read()
             if response.status != 200:
-                raise NoAnswer(f"GET {REDFISH} 回 {response.status}")
+                raise (NotThere if response.status == 404 else NoAnswer)(f"GET {REDFISH} 回 {response.status}")
             reading = json.loads(body)["Reading"]
         except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
             raise NoAnswer(f"GET {REDFISH}：{error!r}") from None
         if not isinstance(reading, (int, float)):
-            raise NoAnswer(f"GET {REDFISH} 的 Reading 是 null")
+            raise NotThere(f"GET {REDFISH} 的 Reading 是 null")
         return float(reading)
 
 
@@ -151,8 +156,10 @@ class Watch(threading.Thread):
         super().__init__(daemon=True)  # 還卡在讀取時，不要擋住整支程式結束
         self.layer, self.expected, self.began, self.deadline = layer, expected, began, deadline
         self.value = self.error = self.seconds = None
+        self.missing = False
 
     def run(self):
+        self.missing = False
         try:
             while True:
                 self.value = self.layer.read()
@@ -163,7 +170,7 @@ class Watch(threading.Thread):
                     return
                 time.sleep(PAUSE)
         except NoAnswer as error:
-            self.error = str(error)
+            self.error, self.missing = str(error), isinstance(error, NotThere)
         except Exception as error:  # 沒料到的回答。留著上一次讀到的值，會變成「值不對」
             self.error = repr(error)
 
@@ -206,14 +213,30 @@ def check(qemu, layers, target, timeout):
     return code
 
 
+class FirstRead(Watch):
+    """讀到第一個值為止。BMC 到了 Ready 之後，感測器還要幾秒才會出現在 D-Bus 上。"""
+
+    def correct(self):
+        return True
+
+    def run(self):
+        while True:
+            self.error = None
+            super().run()
+            if not self.missing or time.monotonic() > self.deadline:
+                return
+            time.sleep(0.5)
+
+
 def warm_up(layers, timeout):
     """每一層先讀一次。連線要花時間，不能算在第一個溫度的秒數裡；有一層問不到，也不要動到溫度。"""
-    watches = {name: Watch(layer, math.nan, 0, 0) for name, layer in layers.items()}
+    now = time.monotonic()
+    watches = {name: FirstRead(layer, None, now, now + timeout) for name, layer in layers.items()}
     for watch in watches.values():
         watch.start()
     end = time.monotonic() + timeout
     for name, watch in watches.items():
-        watch.join(max(0.0, end - time.monotonic()))
+        watch.join(max(0.0, end - time.monotonic()) + 2)
         if watch.error or watch.is_alive():
             raise NoAnswer(f"{name}，{watch.error or f'{timeout:g} 秒內沒有回答'}")
 
