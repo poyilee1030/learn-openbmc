@@ -277,11 +277,12 @@ class BuildImage(unittest.TestCase):
         # bitbake-layers add-layer 會照別的 layer 的樣子加一行
         self.assertEqual(self.run_script(self.work), 0, self.err)
         conf = self.work / "openbmc/build/romulus/conf/bblayers.conf"
-        conf.write_text(conf.read_text().replace('  "\n', f'  {self.repo}/meta-learn \\\n  "\n'))
-        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
-        self.assertEqual(self.log("bblayers.conf").count("/meta-learn"), 1)
-        self.assertEqual(self.run_script(self.work), 0, self.err)
-        self.assertEqual(self.log("bblayers.conf"), BBLAYERS)
+        for path in (f"{self.repo}/meta-learn", f"{self.repo}/meta-learn/"):
+            conf.write_text(conf.read_text().replace('  "\n', f'  {path} \\\n  "\n'))
+            self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+            self.assertEqual(self.log("bblayers.conf").count("/meta-learn"), 1)
+            self.assertEqual(self.run_script(self.work), 0, self.err)
+            self.assertEqual(self.log("bblayers.conf"), BBLAYERS)
 
     def test_other_layers_stay(self):
         self.assertEqual(self.run_script(self.work), 0, self.err)

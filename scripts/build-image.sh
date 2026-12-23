@@ -82,7 +82,7 @@ END
 # 有哪些 layer 寫在 bblayers.conf，一行一個。每次都先拿掉 meta-learn 再決定要不要加，
 # 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
 # 那兩個每次都要先啟動 bitbake
-sed -i '\,^[^#]*/meta-learn\([ "]\|$\),d' conf/bblayers.conf || exit 2
+sed -i '\,^[^#]*/meta-learn/\?\([ "]\|$\),d' conf/bblayers.conf || exit 2
 [ $NAME != romulus-learn ] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
 
 # --- 跑一個指令，邊跑邊記磁碟 ---

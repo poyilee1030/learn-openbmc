@@ -92,8 +92,9 @@ in_the_bmc() {
 
     echo "before: $("$REPLAY" "$WRITE_LOG")"
     bmc busctl call $NAME $OBJECT $NAME Reset || { echo "Reset 失敗" >&2; return 1; }
-    # 斷電：QEMU 沒有機會收尾。寫進 flash 的已經在檔案裡，還在 BMC 記憶體裡的就不見了
-    pkill -KILL -f "^$REAL_QEMU .*file\.filename=$FLASH,"
+    # 斷電：QEMU 沒有機會收尾。寫進 flash 的已經在檔案裡，還在 BMC 記憶體裡的就不見了。
+    # 沒砍到就要說。不然之後正常關機，資料好好地寫完，看起來也是「通過」
+    kill -KILL "$(cat "$QEMU_PID")" || { echo "QEMU 沒有砍到" >&2; return 1; }
     echo "after: $("$REPLAY" "$WRITE_LOG")"
 }
 if [ "${1:-}" = -x ]; then
@@ -118,6 +119,10 @@ shift $((OPTIND - 1))
 QEMU=$1
 PLAIN=$2
 LEARN=$3
+# 後面幾步的驗收才用到的也先看，不然要等前面都跑完才知道少了什麼
+for tool in sshpass ipmitool curl; do
+    command -v $tool > /dev/null || { echo "找不到 $tool，要裝哪些套件見 $0 的開頭" >&2; exit 2; }
+done
 for image in "$PLAIN" "$LEARN"; do
     [ -f "$image" ] || { echo "找不到 image：$image" >&2; exit 2; }
 done
@@ -183,17 +188,17 @@ done
 [ "$plain" -eq "$RUNS" ] && [ "$learn" -eq "$RUNS" ] && within login $LOGIN_SLACK && within Ready $READY_SLACK
 ok=$?
 row "開機時間" "登入提示：沒有它 $(range plain login)，有它 $(range learn login)；Ready：沒有它 $(range plain Ready)，有它 $(range learn Ready)" $ok
-row "它自己花的時間" "$(sed -n 's/^started: //p' "$DIR/learn" | awk 'NF == 2 { printf "%s第 %.1f 秒啟動，%.2f 秒後登記好名稱", (n++ ? "；" : ""), $1 / 1e6, ($2 - $1) / 1e6 }')" 0
+own=$(sed -n 's/^started: //p' "$DIR/learn" | awk 'NF == 2 { printf "第 %.1f 秒啟動，%.2f 秒後登記好名稱\n", $1 / 1e6, ($2 - $1) / 1e6 }')
+[ "$(grep -c . <<< "$own")" -eq "$RUNS" ]
+ok=$?
+row "它自己花的時間" "$(join <<< "$own")" $ok
 [ "$(grep -c '^count: 1$' "$DIR/learn")" -eq "$RUNS" ]
 ok=$?
 row "第一次開機" "Count 是 $(said learn count)" $ok
 
 # 3. 同一塊 flash：重開機兩次、kill -9、Reset 之後馬上斷電
 # 用一層 wrapper 把 -drive 換掉，請 QEMU 把每一筆寫進 flash 的都另外記下來
-REAL_QEMU=$(command -v "$QEMU" || echo "$QEMU")
-FLASH=$DIR/flash.mtd
-WRITE_LOG=$DIR/writes
-export REAL_QEMU FLASH WRITE_LOG
+export REAL_QEMU=$QEMU FLASH=$DIR/flash.mtd WRITE_LOG=$DIR/writes QEMU_PID=$DIR/pid
 cat > "$DIR/qemu" << 'END' || exit 2
 #!/bin/bash
 args=()
@@ -202,6 +207,7 @@ for arg in "$@"; do
         arg="if=mtd,driver=blklogwrites,file.driver=file,file.filename=$FLASH,log.driver=file,log.filename=$WRITE_LOG,log-super-update-interval=1"
     args+=("$arg")
 done
+echo $$ > "$QEMU_PID" # exec 之後還是同一個 PID
 exec "$REAL_QEMU" "${args[@]}"
 END
 chmod +x "$DIR/qemu" || exit 2
@@ -232,7 +238,8 @@ if [ "${after:-0}" -gt "${before:-0}" ]; then
         "$REPLAY" "$WRITE_LOG" "$LEARN" $((before + i * writes / (CUTS - 1))) "$DIR/cut.mtd" || exit 2
         boot cut -q "$QEMU" "$DIR/cut.mtd" -- "$HERE/accept-step07.sh" -x look
     done
-    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq "$CUTS" ] && ! grep -q '^files:.*corrupt' "$DIR/cut"
+    [[ $(said cut count) =~ ^(4、)+1(、1)*$ ]] && [ "$(grep -c '^count: ' "$DIR/cut")" -eq "$CUTS" ] &&
+        [ "$(sed -n 's/^flash: //p' "$DIR/cut" | sort -u)" = "$(said session flash)" ] && ! grep -q '^files:.*corrupt' "$DIR/cut"
     ok=$?
     row "在 Reset 的每一筆寫入之間斷電" "寫了 $writes 筆，斷在 $CUTS 個位置再開機，Count 是 $(said cut count)" $ok
 else
@@ -244,6 +251,7 @@ for step in 3 4; do
     "$HERE/accept-step0$step.sh" "$QEMU" "$LEARN" > "$DIR/step"
     code=$?
     cat "$DIR/step" >&2
+    [ $code -ne 2 ] || exit 2
     row "Step $step 的驗收" "$(grep -c '✅' "$DIR/step") 項符合，$(grep -c '❌' "$DIR/step") 項不符合" $code
 done
 

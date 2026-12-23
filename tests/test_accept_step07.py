@@ -22,7 +22,7 @@ ADDED = ("/etc/systemd/system/multi-user.target.wants/boot-counter.service,/usr/
 BOOT = r"""#!/bin/bash
 keep=
 while [ $# -gt 0 ]; do
-    case $1 in -k) keep=1; shift ;; -q) echo "$2" >> "$FAKE_DIR/qemus"; shift 2 ;; *) break ;; esac
+    case $1 in -k) keep=1; shift ;; -q) qemu=$2; shift 2 ;; *) break ;; esac
 done
 image=$1
 shift 2
@@ -37,9 +37,18 @@ n=$(grep -c "^$kind $(basename "$image")" "$FAKE_DIR/boots")
 read -r login ready < <(sed -n "${n}p" "$FAKE_DIR/$kind.times" 2> /dev/null)
 echo "login: ${login:-70.0} 秒"
 echo "Ready: ${ready:-85.0} 秒"
+# 說寫好了，其實還在記憶體裡：斷電之後再開機，還是舊的
+[ -z "$FAKE_LOST" ] || [ -z "$keep" ] || sed -i "1s/^learn 0 /learn 3 /" "$FAKE_FLASH"
 rm -rf "$BMC"; mkdir "$BMC"
 "$FAKE_DIR/power-on"
-"$@" || exit 1
+"$qemu" -M romulus-bmc -drive "file=$FAKE_FLASH,format=raw,if=mtd" -display none &
+echo $! > "$BMC/qemu"
+"$@"
+code=$?
+kill -0 $! 2> /dev/null && echo "$kind $(basename "$image")" >> "$FAKE_DIR/clean-shutdowns"
+kill $! 2> /dev/null
+wait $! 2> /dev/null
+[ $code -eq 0 ] || exit 1
 """
 
 # 一次開機：新的開機編號，服務啟動，次數加一
@@ -55,7 +64,7 @@ echo "learn $((count + ${FAKE_STEP:-1})) ${id:-$RANDOM$RANDOM}" > "$FAKE_FLASH"
 
 # 假的 sshpass：BMC 會怎麼回答
 SSHPASS = r"""#!/bin/bash
-[ ! -e "$BMC/off" ] || exit 255
+kill -0 "$(cat "$BMC/qemu")" 2> /dev/null || exit 255 # 斷電了
 read -r kind count id < "$FAKE_FLASH"
 case "$*" in
     *boot_id*) cat "$BMC/boot_id" ;;
@@ -83,18 +92,16 @@ case "$*" in
         cat "$BMC/pid" ;;
     *show*NRestarts*) cat "$BMC/restarts" ;;
     *show*ActiveState*) if [ -e "$BMC/dead" ]; then echo failed; else echo active; fi ;;
-    *show*ActiveEnter*) echo 61000000 ;;
+    *show*ActiveEnter*) [ -n "$FAKE_NO_TIME" ] || echo 61000000 ;;
     *show*ExecMainStart*) echo 60500000 ;;
     *) echo "沒想到會有這個指令：$*" >&2; exit 1 ;;
 esac
 """
 
-# 斷電。真的是砍掉 QEMU，這裡是之後都連不上
-PKILL = r"""#!/bin/bash
-echo "$*" >> "$FAKE_DIR/cuts"
-touch "$BMC/off"
-# 說寫好了，其實還在記憶體裡
-[ -z "$FAKE_LOST" ] || sed -i "1s/^learn 0/learn 3/" "$FAKE_FLASH"
+# 假的 QEMU，一直跑到有人把它關掉。這裡的 sleep 是假的，所以用 tail 等
+QEMU = r"""#!/bin/bash
+echo "$*" >> "$FAKE_DIR/qemu.args"
+exec tail -f /dev/null
 """
 
 # 假的 flash-replay：Reset 途中寫了 3 筆，第 2 筆寫完才算換好。FAKE_CUT 是斷在各個位置之後的次數
@@ -105,7 +112,10 @@ if [ $# -eq 1 ]; then
 fi
 echo "$3" >> "$FAKE_DIR/points"
 counts=(${FAKE_CUT:-3 3 0 0})
-echo "learn ${counts[$(($3 - 10))]} 7" > "$4"
+# 同一塊 flash，machine-id 相同。FAKE_WIPED 是斷在這個位置之後，可寫區整個重來
+read -r _ _ id < "$(dirname "$1")/flash.mtd"
+[ "$3" != "$FAKE_WIPED" ] || id=new
+echo "learn ${counts[$(($3 - 10))]} $id" > "$4"
 """
 
 DIFF = r"""#!/bin/bash
@@ -121,7 +131,7 @@ exit 1
 ACCEPT = r"""#!/bin/bash
 echo "$(basename "$0") $2" >> "$FAKE_DIR/accepts"
 echo "| 前一步的表 | x | ✅ |"
-[ "$(basename "$0")" != "$FAKE_BROKEN_STEP" ]
+[ "$(basename "$0")" != "$FAKE_BROKEN_STEP" ] || exit "${FAKE_CODE:-1}"
 """
 
 
@@ -132,7 +142,8 @@ class AcceptStep07(unittest.TestCase):
         repo = self.dir / "repo"
         for name, text in (("repo/scripts/boot-bmc.sh", BOOT), ("repo/tools/image-diff", DIFF),
                            ("repo/tools/flash-replay", REPLAY), ("repo/bin/sshpass", SSHPASS),
-                           ("repo/bin/pkill", PKILL), ("repo/bin/sleep", "#!/bin/bash\n"),
+                           ("repo/bin/qemu", QEMU), ("repo/bin/sleep", "#!/bin/bash\n"),
+                           ("repo/bin/ipmitool", ""), ("repo/bin/curl", ""),
                            ("repo/scripts/accept-step03.sh", ACCEPT), ("repo/scripts/accept-step04.sh", ACCEPT),
                            ("power-on", POWER_ON)):
             path = self.dir / name
@@ -221,8 +232,31 @@ class AcceptStep07(unittest.TestCase):
         # 全新的 flash，次數也是 1。要確認開的是斷電的那一塊，不是又從頭來過
         self.assertEqual(self.run_script("-n", "1"), 0, self.out + self.err)
         self.assertEqual(self.lines("boots").count("learn flash.mtd kept"), 2)
-        self.assertEqual(len(self.lines("cuts")), 1)
-        self.assertIn("flash.mtd", self.lines("cuts")[0])
+
+    def test_power_is_really_cut(self):
+        # 正常關機的話，BMC 有機會把記憶體裡的寫完，就什麼都沒測到
+        strange = self.dir / "qemu-8.2+dfsg (1)"
+        strange.mkdir()
+        shutil.copy(self.dir / "repo/bin/qemu", strange / "qemu")
+        done = subprocess.run([self.script, "-n", "1", strange / "qemu", self.plain, self.learn], env=self.env,
+                              capture_output=True, text=True, timeout=100)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # 只有再開機的那一次是正常關的
+        self.assertEqual(self.lines("clean-shutdowns").count("learn flash.mtd"), 1)
+
+    def test_power_cut_that_missed(self):
+        # 說要斷電，卻沒有砍到
+        text = self.script.read_text()
+        self.script.write_text(text.replace("kill -KILL", "false"))
+        self.assertNotEqual(self.script.read_text(), text)
+        self.assertEqual(self.run_script("-n", "1"), 1)
+        self.assertIn("Reset 之後馬上斷電", self.failed())
+
+    def test_every_write_is_logged(self):
+        self.assertEqual(self.run_script("-n", "1"), 0, self.out + self.err)
+        logged = [line for line in self.lines("qemu.args") if "blklogwrites" in line]
+        self.assertEqual(len(logged), 1)
+        self.assertRegex(logged[0], r"-drive if=mtd,driver=blklogwrites,\S*file\.filename=\S+/flash\.mtd,\S+ -display none$")
 
     def test_new_flash_after_the_power_cut(self):
         text = self.script.read_text()
@@ -253,6 +287,15 @@ class AcceptStep07(unittest.TestCase):
         # 換成新的之後，不會再變回舊的
         self.assertEqual(self.run_script("-n", "1", FAKE_CUT="3 0 3 0"), 1)
         self.assert_only("在 Reset 的每一筆寫入之間斷電")
+
+    def test_wiped_flash_after_a_cut(self):
+        # 可寫區壞到整個重來，次數也是 1，也沒有 count.corrupt
+        self.assertEqual(self.run_script("-n", "1", FAKE_WIPED="12"), 1)
+        self.assert_only("在 Reset 的每一筆寫入之間斷電")
+
+    def test_no_time_of_its_own(self):
+        self.assertEqual(self.run_script("-n", "1", FAKE_NO_TIME="1"), 1)
+        self.assert_only("它自己花的時間")
 
     def test_wrong_count_after_a_cut(self):
         for counts in ("3 3 7 0", "3 3 3 3", "0 0 0 0"):
@@ -324,6 +367,25 @@ class AcceptStep07(unittest.TestCase):
             self.assertEqual(self.run_script("-n", "1", FAKE_BROKEN_STEP=step), 1)
             self.assert_only(name)
         self.assertEqual(self.lines("accepts")[0], f"accept-step03.sh {self.learn}")
+
+    def test_earlier_step_cannot_run(self):
+        # 少了工具不是「不符合」
+        self.assertEqual(self.run_script("-n", "1", FAKE_BROKEN_STEP="accept-step04.sh", FAKE_CODE="2"), 2)
+
+    def test_missing_tool_is_said_at_once(self):
+        # 只剩下一定要有的指令。少了 ipmitool，不能等開了五十分鐘的機才說
+        few = self.dir / "few"
+        few.mkdir()
+        for tool in ("bash", "dirname", "sed", "cat"):
+            (few / tool).symlink_to(shutil.which(tool))
+        for name in ("sshpass", "ipmitool", "curl"):
+            for tool in {"sshpass", "ipmitool", "curl"} - {name}:
+                (few / tool).unlink(missing_ok=True)
+                (few / tool).symlink_to(self.dir / "repo/bin" / tool)
+            (few / name).unlink(missing_ok=True)
+            self.assertEqual(self.run_script(PATH=str(few)), 2, self.err)
+            self.assertIn(name, self.err)
+        self.assertFalse(self.lines("boots"))
 
     def test_diff_cannot_run(self):
         self.assertEqual(self.run_script(FAKE_ADDED="broken"), 2)

@@ -52,10 +52,12 @@ jobs:
             sstate-romulus-
             sstate-evb-ast2600-
       - name: Build without the layer
+        id: build
         run: timeout --signal=INT --kill-after=10m 300m scripts/build-image.sh ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save shared state
-        # 一份將近 4 GB，整個 repo 只有 10 GB。已經有 Romulus 的就不用再存一份，免得擠掉別的 step 要用的
-        if: ${{ !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-romulus-') }}
+        # 一份將近 4 GB，整個 repo 只有 10 GB。已經有 Romulus 的就不用再存一份，免得擠掉別的 step 要用的。
+        # 沒編完也要存，不然下次又從頭開始。沒寫 !cancelled() 的話，前一步失敗時 GitHub 會跳過這一步
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-romulus-') }}
         uses: actions/cache/save@v4
         with:
           path: /home/runner/bb/sstate
