@@ -31,7 +31,7 @@ BMC_QMP=/fake/qmp "$@" || exit 1
 # 假的 alarm-trace：真的那支，只換掉它問 BMC 的部分。dbus-sensors 的規則照它的原始碼寫
 #   FAKE_OFF    門檻偷偷差幾度          FAKE_DEFAULT  沒寫 Hysteresis 時用幾度
 #   FAKE_HEALTH Redfish 說的都是這個    FAKE_SLOW     Redfish 要幾秒，依序用，最後一個一直用
-#   FAKE_SILENT 警告從來不變，兩邊都是
+#   FAKE_SILENT 警告從來不變，兩邊都是    FAKE_ACCEPT 函式庫什麼設定都收
 TRACE = r"""#!/usr/bin/env python3
 import json, math, os, sys
 from importlib.machinery import SourceFileLoader
@@ -98,6 +98,9 @@ real.thresholds = lambda password: config
 if silent:
     replay = real.replay
     real.replay = lambda *args: (lambda said: said and [[] for _ in said])(replay(*args))
+if os.environ.get("FAKE_ACCEPT"):
+    replay = real.replay
+    real.replay = lambda program, configs, readings: replay(program, configs, readings) or [[] for _ in readings]
 sys.exit(real.main())
 """
 
@@ -205,6 +208,9 @@ class AcceptStep09(unittest.TestCase):
     def test_both_sides_silent(self):
         # 兩邊都沒有事件的話，工具會說「每一個都相同」
         self.rejected(CURVE, RANDOM, SECONDS, MISSING, TWICE, FAKE_SILENT="1")
+
+    def test_library_that_takes_anything(self):
+        self.rejected(TWICE, FAKE_ACCEPT="1")
 
     def test_redfish_that_does_not_follow(self):
         self.rejected(CURVE, RANDOM, FILLED, FAKE_HEALTH="OK")

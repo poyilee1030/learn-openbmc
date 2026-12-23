@@ -68,7 +68,7 @@ class Replay(unittest.TestCase):
                 self.assertIn("不收", self.err)
 
     def test_usage(self):
-        for arguments in ([], ["80"], ["hot", "2"], ["80", "2", "90"], [WARNING, "80"], ["Severity"], ["=0"]):
+        for arguments in ([], ["80"], ["hot", "2"], ["80", "hot"], ["80", "2", "90"], [WARNING, "80"], ["Severity"], ["=0"]):
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.replay(arguments, [95]), 2)
         self.assertEqual(self.replay([WARNING], ["hot"]), 2)

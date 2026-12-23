@@ -62,6 +62,7 @@ class Daemon(threading.Thread):
         self.thresholds, self.alarms, self.value = [], {}, None
         self.lock, self.listeners, self.stuck, self.history = threading.RLock(), [], False, []
         self.off = 0  # 每個門檻偷偷差幾度
+        self.muted = None  # 哪一個 Severity 從來不警告
 
     def use(self, *thresholds):
         with self.lock:
@@ -86,6 +87,8 @@ class Daemon(threading.Thread):
             self.value = value
             self.signal("PropertiesChanged", ["xyz.openbmc_project.Sensor.Value", {"Value": {"type": "d", "data": value}}, []])
         for entry in self.thresholds:
+            if entry["Severity"] == self.muted:
+                continue
             limit, away = entry["Value"] + self.off, entry.get("Hysteresis", (127 + 128) * 0.01)
             sign = 1 if entry["Direction"] == HIGH else -1
             level = LEVELS[entry["Severity"]]
@@ -321,12 +324,20 @@ class AlarmTrace(unittest.TestCase):
         self.daemon.use(threshold(0, 80), threshold(0, 85))
         self.assertEqual(self.trace(70, 82, 70), 1, self.err)
         self.assertIn("函式庫不收", self.out)
+        self.assertEqual(self.trace(70), 1, "沒有事件也不算相同，因為沒有東西可以比")
+        self.assertEqual(self.trace(70, 82, 70), 1)
         self.assertRegex(self.rows()["82"], r"開始[^開]*解除")  # 一個說有、一個說沒有，每次讀都來回跳一次
 
     def test_daemon_that_is_half_a_degree_off(self):
         self.daemon.off = 0.5
         self.assertEqual(self.trace(79.5, 80, 85), 1)
         self.assertEqual(self.different(), ["80", "85"], self.out)
+
+    def test_one_of_two_alarms_is_missing(self):
+        # 一次跳過兩個門檻時，只看第一個事件會以為兩邊相同
+        self.daemon.muted = 1
+        self.assertEqual(self.trace(70, 95), 1)
+        self.assertEqual(self.different(), ["95"], self.out)
 
     def test_redfish_that_disagrees_with_dbus(self):
         for health in ({"Warning": "OK"}, {"OK": "Warning"}, {"Critical": "Warning"}):
@@ -355,7 +366,10 @@ class AlarmTrace(unittest.TestCase):
         self.assertIn("1 個不同", self.out)
 
     def test_spike_that_is_long_enough(self):
-        self.assertEqual(self.trace(70, "95:0.3", 70), 0, self.out + self.err)
+        self.assertEqual(self.trace(70, "95:0.3", 71), 0, self.out + self.err)
+        # 各自印在聽到的時候那個溫度底下，秒數也從那時算起
+        self.assertEqual(len(re.findall(r"開始 0\.\d+ 秒", self.rows()["95"])), 2, self.out)
+        self.assertEqual(len(re.findall(r"解除 0\.\d+ 秒", self.rows()["71"])), 2, self.out)
 
     # --- 問不到，結束碼 2 ---
 
@@ -385,11 +399,14 @@ class AlarmTrace(unittest.TestCase):
     def test_library_is_not_built(self):
         self.fails("meson", 70, replay=self.dir / "nothing")
 
+    def test_library_that_says_nothing(self):
+        self.fails("結束碼是 0", 70, replay="/bin/true")
+
     def test_no_socket(self):
         self.fails("boot-bmc.sh", 70, BMC_QMP="")
 
     def test_usage(self):
-        for args in ((), ("hot",), ("95:",), ("95:-1",), ("nan",), ("95:0.1",)):  # 最後要停在一個等得到的溫度
+        for args in ((), ("hot",), ("95:",), ("95:-1", 70), ("95:99", 70), ("nan",), ("95:0.1",)):  # 最後要停在一個等得到的溫度
             with self.subTest(args=args):
                 self.assertEqual(self.trace(*args), 2, self.out)
 

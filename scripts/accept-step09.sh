@@ -135,8 +135,7 @@ summary() { # 從 stdin 讀秒數，印「最快／中位數／最慢」
     sort -n | awk '{ v[NR] = $1 } END { if (NR) printf "%.2f／%.2f／%.2f", v[1], (v[int((NR + 1) / 2)] + v[int(NR / 2) + 1]) / 2, v[NR] }'
 }
 alarm=$(grep -o 'Alarm[HL][a-z]* [開解][始除] [0-9.]* 秒' <<< "$TIMES" | cut -d' ' -f3 | summary)
-# [ ]*$：Redfish 那一欄在最後面，才不會拿到前面 D-Bus 的秒數
-health=$(grep -oE '(OK|Warning|Critical) [0-9.]+ 秒$' <<< "$TIMES" | cut -d' ' -f2 | summary)
+health=$(grep -oE '(OK|Warning|Critical) [0-9.]+ 秒' <<< "$TIMES" | cut -d' ' -f2 | summary)
 median=${health#*／}
 median=${median%／*}
 awk -v a="${median:-999}" -v b=$LIMIT 'BEGIN { exit !(a <= b) }'

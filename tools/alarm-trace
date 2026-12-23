@@ -205,7 +205,6 @@ class Board:
         if any(alarms.values()):
             raise NoAnswer(f"降到 {START:g} 度還有警告：{'、'.join(name for name, on in alarms.items() if on)}")
         self.events.heard.clear()
-        self.events.state.clear()
 
 
 def health(alarms):
