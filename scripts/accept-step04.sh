@@ -99,14 +99,20 @@ policy AlwaysOff
 
 # 4. 一次停掉一個 daemon，看那一頁回什麼、少了哪個欄位。預期的結果是 2026-12-23 實測的
 get /redfish/v1/UpdateService/FirmwareInventory
-FIRMWARE=$(value @odata.id)
-FIRMWARE=${FIRMWARE##*/}
+FIRMWARE=$(grep -o 'FirmwareInventory/[A-Za-z0-9_]*' <<< "$BODY" | head -n 1) # 清單裡的第一個韌體
 ALL=$(awk '{printf "%s%s", sep, $2; sep=" "}' <<< "$SAID")
 echo "停掉一個 daemon 之後："
 echo
 echo "| 停掉 | 問哪一頁 | 狀態碼 | 問不到的欄位 |"
 echo "| --- | --- | --- | --- |"
 while read -r unit page code lost; do
+    # 停掉之前要是好的，不然後面看到的錯誤和 daemon 無關。上一個 daemon 可能剛啟動，所以多試幾次
+    for _ in {1..5}; do
+        get "/redfish/v1/$page"
+        [ "$CODE" != 200 ] || break
+        sleep 1
+    done
+    before=$CODE
     bmc "systemctl stop $O.$unit.service"
     get "/redfish/v1/$page"
     state=
@@ -116,9 +122,9 @@ while read -r unit page code lost; do
     [ "$lost" != all ] || lost=$ALL
     echo "| $unit | $page | $CODE$state | ${LOST:-沒有} |"
     # 其他欄位要照樣相符：一個 daemon 停掉，不能連累別的
-    [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $((SAME + $(wc -w <<< "$LOST"))) -eq "$(wc -w <<< "$ALL")" ]
+    [ "$before" = 200 ] && [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $((SAME + $(wc -w <<< "$LOST"))) -eq "$(wc -w <<< "$ALL")" ]
     ok=$?
-    row "停掉 $unit" "回 $CODE，問不到 $(wc -w <<< "$LOST") 個" $ok
+    row "停掉 $unit" "從 $before 變成 $CODE，問不到 $(wc -w <<< "$LOST") 個" $ok
     bmc "systemctl start $O.$unit.service"
 done << END
 State.Host@0 Systems/system 200 Systems.PowerState
@@ -127,7 +133,7 @@ State.BMC Managers/bmc 200 Managers.LastResetTime
 Settings Systems/system 500 Systems.PowerRestorePolicy
 User.Manager AccountService 500 all
 Network Managers/bmc/EthernetInterfaces/eth0 404 EthernetInterfaces.MACAddress
-Software.BMC.Updater UpdateService/FirmwareInventory/$FIRMWARE 404 FirmwareInventory.Version
+Software.BMC.Updater UpdateService/$FIRMWARE 404 FirmwareInventory.Version
 END
 echo
 # daemon 啟動後還要一點時間才會把資料放上 D-Bus，所以多試幾次

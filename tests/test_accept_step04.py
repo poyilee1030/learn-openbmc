@@ -74,6 +74,7 @@ esac
 # 假的 curl：bmcweb 的原始碼，和 BMC 的頁面。頁面的最後一行是狀態碼
 #   FAKE_SOURCE  原始碼的內容      FAKE_DEAF  D-Bus 改了，Redfish 還是舊的
 #   FAKE_CODE    停掉 daemon 之後的狀態碼，蓋過真的錄到的
+#   FAKE_ID      韌體的編號
 CURL = r"""#!/bin/bash
 url=${!#}
 case $url in
@@ -84,9 +85,12 @@ policy=$(cat "$FAKE_DIR/policy" 2> /dev/null)
 [ "$policy" = Restore ] && [ -z "$FAKE_DEAF" ] && policy=LastState
 code=200
 state=Disabled
+case $url in *FirmwareInventory/FirmwareInventory) code=404 ;; esac # 沒有這個韌體，本來就是 404
 case $stopped in Settings | User.Manager) code=500 ;; Network | Software.BMC.Updater) code=404 ;; State.Host@0) state=Enabled ;; esac
 [ -n "$stopped" ] && code=${FAKE_CODE:-$code}
-printf '{"PowerRestorePolicy": "%s", "Status": {"State": "%s"}, "Members": [{"@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/3f02c098"}]}\n%s' "${policy:-AlwaysOff}" "$state" "$code"
+# 和真的一樣分成很多行，而且先出現的 @odata.id 是這一頁自己
+printf '{\n  "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory",\n  "Members": [\n    {\n      "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/%s"\n    }\n  ],\n' "${FAKE_ID-3f02c098}"
+printf '  "PowerRestorePolicy": "%s",\n  "Status": {\n    "State": "%s"\n  }\n}\n%s' "${policy:-AlwaysOff}" "$state" "$code"
 """
 
 SOURCE = 'a\\nx "Version" y\\nz "CurrentHostState" w\\n'
@@ -167,6 +171,14 @@ class AcceptStep04(unittest.TestCase):
     def test_page_answers_with_another_code(self):
         self.assertEqual(self.accept(FAKE_CODE="503"), 1)
         self.assertEqual(self.out.count("❌"), 7, self.out)
+
+    def test_asks_for_the_firmware_that_is_listed(self):
+        self.accept()
+        self.assertIn("| UpdateService/FirmwareInventory/3f02c098 | 404 |", self.out)
+
+    def test_page_that_was_already_broken_proves_nothing(self):
+        # 第一次在真的 BMC 上跑時發生過：編號取錯，那一頁本來就是 404，卻算成停掉 daemon 的效果
+        self.rejected("停掉 Software.BMC.Updater", FAKE_ID="FirmwareInventory")
 
     def test_daemon_that_does_not_come_back(self):
         self.assertEqual(self.accept(FAKE_DEAD="Software.BMC.Updater"), 1)

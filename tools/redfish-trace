@@ -294,21 +294,22 @@ def print_verdict(verdict, field, said, notes):
 def compare(redfish, shell, verbose):
     """比對追蹤表的每一列，回傳結束碼。"""
     number = firmware_id(redfish)
-    fields = [replace(f, page=f.page.format(id=number), path=f.path.format(id=number))
-              for f in FIELDS if number or "{id}" not in f.page]
+    fields = [replace(f, page=f.page.format(id=number), path=f.path.format(id=number)) for f in FIELDS]
+    known = [f for f in fields if number or f.service != X + "Software.BMC.Updater"]  # 沒有編號就不用問了
     monitor = Monitor(shell)
     pages = {}
-    for path in dict.fromkeys(f.page for f in fields):  # 同一頁只拿一次
+    for path in dict.fromkeys(f.page for f in known):  # 同一頁只拿一次
         status, page = redfish.get(path)
         pages[path] = status, page, monitor.questions()
     monitor.close()
-    values = read_properties(shell, [f.row for f in fields])
+    values = read_properties(shell, [f.row for f in known])
 
     code = 0
-    if not number:
-        code = 2
-        print_verdict("問不到", FIELDS[-1], None, [f"{FIRMWARE} 裡沒有可以用的韌體編號"])
     for field in fields:
+        if field not in known:
+            code = 2
+            print_verdict("問不到", field, None, [f"{FIRMWARE} 裡沒有可以用的韌體編號"])
+            continue
         status, page, questions = pages[field.page]
         said = page.get(field.name.split(".")[1])
         value = values[field.row]
