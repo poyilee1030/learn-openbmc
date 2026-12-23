@@ -20,8 +20,16 @@ SETUP = """
 if [ -z "$ZSH_NAME" ] && [ "$1" = romulus ]; then
     export PATH="$PWD/bin:$PATH"
     mkdir -p build/romulus/conf
+    [ -e build/romulus/conf/bblayers.conf ] || cp bblayers.sample build/romulus/conf/bblayers.conf
     cd build/romulus
 fi
+"""
+
+# 和 meta-romulus 的 bblayers.conf.sample 一樣，一行一個 layer
+BBLAYERS = """BBLAYERS ?= " \\
+  /x/meta \\
+  /x/meta-phosphor \\
+  "
 """
 
 # 假的 bitbake。FAKE_BITBAKE：
@@ -30,7 +38,7 @@ fi
 #   hang     一直跑，收到 INT 才停
 BITBAKE = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/bitbake.args"
-cp conf/auto.conf "$FAKE_DIR/auto.conf"
+cp conf/auto.conf conf/bblayers.conf "$FAKE_DIR/"
 echo "NOTE: Sstate summary: Wanted 3000 Local 2900 Mirrors 0 Missed 100 Current 0 (96% match, 0% complete)"
 echo "NOTE: Running task 41 of 6000 (/x/quilt.bb:do_compile)"
 case $FAKE_BITBAKE in
@@ -42,7 +50,7 @@ case $FAKE_BITBAKE in
 esac
 out=tmp/deploy/images/romulus
 mkdir -p $out
-inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null)
+inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
 # 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
 if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
     echo "$inputs" > $out/obmc-phosphor-image-romulus.static.mtd
@@ -91,6 +99,8 @@ class BuildImage(unittest.TestCase):
         repo = self.dir / "repo"
         (repo / "scripts").mkdir(parents=True)
         (repo / "image").mkdir()
+        (repo / "meta-learn/conf").mkdir(parents=True)
+        (repo / "meta-learn/conf/layer.conf").write_text("")
         shutil.copy(ROOT / "scripts/build-image.sh", repo / "scripts")
         (repo / "image/hello.patch").write_text(PATCH)
         self.repo = repo
@@ -98,6 +108,7 @@ class BuildImage(unittest.TestCase):
         self.upstream = self.dir / "upstream"
         (self.upstream / "bin").mkdir(parents=True)
         (self.upstream / "setup").write_text(SETUP)
+        (self.upstream / "bblayers.sample").write_text(BBLAYERS)
         for name, text in (("bitbake", BITBAKE), ("devtool", DEVTOOL)):
             (self.upstream / "bin" / name).write_text(text)
             (self.upstream / "bin" / name).chmod(0o755)
@@ -230,6 +241,56 @@ class BuildImage(unittest.TestCase):
         self.assertEqual(self.run_script(self.work), 0, self.err)
         self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
 
+    def test_layer(self):
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus-learn.static.mtd").read_text(), f"pinned\n{self.repo}/meta-learn\n")
+        self.assertEqual((self.work / "romulus-learn.txt").read_text(), self.out)
+        self.assertFalse((self.work / "romulus.static.mtd").exists())
+        self.assertEqual(self.log("devtool.args"), "")
+
+    def test_plain_build_after_the_layer_is_plain(self):
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+        # 不只結果要相同，設定檔也要回到原來的樣子
+        self.assertEqual(self.log("bblayers.conf"), BBLAYERS)
+        self.assertEqual(self.run_script("-H", self.work), 0, self.err)
+        self.assertNotIn("meta-learn", (self.work / "romulus-hello.static.mtd").read_text())
+
+    def test_layer_twice(self):
+        # 同一個 layer 加兩次，bitbake 會說它重複了
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual(self.log("bblayers.conf").count("/meta-learn"), 1)
+
+    def test_layer_from_a_repo_that_moved(self):
+        # 舊的位置還在設定檔裡的話，bitbake 會停在找不到那個 layer
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        moved = self.dir / "moved"
+        self.repo.rename(moved)
+        self.script = moved / "scripts/build-image.sh"
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus-learn.static.mtd").read_text(), f"pinned\n{moved}/meta-learn\n")
+        self.assertEqual(self.log("bblayers.conf").count("/meta-learn"), 1)
+
+    def test_layer_added_by_hand(self):
+        # bitbake-layers add-layer 會照別的 layer 的樣子加一行
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        conf = self.work / "openbmc/build/romulus/conf/bblayers.conf"
+        conf.write_text(conf.read_text().replace('  "\n', f'  {self.repo}/meta-learn \\\n  "\n'))
+        self.assertEqual(self.run_script("-L", self.work), 0, self.err)
+        self.assertEqual(self.log("bblayers.conf").count("/meta-learn"), 1)
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual(self.log("bblayers.conf"), BBLAYERS)
+
+    def test_other_layers_stay(self):
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        conf = self.work / "openbmc/build/romulus/conf/bblayers.conf"
+        conf.write_text(conf.read_text().replace('  "\n', '  /mine/meta-learning \\\n  "\n'))
+        for args in (("-L",), ()):
+            self.assertEqual(self.run_script(*args, self.work), 0, self.err)
+            self.assertIn("  /mine/meta-learning \\\n", self.log("bblayers.conf"))
+
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
         self.assertIn("devtool modify", self.err)
@@ -244,7 +305,7 @@ class BuildImage(unittest.TestCase):
         # 還有自己改到一半的 recipe 時，編出來的就不是官方的原始碼，也不能替人收掉
         self.assertEqual(self.run_script(self.work), 0, self.err)
         workspace = self.work / "openbmc/build/romulus/workspace"
-        for args in ((), ("-H",)):
+        for args in ((), ("-H",), ("-L",)):
             (workspace / "appends").mkdir(parents=True, exist_ok=True)
             (workspace / "appends/bmcweb_git.bbappend").write_text("mine")
             (workspace / "sources/bmcweb").mkdir(parents=True, exist_ok=True)
@@ -301,7 +362,7 @@ exec {shutil.which("git")} "$@"
         self.assertIn(f"reset {RECIPE}", self.log("devtool.args"))
 
     def test_usage(self):
-        for args in ((), ("-x", self.work), (self.work, "extra")):
+        for args in ((), ("-x", self.work), (self.work, "extra"), ("-H", "-L", self.work), ("-L", "-H", self.work)):
             self.assertEqual(self.run_script(*args), 2, args)
             self.assertIn("build-image.sh", self.err)
 

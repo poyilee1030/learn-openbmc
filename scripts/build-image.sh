@@ -1,12 +1,13 @@
 #!/bin/bash
 # 從原始碼編出 Romulus 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
 #
-#   scripts/build-image.sh [-H] 目錄
+#   scripts/build-image.sh [-H | -L] 目錄
 #
 #   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
 #   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
+#   -L     加上這個 repo 的 meta-learn，多了開機計數器。下次沒有 -L 時會把它拿掉
 #
-# 編好的 image 是 目錄/romulus.static.mtd，-H 的是 目錄/romulus-hello.static.mtd。
+# 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd。
 # 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
 # 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
 #
@@ -20,15 +21,18 @@ NAME=romulus
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts H opt; do
+while getopts HL opt; do
+    [ $NAME = romulus ] || usage # 兩個選項只能選一個
     case $opt in
         H) NAME=romulus-hello ;;
+        L) NAME=romulus-learn ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
 [ $# -eq 1 ] || usage
-IMAGE_DIR=$(cd "$(dirname "$0")/../image" && pwd) || exit 2
+REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+IMAGE_DIR=$REPO/image
 COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2
 # bitbake 的設定檔要絕對路徑
 mkdir -p "$1" || bad_env "建不出目錄：$1"
@@ -75,6 +79,11 @@ SSTATE_DIR = "$WORK/sstate"
 # 記錄「內容相同、可以沿用」的資料庫，要和快取放在一起，搬到別台時才有用
 BB_HASHSERVE_DB_DIR = "$WORK/sstate"
 END
+# 有哪些 layer 寫在 bblayers.conf，一行一個。每次都先拿掉 meta-learn 再決定要不要加，
+# 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
+# 那兩個每次都要先啟動 bitbake
+sed -i '\,^[^#]*/meta-learn\([ "]\|$\),d' conf/bblayers.conf || exit 2
+[ $NAME != romulus-learn ] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
 
 # --- 跑一個指令，邊跑邊記磁碟 ---
 JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid

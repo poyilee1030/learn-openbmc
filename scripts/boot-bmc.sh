@@ -1,8 +1,10 @@
 #!/bin/bash
 # 在 QEMU 開一台 Romulus BMC，等它回報 Ready，然後關機。
 #
-#   scripts/boot-bmc.sh [-q QEMU] [-t 秒] IMAGE [-- 指令...]
+#   scripts/boot-bmc.sh [-k] [-q QEMU] [-t 秒] IMAGE [-- 指令...]
 #
+#   -k        直接用 IMAGE 開機，BMC 寫進 flash 的東西會留在裡面，下次開機還在。
+#             沒有它就用複本，每次都從同樣的內容開始。要先自己複製一份，乾淨的才不會被改掉
 #   -q QEMU   QEMU 執行檔，預設用 PATH 裡的 qemu-system-arm
 #   -t 秒     最多等幾秒，預設 300
 #   -- 指令   到 Ready 之後，在這台電腦上執行的指令，跑完才關機。
@@ -24,6 +26,7 @@ set -u
 PASSWORD=0penBmc
 QEMU=qemu-system-arm
 LIMIT=300
+KEEP=
 WORK=    # 暫存目錄，建立之後才有值
 QPID=    # QEMU 的 PID，也是它的 process group 編號（見下面的 setsid）
 CMD=     # -- 後面那個指令的 PID
@@ -31,8 +34,9 @@ CMD=     # -- 後面那個指令的 PID
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts q:t: opt; do
+while getopts kq:t: opt; do
     case $opt in
+        k) KEEP=1 ;;
         q) QEMU=$OPTARG ;;
         t) LIMIT=$OPTARG ;;
         *) usage ;;
@@ -50,6 +54,7 @@ fi
 # 剩下的 "$@" 就是到 Ready 之後要跑的指令，可能是空的
 
 [[ -f $IMAGE && -r $IMAGE ]] || bad_env "找不到 image：$IMAGE"
+[[ -z $KEEP || -w $IMAGE ]] || bad_env "-k 要能寫入：$IMAGE"
 for tool in ssh sshpass; do
     command -v $tool > /dev/null || bad_env "找不到 $tool，Ubuntu 用 sudo apt install openssh-client sshpass"
 done
@@ -147,13 +152,18 @@ echo "SHA-256: $(sha256sum < "$IMAGE" | cut -d' ' -f1)"
 
 WORK=$(mktemp -d) || bad_env "建不出暫存目錄"
 # QEMU 會把 BMC 寫進 flash 的東西寫回檔案，所以給它一份複本，每次都從同樣的內容開機
-cp "$IMAGE" "$WORK/run.mtd" || bad_env "複製 image 失敗"
+FLASH=$IMAGE
+if [ -z "$KEEP" ]; then
+    FLASH=$WORK/run.mtd
+    cp "$IMAGE" "$FLASH" || bad_env "複製 image 失敗"
+fi
 : > "$WORK/console.log"
 
 START=$(now_ms)
+# file= 裡的逗號寫兩次，QEMU 才知道那是檔名的一部分。
 # setsid 讓 QEMU 自成一個 process group：終端機的 Ctrl+C 不會直接打到它，清理時也能整組一起關
 setsid "$QEMU" -M romulus-bmc -m 256 \
-    -drive "file=$WORK/run.mtd,format=raw,if=mtd" \
+    -drive "file=${FLASH//,/,,},format=raw,if=mtd" \
     -net nic \
     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \
     -display none -monitor none -serial "file:$WORK/console.log" \

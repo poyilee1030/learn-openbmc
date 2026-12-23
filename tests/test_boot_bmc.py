@@ -86,6 +86,36 @@ class BootBmc(unittest.TestCase):
         self.assertNotIn(str(self.image), args)
         self.assertEqual(self.image.read_bytes(), IMAGE_BYTES)
 
+    def test_keep_boots_the_file_itself(self):
+        # -k：BMC 寫進 flash 的東西要留在這個檔案，所以不能給複本，結束後也不能刪掉
+        self.assertEqual(self.run_script("-k", self.image), 0, self.err)
+        self.assertIn(f"file={self.image},", (self.dir / "qemu.args").read_text())
+        self.assertEqual(self.image.read_bytes(), IMAGE_BYTES)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_keep_with_a_comma_in_the_name(self):
+        # QEMU 用逗號分隔選項，名稱裡的逗號要寫兩次，不然會開到別的檔案
+        image = self.dir / "a,b.mtd"
+        image.write_bytes(IMAGE_BYTES)
+        self.assertEqual(self.run_script("-k", image), 0, self.err)
+        self.assertIn(f"file={self.dir}/a,,b.mtd,", (self.dir / "qemu.args").read_text())
+
+    def test_keep_survives_a_failed_boot(self):
+        self.assertEqual(self.run_script("-k", "-t", 2, self.image, qemu="silent"), 1)
+        self.assertEqual(self.image.read_bytes(), IMAGE_BYTES)
+
+    @unittest.skipIf(os.geteuid() == 0, "root 不受檔案權限限制")
+    def test_keep_needs_a_writable_file(self):
+        self.image.chmod(0o444)
+        self.assertEqual(self.run_script("-k", self.image), 2)
+        self.assertIn(str(self.image), self.err)
+
+    def test_command_can_cut_the_power(self):
+        # 指令自己把 QEMU 砍掉（模擬斷電）時，成不成功只看指令，不是 QEMU 還在不在
+        code = self.run_script("-k", self.image, "--", "pkill", "-KILL", "-f", f"^sleep {self.sleep}")
+        self.assertEqual(code, 0, self.err)
+        self.assertEqual(self.leftovers(), [])
+
     def test_ports_only_listen_on_localhost(self):
         self.run_script(self.image)
         forwards = re.findall(r"hostfwd=([^,\n]+)", (self.dir / "qemu.args").read_text())
