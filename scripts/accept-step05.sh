@@ -178,10 +178,12 @@ killed_while_saving() { # 在存檔的每一步各砍一次，次數檔都要是
     for step in openat:when=3 write:when=1 fsync:when=1 rename:when=1 fsync:when=2; do
         printf '7 boot-a\n' > "$work/count"
         echo boot-b > "$DIR/boot_id"
-        timeout --foreground 10 strace -o /dev/null -P "$work/count" -P "$work/count.tmp" -P "$work" \
+        timeout --foreground 10 strace -I 1 --kill-on-exit -o /dev/null -P "$work/count" -P "$work/count.tmp" -P "$work" \
             -e trace=openat,write,fsync,rename -e "inject=${step%%:*}:signal=KILL:${step#*:}" \
             "$BIN" "$work/count" "$DIR/boot_id" 2> /dev/null
-        # 137 是被 SIGKILL 結束。那一步沒有發生的話，它會一直跑到 timeout，是 124
+        # 137 是被 SIGKILL 結束。那一步沒有發生的話，它會一直跑到 timeout，是 124。
+        # 用了 -o 的 strace 預設不理 timeout 送的 SIGTERM，-I 1 讓它理。
+        # 它自己結束時，服務會留下來繼續跑，--kill-on-exit 讓服務跟著結束
         [ $? -eq 137 ] || code=1
         seen+="$(cut -d' ' -f1 "$work/count" | paste -sd,) "
         case $(cat "$work/count"; echo end) in
@@ -202,7 +204,7 @@ failed_fsync() { # 讓 Reset 途中的 fsync 失敗。回報的結果要和次�
     # 啟動時存一次檔，用掉兩次 fsync。Reset 的第三次是暫存檔，第四次是目錄
     for i in 3 4; do
         rm -f "$work/count"
-        strace -o /dev/null -e trace=fsync -e inject=fsync:error=EIO:when=$i \
+        strace --kill-on-exit -o /dev/null -e trace=fsync -e inject=fsync:error=EIO:when=$i \
             "$BIN" "$work/count" "$DIR/boot_id" 2> "$DIR/stderr" &
         SERVER=$!
         for ((a = 0; a < 100; a++)); do ready && break; sleep 0.1; done
@@ -216,8 +218,6 @@ failed_fsync() { # 讓 Reset 途中的 fsync 失敗。回報的結果要和次�
                grep -q '斷電後可能變回舊的' "$DIR/stderr" || code=1 ;;
         esac
         result+="${a#t } "
-        # 要砍的是 strace 底下的那一個。它結束了，strace 就跟著結束
-        pkill -9 -P $SERVER
         stop
     done
     [ $code -eq 0 ] || cat "$DIR/stderr" >&2
@@ -225,15 +225,14 @@ failed_fsync() { # 讓 Reset 途中的 fsync 失敗。回報的結果要和次�
 }
 
 save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、改名、fsync 目錄
-    local work=$DIR/order pid order code i
+    local work=$DIR/order order code i
     mkdir "$work"
     echo boot-a > "$DIR/boot_id"
-    strace -y -e trace=write,fsync,rename,renameat,renameat2 -o "$DIR/strace" \
+    strace --kill-on-exit -y -e trace=write,fsync,rename,renameat,renameat2 -o "$DIR/strace" \
         "$BIN" "$work/count" "$DIR/boot_id" 2> /dev/null &
-    pid=$!
+    SERVER=$!
     for ((i = 0; i < 100; i++)); do ready && break; sleep 0.1; done
-    pkill -9 -P $pid
-    wait $pid 2> /dev/null
+    stop
     order=$(sed -n \
         -e "s|^write([0-9]*<$work/count.tmp>.*|write|p" \
         -e "s|^fsync([0-9]*<$work/count.tmp>) *= 0|fsync|p" \

@@ -89,7 +89,7 @@ class AcceptStep05(unittest.TestCase):
     def test_error_that_is_not_in_the_yaml_kills_the_service(self):
         self.change(MAIN, "throw SaveFailed();", "throw;")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["無法寫入時呼叫 Reset"])
+        self.assertEqual(self.failed(), ["無法寫入時呼叫 Reset", "Reset 途中 fsync 失敗，暫存檔和目錄各一次"])
 
     def test_counting_starts_instead_of_boots(self):
         self.change("boot-counter/src/state.cpp", "if (state.bootId == bootId)", "if (false)")
