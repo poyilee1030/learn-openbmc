@@ -5,7 +5,7 @@ namespace subject
 
 std::vector<Version> versions()
 {
-    return {{"classic", createClassic}};
+    return {{"classic", createClassic}, {"modern", createModern}};
 }
 
 } // namespace subject

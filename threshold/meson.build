@@ -16,6 +16,8 @@ classic = static_library(
     override_options: ['cpp_std=c++98'],
 )
 
+modern = static_library('threshold-modern', 'modern/threshold.cpp')
+
 test(
     'threshold',
     executable(
@@ -23,8 +25,9 @@ test(
         'tests/threshold_test.cpp',
         'tests/subjects.cpp',
         'tests/subject_classic.cpp',
+        'tests/subject_modern.cpp',
         dependencies: dependency('gtest', main: true),
         include_directories: here,
-        link_with: classic,
+        link_with: [classic, modern],
     ),
 )
