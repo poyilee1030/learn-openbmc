@@ -1,7 +1,7 @@
 #!/bin/bash
 # Step 2 的驗收：兩個版本跑同一組測試，再開 ASan 和 UBSan 跑一次，
 # 確認現代版沒有 new 和 delete，最後把 bugs/ 裡的範例逐一編譯、執行。
-# 結果是 Markdown 表格，印在 stdout。全部約一分鐘。
+# 結果是 Markdown 表格，印在 stdout。約半分鐘。
 #
 #   scripts/accept-step02.sh
 #
@@ -9,6 +9,8 @@
 #
 # 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題，130 = 按了 Ctrl+C
 set -u
+# 換成中文介面的話，g++ 的錯誤訊息也可能是中文，下面就比對不到了
+export LC_ALL=C.UTF-8
 
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 [ $# -eq 0 ] || usage
@@ -90,7 +92,7 @@ fi
 
 # --- 現代版沒有 new 和 delete ---
 # 讓前處理器拿掉註解再找，註解裡可以提到它們。= delete 是禁止複製，不是釋放記憶體
-words=$(cat "$SRC"/modern/*.?pp | g++ -fpreprocessed -dD -E -P -x c++ - |
+words=$(cat "$SRC"/modern/*.?pp | g++ -w -fpreprocessed -dD -E -P -x c++ - |
     sed 's/= *delete;//' | grep -nwE 'new|delete')
 [ -z "$words" ]
 row "現代版沒有 new 和 delete" "${words:-沒有找到}" $?
