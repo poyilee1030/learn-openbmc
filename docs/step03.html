@@ -72,7 +72,7 @@ td:first-child code{white-space:nowrap}
 <ul class="legend" aria-label="全書的顏色代表誰在做事">
 <li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
 <table>
-<thead><tr><th>小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
 <tbody>
 <tr><td><a href="#s4">3.4</a></td><td><code>tools/bmc-status</code><span class="new">新增</span></td><td>用兩種介面各問一次電源狀態，比對說法</td></tr>
 <tr><td><a href="#s8">3.8</a></td><td><code>scripts/accept-step03.sh</code><span class="new">新增</span></td><td>驗收：開一台 BMC，從關機問到開機失敗</td></tr>
@@ -239,9 +239,9 @@ ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P 0penBmc raw 0x00 0x01<
 <div class="cmd"><pre>time ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -P wrong power status
 time ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2999 -U root -P 0penBmc power status</pre></div>
 <div class="out"><span class="cap">輸出（節錄：只留 real 那一行時間）</span><pre>Error: Unable to establish IPMI v2 / RMCP+ session
-real	0m0.045s
+real	0m0.051s
 Error: Unable to establish IPMI v2 / RMCP+ session
-real	0m20.079s</pre></div>
+real	0m20.073s</pre></div>
 <p>兩次的訊息一模一樣。差別只在時間：密碼不對馬上就知道，沒有人聽要等 20 秒，因為 UDP 沒有「連線被拒絕」這回事，只能等到放棄。加 <code>-v</code> 會多一行，密碼不對是 <code>RAKP 2 HMAC is invalid</code>，帳號不對是 <code>unauthorized name</code>。</p>
 
 <div class="ask"><h4>面試怎麼答</h4>
@@ -364,13 +364,15 @@ for i in {1..40}; do
   sleep 1
 done | uniq</pre></div>
 <div class="out"><span class="cap">輸出（三欄依序是 Redfish 主機、Redfish 機殼、IPMI 機殼）</span><pre>Off          PoweringOn   off <b class="n">1</b>
-PoweringOn   PoweringOff  on <b class="n">2</b>
+PoweringOff  PoweringOff  on <b class="n">2</b>
 Off          Off          off
-PoweringOff  Off          off
+Off          PoweringOff  on
 Off          Off          off
+Off          PoweringOff  on
 PoweringOff  PoweringOff  on
 Off          Off          off
-PoweringOn   PoweringOff  off
+PoweringOn   PoweringOn   off
+PoweringOff  Off          off
 On           Off          off <b class="n">3</b></pre></div>
 <p>停下來之後，再完整問一次，也問 BMC 自己：</p>
 <div class="cmd"><pre>tools/bmc-status; echo "結束碼 $?"
@@ -392,24 +394,24 @@ OperatingSystemState: xyz.openbmc_project.State.OperatingSystem.Status.OSStatus.
 <li><b class="n">4</b><span>BMC 自己的說法。主機是 <code>Quiesced</code>，機殼是 <code>Off</code>。兩邊轉述的都對，只是轉述的東西不同。</span></li>
 </ol>
 <div class="box"><h4>你的結果可能停在別的地方，那也是正常的</h4>
-<p>這台 BMC 有三種結局。這一章用同一個 image 和 QEMU 8.2.2 開了 34 次：</p>
+<p>這台 BMC 有三種結局。這一章用同一個 image 和 QEMU 8.2.2 開了 43 次：</p>
 <table>
 <thead><tr><th>主機</th><th>機殼</th><th>兩邊怎麼說</th><th>次數</th></tr></thead>
 <tbody>
-<tr><td><code>Off</code></td><td><code>Off</code></td><td class="good">一致，都是關的</td><td class="num">14</td></tr>
-<tr><td><code>Quiesced</code></td><td><code>Off</code></td><td class="warn">Redfish 主機 <code>On</code>，IPMI <code>off</code>。就是上面這次</td><td class="num">13</td></tr>
-<tr><td>6 次 <code>Quiesced</code>，1 次 <code>Off</code></td><td>卡在「正在關」</td><td class="warn">Redfish 機殼一直是 <code>PoweringOff</code>，IPMI 一直說 <code>on</code></td><td class="num">7</td></tr>
+<tr><td><code>Off</code></td><td><code>Off</code></td><td class="good">一致，都是關的</td><td class="num">16</td></tr>
+<tr><td><code>Quiesced</code></td><td><code>Off</code></td><td class="warn">Redfish 主機 <code>On</code>，IPMI <code>off</code>。就是上面這次</td><td class="num">18</td></tr>
+<tr><td>8 次 <code>Quiesced</code>，1 次 <code>Off</code></td><td>卡在「正在關」</td><td class="warn">Redfish 機殼一直是 <code>PoweringOff</code>，IPMI 一直說 <code>on</code></td><td class="num">9</td></tr>
 </tbody></table></div>
 
 <h3>為什麼開不起來：QEMU 裡沒有那幾顆晶片</h3>
 <div class="cmd"><pre>bmc "journalctl -b -o short-monotonic | grep -m 3 avsbus-disable.sh"
 bmc "journalctl -b -o short-monotonic | grep -m 2 'Dependency failed'"
 bmc i2cdetect -y 4</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>[  101.639452] romulus avsbus-disable.sh[558]: Error: Write failed <b class="n">1</b>
-[  101.721931] romulus avsbus-disable.sh[559]: Error: Write failed
-[  101.753691] romulus avsbus-disable.sh[560]: Error: Write failed
-[  102.126406] romulus systemd[1]: Dependency failed for Chassis0 (Power On). <b class="n">2</b>
-[  102.136031] romulus systemd[1]: Dependency failed for Start Host0 Minimum.
+<div class="out"><span class="cap">輸出</span><pre>[  102.677694] romulus avsbus-disable.sh[521]: Error: Write failed <b class="n">1</b>
+[  102.710251] romulus avsbus-disable.sh[522]: Error: Write failed
+[  102.735104] romulus avsbus-disable.sh[523]: Error: Write failed
+[  103.111862] romulus systemd[1]: Dependency failed for Chassis0 (Power On). <b class="n">2</b>
+[  103.115741] romulus systemd[1]: Dependency failed for Start Host0 Minimum.
      0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
 00:                         -- -- -- -- -- -- -- -- 
 10: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
@@ -463,7 +465,7 @@ bmc i2cdetect -y 4</pre></div>
 <tr><td>兩邊的說法</td><td class="warn">一直不一致</td><td class="good">一致</td></tr>
 </tbody></table>
 <p>OpenBMC 把 systemd 的上限改成「30 秒內最多啟動 2 次」，寫在 <a href="https://github.com/openbmc/openbmc/blob/431188c9f8cbefb7d9b5bef105a69f56ff15c88e/meta-phosphor/recipes-core/systemd/phosphor-systemd-policy/service-restart-policy.conf">service-restart-policy.conf</a>。被擋下來時，log 裡會有 <code>start-limit-hit</code>。表裡的秒數來自另外六次開機：三次停在 <code>Quiesced</code>，三次停在 <code>Off</code>，剛好落在 30 秒的兩邊。後來又故意讓別的程式和 QEMU 搶同一顆 CPU，把它放慢，四次都走到 <code>Quiesced</code>。</p>
-<p>第三種結局是時間上的巧合，七次都發生在一直從外面問它的時候。機殼的服務收到「關機流程跑完了」時，會再確認那個流程還在，才把狀態記成 <code>Off</code>。如果流程這時已經被下一個動作停掉，例如進入 <code>Quiesced</code>，就不會記，機殼從此停在「正在關」。這是讀 <a href="https://github.com/openbmc/phosphor-state-manager/blob/5e57c0000178eabc069eb24c74d29038fa8e974b/chassis_state_manager.cpp">chassis_state_manager.cpp</a> 的推論，沒有錄到當時的 log。</p>
+<p>第三種結局是時間上的巧合，九次都發生在一直從外面問它的時候。機殼的服務收到「關機流程跑完了」時，會再確認那個流程還在，才把狀態記成 <code>Off</code>。如果流程這時已經被下一個動作停掉，例如進入 <code>Quiesced</code>，就不會記，機殼從此停在「正在關」。這是讀 <a href="https://github.com/openbmc/phosphor-state-manager/blob/5e57c0000178eabc069eb24c74d29038fa8e974b/chassis_state_manager.cpp">chassis_state_manager.cpp</a> 的推論，沒有錄到當時的 log。</p>
 <p>停在 <code>Quiesced</code> 之後，<code>obmcutil poweroff</code>、Redfish 的 <code>ForceOff</code>、<code>obmcutil chassisoff</code> 都沒有讓它離開。機殼本來就是關的，關機流程沒有事情可做（這句是推論）。在 BMC 上先 <code>systemctl reset-failed</code> 清掉失敗紀錄，再執行一次 <code>obmcutil chassison</code>，它失敗後會重跑關機流程，15 秒後主機就回到 <code>Off</code>。最簡單的還是離開這個 shell 重開一台，每次都從乾淨的 image 開始。</p>
 <p>看完了，離開這個 shell，BMC 會跟著關機：</p>
 <div class="cmd"><pre>exit</pre></div>
@@ -497,21 +499,23 @@ bmc i2cdetect -y 4</pre></div>
 
 | 秒 | Redfish 主機 | Redfish 機殼 | IPMI 機殼 | 結束碼 |
 | --- | --- | --- | --- | --- |
-| 6 | Off | PoweringOn | off | 1 | <b class="n">1</b>
-| 13 | PoweringOn | PoweringOff | on | 1 |
-| 17 | Off | Off | off | 0 |
+| 4 | Off | PoweringOn | off | 1 | <b class="n">1</b>
+| 12 | PoweringOn | PoweringOff | on | 1 |
+| 16 | Off | Off | off | 0 |
 | 27 | Off | PoweringOff | on | 1 |
 | 31 | Off | Off | off | 0 |
-| 43 | Off | PoweringOff | on | 1 |
-| 48 | Off | Off | off | 0 |
-| 63 | On | Off | off | 1 |
+| 48 | PoweringOff | Off | off | 1 |
+| 50 | Off | Off | off | 0 |
+| 61 | Off | PoweringOn | off | 1 |
+| 66 | PoweringOn | PoweringOff | on | 1 |
+| 68 | On | Off | off | 1 |
 
 | 檢查 | 結果 | 符合 |
 | --- | --- | --- |
 | 剛到 Ready | bmc-status：Off Off off，結束碼 0；obmcutil：主機 Off，機殼 Off | ✅ | <b class="n">2</b>
 | 密碼不對 | 結束碼 2，兩邊都說問不到 | ✅ |
 | obmcutil poweron | 指令送出，結束碼 0 | ✅ |
-| 開機過程 | 問了 40 次，29 次不一致，0 次問不到 | ✅ |
+| 開機過程 | 問了 39 次，29 次不一致，0 次問不到 | ✅ |
 | 停下來之後 | bmc-status：On Off off，結束碼 1；obmcutil：主機 Quiesced，機殼 Off | ✅ | <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>每次狀態改變印一行。一次要問 1 到 2 秒，所以很短的狀態可能沒問到。</span></li>
