@@ -10,7 +10,7 @@ jobs:
         with: {persist-credentials: false}
       - run: |
           docker run --rm -v "$PWD/demo-run.sh:/run.sh:ro" ubuntu:24.04 bash -c '
-            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo git ca-certificates > /dev/null 2>&1
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo git ca-certificates tzdata > /dev/null 2>&1
             useradd -m me && echo "me ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/me
             command -v pkg-config g++ meson || echo "clean: no g++, meson, pkg-config"
             su - me -c "export LC_ALL=C.UTF-8; git clone -q https://github.com/poyilee1030/learn-openbmc ~/learn-openbmc && cd ~/learn-openbmc && git checkout -q 87dba1c9c5baa984bd99e45ed2acd1f87c92068c && yes | bash /run.sh 2>&1; command -v pkg-config || echo no-pkg-config"'
