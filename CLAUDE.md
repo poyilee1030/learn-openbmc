@@ -40,6 +40,12 @@ python3 tests/test_accept_step06.py                  # Step 6 驗收腳本自己
 scripts/build-image.sh DIR                           # 編 Romulus，第一次好幾個小時。-H 編 Hello World 版
 tools/image-diff IMAGE_A IMAGE_B                     # 拆開兩個 image 比每一個檔案
 scripts/accept-step06.sh qemu-system-arm OFFICIAL OWN HELLO   # Step 6 驗收，約二十分鐘
+python3 tests/test_meta_learn.py                     # Step 7 的 layer，不用 bitbake。要有完整的 git 歷史
+python3 tests/test_flash_replay.py                   # 還原斷電時的 flash 的工具
+python3 tests/test_accept_step07.py                  # Step 7 驗收腳本自己的測試，約一分鐘
+scripts/build-image.sh -L DIR                        # 編有 meta-learn 的 Romulus
+scripts/boot-bmc.sh -k IMAGE                         # 直接用 IMAGE 開機，寫進 flash 的會留著
+scripts/accept-step07.sh qemu-system-arm PLAIN LEARN # Step 7 驗收，約一小時。-c 5 只試五個斷電位置，約半小時
 ```
 
 ## 慣例
@@ -59,4 +65,8 @@ scripts/accept-step06.sh qemu-system-arm OFFICIAL OWN HELLO   # Step 6 驗收，
 - 編 image 用的 openbmc commit 在 `image/openbmc.commit`，和官方 Romulus image 的是同一個。要換的話，`step06-build.yml` 的 `OFFICIAL_RUN` 也要換成那個 commit 的官方 image，不然比出來的差異說不出原因。
 - `tools/image-diff` 比出新的差異時，先找出原因，再決定要不要寫進 `image/known-differences`。
 - 不要替使用者關掉 AppArmor 的限制。`image/bitbake.apparmor` 只放行一份 openbmc 裡的 bitbake 和 devtool。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- 改了 `boot-counter/`，要先 commit、push，再把 `meta-learn` 裡 recipe 的 `SRCREV` 換成那個 commit。忘了換編得過，但 image 裡是舊的程式，`tests/test_meta_learn.py` 會抓。
+- 自己的東西放 `meta-learn`，不改 openbmc 的 layer。拿掉這個 layer，image 要和 Step 6 的每個 byte 都相同。
+- BMC 上的服務，30 秒內第三次啟動會被 systemd 拒絕。測試裡連續重新啟動時，先 `systemctl reset-failed`。
+- 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 和 `step07-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。

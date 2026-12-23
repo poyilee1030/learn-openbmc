@@ -319,15 +319,18 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
 
 **內容**
 
-- [ ] 用 `bitbake-layers create-layer` 建立自己的 layer，寫 recipe
-- [ ] systemd unit：`Type=dbus`、`BusName`、`Restart=`
-- [ ] 次數存在重開機後還在的位置，並說明為什麼選那裡
+- [x] 用 `bitbake-layers create-layer` 建立自己的 layer，寫 recipe：[`meta-learn/`](meta-learn)
+- [x] systemd unit：`Type=dbus`、`BusName`、`Restart=`：[`boot-counter.service`](meta-learn/recipes-learn/boot-counter/files/boot-counter.service)
+- [x] 次數存在重開機後還在的位置，並說明為什麼選那裡：`/var/lib/boot-counter`，由 `StateDirectory=` 建立。理由在教學頁的 7.7
+- [x] 真的斷電：把 QEMU 砍掉，在 `Reset` 的每一筆 flash 寫入之間各試一次。用 [`tools/flash-replay`](tools/flash-replay) 還原當時的 flash
 
 **驗收標準**
 
-- [ ] 量測端是 BMC 上的 `busctl`：重開機兩次，`Count` 剛好加 2
-- [ ] `kill -9` 掉 daemon，systemd 會重新啟動它，`Count` 不變
-- [ ] 和 Step 6 的基線比，image 大小和開機時間的差異都說得出原因
+- [x] 量測端是 BMC 上的 `busctl`：重開機兩次，`Count` 剛好加 2
+- [x] `kill -9` 掉 daemon，systemd 會重新啟動它，`Count` 不變
+- [x] 和 Step 6 的基線比，image 大小和開機時間的差異都說得出原因
+
+**結果：** 開機就自己啟動，重開機兩次 `Count` 是 1、2、3，`kill -9` 之後一秒回來，次數不變。`Reset` 途中的 17 個位置都斷過電，次數不是舊的就是新的，沒有壞過。根目錄多 15,984 byte，是那五個檔案壓縮後的大小；各開 60 次，Ready 平均晚 0.9 秒，在每次開機自己的浮動裡。數據在 [docs/baseline.md](docs/baseline.md#step-7把服務放進-image)，教學頁是 [docs/step07.html](docs/step07.html)。
 
 ---
 
@@ -709,16 +712,23 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-23 | Step 6 的 openbmc 固定在 `851a1c4d56`，不是本文對照的 `6a1fa23` | Step 3、4 用的官方 image 就是這個 commit 編的，兩邊有差異時，不會是原始碼不同造成的。它比 `6a1fa23` 多九個 commit，sdbusplus 的版本沒變 |
 | 2026-12-23 | 比兩個 image 時拆開來比每一個檔案，不只看開不開得了機 | 開得了機、Redfish 有回應，不代表沒有少東西。同一個 commit 編的，每一個不同的檔案都要說得出原因 |
 | 2026-12-23 | 編譯腳本不替人改安全設定，被 AppArmor 擋住就停下來說有哪些做法 | 那會降低整台電腦的防護，由電腦的主人決定。另外準備了一份只放行 bitbake 的設定 |
+| 2026-12-24 | 程式不放進 layer，recipe 用 `SRCREV` 指到這個 repo 的 commit | OpenBMC 的 layer 守則這樣要求，也是真的 recipe 的寫法。代價是改了程式要記得換，所以用測試比對 |
+| 2026-12-24 | `SRC_URI` 用 `nobranch=1` | 改程式和換 `SRCREV` 在同一個 PR，合併前那個 commit 不在 `main` 上。用 merge commit 合併，它之後就會在 |
+| 2026-12-24 | 加不加計數器只看有沒有 `meta-learn` 這個 layer，不另外設開關 | 拿掉 layer 就回到 Step 6 的 image，每個 byte 都相同，好對照 |
+| 2026-12-24 | systemd unit 和 D-Bus 設定放在 layer，不放進 `boot-counter/` | 放進去的話，在電腦上編 Step 5 就要多裝 systemd 的開發套件。`meta-phosphor` 裡也有很多服務這樣放 |
+| 2026-12-24 | 次數檔放 `/var/lib/boot-counter`，不放清掉可寫區時會留下來的 `/var/lib/obmc` | 可寫區清掉就是重新開始，次數也該從頭數 |
+| 2026-12-24 | 斷電用 QEMU 的 `blklogwrites` 逐筆還原，不用隨機的時間點砍 | 每個位置都試得到，也能重現。Step 5 試過，隨機砍很難碰到危險的那一刻 |
+| 2026-12-24 | Step 7 比開機時間用中位數，不比最慢的一次 | 同一個 image 每次開機本來就可以差十幾秒，第一次完整驗收碰到一次特別慢的，紅了一項。另外各開 60 次，平均只差 0.9 秒。每一次的秒數照樣印出來 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
 
 做某個 step 時發現、但不屬於那個 step 的事，先記在這裡。
 
-- [ ] Step 7：`boot-counter` 要從 system bus 登記名稱，session bus 不管權限，所以還沒碰過這一關。先確認 OpenBMC 的 D-Bus 設定准不准，或要不要自己附一份（Step 5 發現）
-- [ ] Step 7：次數檔的目錄要先存在，服務不會自己建。可以用 systemd 的 `StateDirectory=`（Step 5 發現）
-- [ ] Step 7：斷電只推論過，沒有實測。放進 image 之後，可以在呼叫 `Reset` 的途中直接關掉 QEMU，再開機看次數檔（Step 5 發現）
-- [ ] Step 7：sdbusplus 的 `request_name()` 會把名稱從舊的那一支搶過來，兩支都不會報錯。`Type=dbus` 的服務被搶走名稱時，systemd 會怎麼做要看一次（Step 5 實測到兩支都還活著）
+- [x] Step 7：`boot-counter` 要從 system bus 登記名稱，session bus 不管權限，所以還沒碰過這一關。先確認 OpenBMC 的 D-Bus 設定准不准，或要不要自己附一份（Step 5 發現）。**結果：** `dbus-perms` 的 `org.openbmc.conf` 准任何人登記任何名稱，所以不附也能跑。還是附了自己的，只開給 `root`，沒有那一份時也能跑
+- [x] Step 7：次數檔的目錄要先存在，服務不會自己建。可以用 systemd 的 `StateDirectory=`（Step 5 發現）。**結果：** 用了，目錄是 `/var/lib/boot-counter`
+- [x] Step 7：斷電只推論過，沒有實測。放進 image 之後，可以在呼叫 `Reset` 的途中直接關掉 QEMU，再開機看次數檔（Step 5 發現）。**結果：** 每一筆 flash 寫入之間都試過，次數不是舊的就是新的，沒有壞過
+- [x] Step 7：sdbusplus 的 `request_name()` 會把名稱從舊的那一支搶過來，兩支都不會報錯。`Type=dbus` 的服務被搶走名稱時，systemd 會怎麼做要看一次（Step 5 實測到兩支都還活著）。**結果：** systemd 還是說 `active (running)`，客戶端卻在跟另一支說話。等搶名稱的那支結束，名稱沒有人用了，systemd 才重新啟動原本的服務
 - [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
 - [ ] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）
 - [ ] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）
@@ -731,7 +741,13 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
 - [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
 - [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
-- [ ] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）
+- [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
+- [ ] Step 6 的驗收比開機時間，還是每一次都要在容差裡，偶爾會因為一次特別慢而紅。改成和 Step 7 一樣比中位數（Step 7 發現）
+- [ ] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）
+- [ ] 選一個授權，放 `LICENSE` 檔案。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
+- [ ] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）
+- [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
+- [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

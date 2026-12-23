@@ -72,6 +72,7 @@ td:first-child code{white-space:nowrap}
 <a class="ch" href="step04.html"><b>Step 4</b><span><strong>Redfish 上的每一個值，都是另一支程式給的</strong><p>用 busctl 看 D-Bus、七個欄位的追蹤表、signal、停掉一支程式時 Redfish 的三種反應。</p></span></a>
 <a class="ch" href="step05.html"><b>Step 5</b><span><strong>自己寫一支服務，讓 busctl 找得到它</strong><p>用 YAML 定義介面、sdbus++ 產生 C++、分清楚重開機和重新啟動、斷電也不會壞的存檔。不用開 BMC。</p></span></a>
 <a class="ch" href="step06.html"><b>Step 6</b><span><strong>從原始碼編出整台 BMC，再證明它和官方的一樣</strong><p>食譜和 layer、為什麼第一次要編很久、拆開兩個 image 比每一個檔案、改一行程式看它出現在 BMC 上。不必關掉電腦的防護。</p></span></a>
+<a class="ch" href="step07.html"><b>Step 7</b><span><strong>讓自己的服務跟著 BMC 一起開機</strong><p>自己的 layer 和 recipe、systemd unit、誰准它登記 D-Bus 名稱、重開機後還在的檔案。最後把 QEMU 砍掉當斷電，在每一筆寫入之間各試一次。</p></span></a>
 <p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
 <h2>怎麼讀</h2>
 <ul>
