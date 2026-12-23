@@ -17,7 +17,7 @@ concurrency:
 jobs:
   evb-ast2600:
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 360
     permissions: {}
     steps:
       - name: Packages from the OpenBMC README
@@ -27,7 +27,14 @@ jobs:
             gawk diffstat bzip2 cpio chrpath zstd lz4 bzip2 > /dev/null
           nproc; free -g; df -h /
       - name: Clone
-        run: git clone -q --depth 1 https://github.com/openbmc/openbmc.git && git -C openbmc log -1 --format='%H %cs'
+        # 固定版本，shared state 快取才對得上
+        env:
+          OPENBMC_COMMIT: 6a1fa23fbd0ba33587f1db53987867b564a7db76
+        run: |
+          git init -q openbmc && cd openbmc
+          git remote add origin https://github.com/openbmc/openbmc.git
+          git fetch -q --depth 1 origin "$OPENBMC_COMMIT" && git checkout -q FETCH_HEAD
+          git log -1 --format='%H %cs'
       - name: Without the AppArmor change (expected to fail)
         continue-on-error: true
         run: |
@@ -39,6 +46,7 @@ jobs:
           sudo sysctl -p /etc/sysctl.d/99-bitbake.conf
       - name: Configure (stage 6)
         run: |
+          mkdir -p ~/bb/sstate
           cd openbmc && . setup evb-ast2600 > /dev/null
           cat >> conf/local.conf <<'CONF'
           VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
@@ -46,6 +54,7 @@ jobs:
           INHERIT += "rm_work"
           DL_DIR = "/home/runner/bb/downloads"
           SSTATE_DIR = "/home/runner/bb/sstate"
+          BB_HASHSERVE_DB_DIR = "/home/runner/bb/sstate"
           CONF
           bitbake -e phosphor-state-manager | grep ^SRC_URI=
       - name: Where does the zlib source still match its checksum?
@@ -72,9 +81,11 @@ jobs:
           cd openbmc && . setup evb-ast2600 > /dev/null
           (while sleep 600; do echo "[disk] $(date +%T) $(df -h --output=used,avail / | tail -1)"; done) & MON=$!
           START=$SECONDS; rc=0
-          timeout --signal=INT 320m bitbake obmc-phosphor-image > ~/bitbake.log 2>&1 || rc=$?
+          # GitHub 的上限是 360 分鐘。提早停，留時間給下一步存快取
+          timeout --signal=INT --kill-after=5m 335m bitbake obmc-phosphor-image > ~/bitbake.log 2>&1 || rc=$?
           kill $MON
           echo "exit code $rc after $(( (SECONDS - START) / 60 )) minutes"
+          grep "Sstate summary" ~/bitbake.log | tail -1
           grep -E "Running task [0-9]+ of" ~/bitbake.log | tail -1; tail -30 ~/bitbake.log; df -h /; du -sh ~/bb/*
           ls -l tmp/deploy/images/evb-ast2600/ | grep static.mtd
           exit $rc
@@ -89,4 +100,4 @@ jobs:
         with:
           name: evb-ast2600-image
           path: openbmc/build/evb-ast2600/tmp/deploy/images/evb-ast2600/obmc-phosphor-image-evb-ast2600.static.mtd
-          retention-days: 14
+          retention-days: 90
