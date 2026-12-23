@@ -27,10 +27,11 @@ shift
 #   sticky     認過一次就一直在            prefix   名稱只看前面（Probe 少了 $）
 #   mangled    D-Bus 上少了一個欄位        lost     說寫好了，EEPROM 裡卻差一個 byte
 #   trusting   WriteFru 什麼都收           careful  WriteFru 也看開頭的 checksum
+#   sneaky     WriteFru 說不收，其實寫進去了
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
 #   forgets    重開機後 EEPROM 是空的       away     重開機後永遠沒有回來
 #   down       每次問物件都斷線             no-redfish  Redfish 上一直沒有
-#   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  反過來，D-Bus 照實，Redfish 上一直有
+#   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  剛好相反
 SSHPASS = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys
 from pathlib import Path
@@ -57,7 +58,7 @@ def known():
     if bug == "sticky" and (right or sticky.exists()):
         sticky.touch()
         return True
-    return bug in ("always", "dbus-only") or right and bug != "blind"
+    return bug in ("always", "dbus-only") or right and bug not in ("blind", "redfish-only")
 
 if "curl" in sys.argv[0]:
     there = known() and bug not in ("no-redfish", "dbus-only")
@@ -76,6 +77,8 @@ elif "WriteFru" in command:
     assert (bus, address, size) == (7, 0x50, len(data))
     code, fields, problems = tool(data)
     if code and bug != "trusting" and (bug == "careful" or "開頭" not in problems):
+        if bug == "sneaky":
+            eeprom.write_bytes(data)
         sys.exit("Call failed: Invalid argument")
     eeprom.write_bytes(data[:-1] + b"\1" if bug == "lost" else data)
 elif "get-property" in command:
@@ -170,6 +173,9 @@ class AcceptStep10(unittest.TestCase):
     def test_write_without_checking(self):
         self.rejected("trusting", "長度錯", "一區的 checksum 錯")
 
+    def test_refused_but_written_anyway(self):
+        self.assertEqual(self.rejected("sneaky"), ["長度錯", "一區的 checksum 錯"])
+
     def test_different_reaction_to_a_broken_one(self):
         # 教學頁寫了 BMC 碰到壞的會怎樣。上游改了的話，要紅，才知道文件過時
         self.assertEqual(self.rejected("strict"), ["一區的 checksum 錯"])
@@ -192,7 +198,8 @@ class AcceptStep10(unittest.TestCase):
     def test_both_sides_must_say_it_is_gone(self):
         for bug in ("dbus-only", "redfish-only"):
             with self.subTest(bug=bug):
-                self.rejected(bug, "EEPROM 是空的，沒有感測器", "換成別的名稱，感測器不見", "名稱後面多一個 2，也不認")
+                self.rejected(bug, "EEPROM 是空的，沒有感測器", "名稱對，感測器出現", "換成別的名稱，感測器不見",
+                              "名稱後面多一個 2，也不認")
 
     def test_bmc_that_does_not_answer(self):
         # 什麼都沒說，不能當成「沒有感測器」
