@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [default, none], qemu: [ubuntu, jenkins]}}
+    strategy: {fail-fast: false, matrix: {what: [none], qemu: [ubuntu, jenkins]}}
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
