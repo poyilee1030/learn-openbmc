@@ -1,0 +1,16 @@
+[Unit]
+Description=Counts how many times this BMC has booted
+
+[Service]
+# D-Bus 上出現 BusName 才算啟動完成。程式是準備好次數之後才登記名稱，
+# 所以排在它後面的服務，一定讀得到 Count
+Type=dbus
+BusName=io.github.poyilee1030.BootCounter
+# 啟動之前先建好 /var/lib/boot-counter，程式自己不會建。%S 就是 /var/lib
+StateDirectory=boot-counter
+ExecStart=/usr/bin/boot-counter %S/boot-counter/count
+# 不管怎麼結束的都再啟動。OpenBMC 的設定是等 1 秒，30 秒內啟動超過 2 次就放棄
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

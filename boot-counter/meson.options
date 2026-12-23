@@ -1,0 +1,2 @@
+# 編 image 時關掉：單元測試在電腦上跑，BMC 不需要它，也不用為了它多編一份 GoogleTest
+option('tests', type: 'feature', value: 'enabled', description: 'Build the unit tests')

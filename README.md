@@ -15,9 +15,10 @@
 | 2 現代 C++ 的門檻判斷函式庫 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，還沒在別的電腦上跑過 |
 | 3 用 Redfish 和 IPMI 問同一件事 | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。只測過主機關著和開機失敗，沒有主機真的開著的情況 |
 | 4 從 Redfish 追到 D-Bus | 完成。在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。追蹤表的行號是 bmcweb `7a92009` 的 |
-| 5 第一個 D-Bus 服務 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，只在電腦的 session bus 上跑過，還沒放進 BMC（Step 7），也沒有真的斷電試過 |
+| 5 第一個 D-Bus 服務 | 完成。在 GitHub Actions 的 Ubuntu 24.04 上驗收，只在電腦的 session bus 上跑過，放進 BMC 和斷電在 Step 7 |
 | 6 自己編出 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 和官方的 image 對照，還沒在別的電腦上編過 |
-| 7 到 18 | 還沒開始 |
+| 7 把服務放進 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 開機驗收，斷電是把 QEMU 砍掉。沒有真的板子，也沒有更新過韌體 |
+| 8 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -122,4 +123,21 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus.static.mtd
 
 ```bash
 tools/image-diff ~/openbmc-lab/obmc-phosphor-image-romulus.static.mtd ~/openbmc-lab/build/romulus.static.mtd
+```
+
+## 把開機計數器放進 BMC
+
+`-L` 會加上這個 repo 的 [`meta-learn`](meta-learn)。不想自己編，就從 [Actions 的 Step 7 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step07-build.yml) 下載 `romulus-learn`：
+
+```bash
+scripts/build-image.sh -L ~/openbmc-lab/build
+cp ~/openbmc-lab/build/romulus-learn.static.mtd ~/openbmc-lab/flash.mtd
+scripts/boot-bmc.sh -k ~/openbmc-lab/flash.mtd -- bash     # -k：寫進 flash 的會留著
+```
+
+在那個 shell 裡問它開過幾次機。離開再開一次，數字就會加一：
+
+```bash
+sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1 \
+    busctl get-property io.github.poyilee1030.BootCounter /io/github/poyilee1030/boot_counter io.github.poyilee1030.BootCounter Count
 ```

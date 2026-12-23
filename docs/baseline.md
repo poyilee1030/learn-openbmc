@@ -15,6 +15,8 @@ Step 5 也不用開 BMC。重跑 `scripts/accept-step05.sh`，每一列都應該
 
 Step 6 起，image 可以自己編。同一個 commit 編出來的內容應該相同，用 `tools/image-diff` 比，不用看秒數。編譯時間只看數量級，它跟著機器、網路和快取走。
 
+Step 7 起，比開機時間用中位數，每一次的秒數另外列出來。三次裡碰到一次特別慢的，不算變慢。
+
 ## Step 1：開一台 BMC
 
 ### 環境
@@ -500,3 +502,133 @@ u-boot、它的設定、可寫區、device tree、initramfs 每個 byte 都相�
 | workflow 的 `run:` 寫 `指令 \| tee 檔案`，失敗時會停 | GitHub 預設的 shell 沒有 `pipefail`，要寫 `shell: bash` 才有 |
 | `row "$(...)" $?` 傳的是前一個指令的結果 | `$(...)` 先執行，`$?` 變成它的結束碼。失敗的檢查顯示成 ✅，寫測試時抓到 |
 | `wait -n -p who` 之後 `who` 一定有值 | 被訊號打斷時它會被清掉，配上 `set -u` 腳本就死了 |
+
+## Step 7：把服務放進 image
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 相同 |
+| 沒有計數器的 image | SHA-256 `23a6b7fcf720d7fcaed3bb48bd4682a05a2653d5f4b4dfef78d63c89af12a130`，和 Step 6 編出來的相同 |
+| 有計數器的 image | SHA-256 `91ca63b03ca75c520b4df2130c396f0b760d8126ae3171446a328552784a7e77`。在四台機器上各編一次，都相同 |
+
+兩個都留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51404792639)，到 2027-03-24。
+
+### 編譯時間
+
+| 情況 | CPU | 分鐘 |
+| --- | --- | --- |
+| 沒有計數器的，快取裡什麼都有 | Intel Xeon 6975P-C | 4 |
+| 接著加上 `meta-learn` | 同上 | 2 |
+
+加上 layer 之後，601 項裡有 582 項沿用快取，重做的是 `boot-counter` 和組 image 的步驟。
+
+### 驗收
+
+`scripts/accept-step07.sh` 在兩種 QEMU 上各跑一次：
+
+| 檢查 | 官方 QEMU 11.0.2，Xeon 6975P-C | Ubuntu QEMU 8.2.2，Xeon Platinum 8573C |
+| --- | --- | --- |
+| 多了哪些檔案 | ✅ 剛好五個：執行檔、unit、preset、`multi-user.target.wants` 裡的連結、D-Bus 設定。其他的每個 byte 都相同 | ✅ 同一對 image |
+| 根目錄大了多少 | ✅ 從 24,135,750 變成 24,151,734 byte，多 15,984 | ✅ 同左 |
+| 登入提示，沒有它 | 51.7、52.2、53.8 秒 | 76.5、77.0、78.5 秒 |
+| 登入提示，有它 | ✅ 52.2、52.7、52.7 秒 | ✅ 76.5、77.0、77.5 秒 |
+| Ready，沒有它 | 60.4、62.9、75.3 秒 | 92.1、93.7、94.6 秒 |
+| Ready，有它 | ✅ 57.2、57.8、64.6 秒 | ✅ 91.4、93.1、94.8 秒 |
+| 從啟動到登記好名稱 | 10.6 到 11.0 秒 | 16.1 到 16.8 秒 |
+| 重開機兩次 | ✅ `Count` 是 1、2、3 | ✅ 1、2、3 |
+| `kill -9` 之後 | ✅ `Count` 還是 3，systemd 重新啟動了一次 | ✅ 同左 |
+| `Reset` 之後馬上斷電 | ✅ 再開機是 1 | ✅ 1 |
+| 在 `Reset` 的每一筆寫入之間斷電 | ✅ 寫了 16 筆，17 個位置：前 14 個是 4，後 3 個是 1 | ✅ 寫了 16 筆，17 個位置：前 11 個是 4，後 6 個是 1 |
+| Step 3 的驗收 | ✅ 5 項 | ✅ 5 項 |
+| Step 4 的驗收 | ✅ 12 項 | ✅ 12 項 |
+
+- **容差：** 登入提示 2.5 秒、Ready 15 秒，和 Step 6 相同，但比的是中位數，理由在下面。根目錄最多大 65,536 byte，實際是 15,984 byte；超過就要看是不是把測試或除錯資訊也裝進去了。
+- **大小：** 執行檔 38,376 byte，加上三個小的文字檔和一個連結，壓縮之後多 15,984 byte。需要的函式庫 BMC 上本來就有。
+- **它自己花的時間：** 開機時從啟動到登記好名稱要 11 到 17 秒，開機完成後重新啟動只要不到 1 秒，因為開機時所有服務在搶同一顆 CPU。它和別人同時啟動，不會讓整台慢這麼多。
+
+### 計數器讓開機慢多少
+
+第一次完整驗收有一項沒過：官方的 QEMU 上，沒有計數器的三次 Ready 是 80.0、82.8、83.4 秒，有它的是 82.6、95.4、102.7 秒。所以另外開了 120 次來分辨：12 台 GitHub 的機器，每台輪流各開五次，都用官方的 QEMU 11.0.2。八台[沒有挑 CPU](https://github.com/poyilee1030/learn-openbmc/actions/runs/51398386349)，其中三台和沒過的那次同一種，EPYC 7763；四台[只挑 Xeon Platinum 8573C](https://github.com/poyilee1030/learn-openbmc/actions/runs/51404930678)。
+
+| CPU | 登入提示，沒有它 → 有它 | Ready，沒有它 → 有它 |
+| --- | --- | --- |
+| AMD EPYC 7763 | 69.7 → 69.7 | 81.6 → 84.3 |
+| AMD EPYC 7763 | 71.8 → 72.1 | 84.8 → 85.9 |
+| AMD EPYC 7763 | 72.6 → 73.3 | 89.3 → 88.9 |
+| AMD EPYC 9V45 | 47.8 → 47.4 | 54.2 → 55.6 |
+| AMD EPYC 9V45 | 49.0 → 50.5 | 54.6 → 59.0 |
+| AMD EPYC 9V74 | 71.7 → 72.3 | 84.2 → 89.1 |
+| Intel Xeon 6975P-C | 52.3 → 53.0 | 59.9 → 57.2 |
+| Intel Xeon Platinum 8370C | 76.3 → 76.9 | 91.8 → 91.7 |
+| Intel Xeon Platinum 8573C | 65.5 → 65.8 | 78.8 → 77.7 |
+| Intel Xeon Platinum 8573C | 66.7 → 67.5 | 77.8 → 79.2 |
+| Intel Xeon Platinum 8573C | 67.2 → 67.1 | 79.3 → 78.5 |
+| Intel Xeon Platinum 8573C | 70.0 → 69.9 | 82.5 → 82.6 |
+
+一格是五次的平均，單位是秒。
+
+- **差多少：** 登入提示平均晚 0.4 秒，95% 信賴區間是 0.1 到 0.7 秒。Ready 平均晚 0.9 秒，區間是 −0.5 到 2.3 秒，所以分不出是真的慢，還是每次開機自己的浮動。
+- **那次慢了 20 秒：** 沒有重現，也沒有找到原因。這 120 次裡，比同一台的平均晚最多的是 8.1 秒，那一次還沒有計數器。Step 1 量過沒有計數器的 image，同一種 CPU 上五次裡最快和最慢可以差 14 秒；上面那次完整驗收裡，沒有計數器的三次也差了 15 秒。Step 12 拆開機時間時再查。
+- **驗收改成比中位數：** 原本是「有它的每一次，都要在沒有它的範圍加減容差裡」，開三次碰到一次特別慢的就會紅。拿這 120 次重新抽樣，再假設每 20 次有一次多慢 10 到 20 秒：沒有變慢卻說變慢，舊的 4.2%，新的 0.4%；真的慢了 20 秒而抓得到，舊的 83%，新的 94%。每一次的秒數都會印出來，慢的那次看得到。
+- **沒過的那次照新的方法算：** 中位數差 12.6 秒，也在容差裡，但這只能說容差很寬，不能說沒有變慢。能說沒有變慢的是上面的 120 次。
+
+重跑方式：在 Actions 頁手動觸發 [Step 7 build](../.github/workflows/step07-build.yml)，或在自己的電腦上執行：
+
+```bash
+sudo apt install qemu-system-arm sshpass ipmitool curl squashfs-tools
+scripts/build-image.sh ~/openbmc-lab/build
+scripts/build-image.sh -L ~/openbmc-lab/build
+scripts/accept-step07.sh qemu-system-arm ~/openbmc-lab/build/romulus.static.mtd \
+    ~/openbmc-lab/build/romulus-learn.static.mtd
+```
+
+### 斷電
+
+用 QEMU 的 `blklogwrites` 記下每一筆寫進 flash 的資料，再用 `tools/flash-replay` 還原成只寫了前 N 筆的樣子，每個 N 開機一次。
+
+- 一次 `Reset` 期間有 14 到 19 筆寫入，一筆是 512 byte。其中屬於次數檔的只有五段（JFFS2 叫 node）：新檔案、名稱 `count.tmp`、內容、名稱 `count`、刪掉名稱 `count.tmp`。其他的是 BMC 把 SSH 登入寫進 log。
+- 第四段寫完之前斷電，再開機是舊的次數加一；寫完之後是 1。沒有任何一個位置留下 `count.corrupt`。
+- 沒有 `sync` 的檔案，寫完馬上斷電也還在。JFFS2 在這種 flash 上，`write()` 時就寫進去了，所以這個實驗**證明不了 `fsync()` 有用**，只證明有它的時候是對的。
+
+### systemd 和 D-Bus 的行為
+
+都在 BMC 上手動試過，QEMU 8.2.2：
+
+| 做什麼 | 結果 |
+| --- | --- |
+| 砍掉一次 | 1 秒後重新啟動，`NRestarts` 是 1，次數不變 |
+| 30 秒內砍第三次 | `start-limit-hit`，不再啟動，`systemctl start` 也被拒絕。`systemctl reset-failed` 之後才可以 |
+| 手動再開一支，搶走名稱 | systemd 還是說 `active (running)`。客戶端讀到的和 `Reset` 的都是另一支 |
+| 搶名稱的那支結束 | 名稱沒有人用，systemd 停掉原本的服務再啟動，次數正確 |
+| 拿掉 `org.openbmc.conf`，只留自己的 D-Bus 設定 | 正常 |
+| 只留 `org.openbmc.conf` | 正常 |
+| 兩份都拿掉 | `sd_bus_request_name: … AccessDenied`，啟動失敗 |
+
+`org.openbmc.conf` 來自 `dbus-perms`，准任何使用者登記任何名稱。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的板子。真的 flash 在寫一筆的途中斷電，那幾個 byte 可能半新半舊；QEMU 的一筆不是全有就是全無。
+- 更新韌體之後，次數檔會不會照 `obmc-init.sh` 的名單被清掉。只讀過原始碼。
+- 拿掉 `fsync()` 會怎樣。在這台上推論看不出差別，在 ext4 或 UBIFS 上會。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 沒有授權就寫 `LICENSE = "CLOSED"` | 編得過，但 bitbake 警告它快要淘汰了，要換成指到授權檔案的寫法。這個 repo 還沒有授權檔案，先留著 |
+| 裝了什麼檔案，就是 `do_install` 寫的那些 | `inherit systemd` 還會多一個 `98-boot-counter.preset`。第一次比兩個 image 才看到 |
+| 斷電後 `Count` 是 1，就是歸零有存進去 | 全新的 flash 也是 1，檔案壞掉從頭數也是 1。驗收拿掉「同一塊 flash」這個條件，測試照樣全過（改壞腳本時發現），所以再比 `/etc/machine-id` 和有沒有 `count.corrupt` |
+| 三次都在容差裡才算符合，比較嚴格 | 同一個 image 每次開機本來就可以差十幾秒，開越多次越容易紅，真的變慢時反而不一定抓得到。比中位數，再把每一次都印出來 |
+| 用 `pkill -f 路徑` 砍 QEMU 就是斷電 | 路徑會被當成 regex，裡面有 `+` 就對不到。沒砍到的話，後面會正常關機，資料好好地寫完，驗收照樣通過。改成記下 PID，砍不到就算失敗（自審發現） |
+| 服務一直是 `active`，就是它在回答 | 名稱可能在別人手上，見上面的表 |
+| `paste -sd'、'` 可以用中文的符號接 | 它一次只拿一個 byte，會變成亂碼。用 `awk` 接 |
+| `awk` 的 `printf "%s", n > 1 ? "、" : ""` 是比大小 | `>` 被當成寫到檔案，要加括號 |
+| 比兩個字串相等，就能確認結果 | 上面那個 `awk` 壞掉時兩邊都是空的，空的等於空的，驗收顯示 ✅。改成數有幾行符合 |
+| 少了工具，一開始就會說 | `ipmitool` 只有前幾步的驗收才用到，要開完五十分鐘的機才知道。開頭就檢查（自審發現） |
+| GitHub 的步驟寫了 `if:`，前面失敗也會跑 | 沒有寫 `!cancelled()` 之類的，GitHub 會自動加上「前面都成功」。編了幾小時才失敗，快取就沒存到（自審發現） |
