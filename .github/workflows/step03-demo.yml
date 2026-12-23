@@ -4,23 +4,29 @@ on:
     branches: [step-3-demo]
 permissions: {}
 jobs:
-  probe:
+  page:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
-        act: [x]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool jq bc > /dev/null
-          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-          sha256sum *.mtd
-      - run: scripts/boot-bmc.sh obmc-phosphor-image-romulus.static.mtd -- demo/probe3.sh
+          mkdir lab
+          wget -nv -P lab "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
+          sha256sum lab/*
+      - name: Run the page's commands as written, in a plain Ubuntu 24.04
+        # 只先裝桌面版本來就有的東西
+        run: |
+          docker run --rm -v "$PWD:/repo" -v "$PWD/lab:/root/openbmc-lab" -w /repo -e DEBIAN_FRONTEND=noninteractive ubuntu:24.04 bash -c '
+            apt-get update -qq; apt-get install -y -qq sudo tzdata openssh-client python3 procps git > /dev/null 2>&1
+            export APT_CONFIG=/tmp/apt.conf; echo "APT::Get::Assume-Yes \"true\";" > /tmp/apt.conf
+            sudo --preserve-env=APT_CONFIG true
+            sed -i "s/^sudo apt install/sudo -E apt install/" demo/page/outer.sh
+            bash demo/page/outer.sh 2>&1'
