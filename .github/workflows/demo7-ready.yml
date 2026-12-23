@@ -1,0 +1,41 @@
+name: demo7 ready
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-ready.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  boots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {contents: read, actions: read}
+    strategy:
+      fail-fast: false
+      matrix: {n: [1, 2, 3, 4, 5, 6, 7, 8]}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: step-7, persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 squashfs-tools > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-learn, path: images, run-id: '51385979891', github-token: '${{ github.token }}'}
+      - name: Boot
+        run: |
+          echo "@@CPU $(lscpu | sed -n 's/^Model name: *//p')"
+          cat > /tmp/ask.sh <<'S'
+          b() { timeout 90 sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o PubkeyAuthentication=no root@127.0.0.1 "$@" < /dev/null; }
+          b 'echo CHAIN; systemd-analyze critical-chain multi-user.target --no-pager | head -14; echo BLAME; systemd-analyze blame --no-pager | head -12; echo LATE; systemctl show "*.service" -p Id,ActiveEnterTimestampMonotonic --value | paste - - - 2>/dev/null | sort -k2 -n | tail -6; journalctl -b -o short-monotonic --no-pager | grep -iE "timed out|timeout|Failed|watchdog" | head -8'
+          S
+          for i in 1 2 3 4 5; do
+            if ((i % 2)); then o="romulus romulus-learn"; else o="romulus-learn romulus"; fi
+            for w in $o; do
+              echo "@@BOOT $w $i"
+              scripts/boot-bmc.sh -q ./qemu-system-arm images/$w.static.mtd -- bash /tmp/ask.sh 2>&1 | grep -vE '^(QEMU|SHA|Current|VERSION)' || true
+            done
+          done
