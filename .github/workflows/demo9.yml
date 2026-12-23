@@ -2,14 +2,14 @@ name: explore9
 on:
   push:
     branches: [step-9-demo]
-    paths: [.github/workflows/demo9.yml, demo/**]
+    paths: [.github/workflows/demo9.yml, demo/g.sh]
 permissions: {}
 jobs:
   go:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [e], qemu: [ubuntu, jenkins], n: [1, 2]}}
+    strategy: {fail-fast: false, matrix: {what: [g], qemu: [ubuntu, jenkins], n: [1]}}
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
