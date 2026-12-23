@@ -14,48 +14,6 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick fonts-noto-cjk > /dev/null
           cd docs
           shot() { google-chrome --headless=new --no-sandbox --hide-scrollbars --virtual-time-budget=8000 --window-size=1240,$3 --screenshot=/tmp/$2.png "file://$PWD/$1" 2>/dev/null; }
-          shot step03.html full 16000; shot index.html index 1200
-          cd /tmp; convert full.png -crop 1240x1750 +repage -quality 55 full-%02d.jpg; convert index.png -quality 60 index.jpg
-          for f in *.jpg; do echo "@@FILE $f"; base64 -w 200 $f; echo "@@END"; done
-  env-order:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-        with: {persist-credentials: false}
-      - run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool > /dev/null
-          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-          cat > /tmp/t.sh <<'X'
-          q() { ipmitool -I lanplus -C 17 -H 127.0.0.1 -p 2623 -U root -E power status; echo "exit $?"; }
-          echo "@@ both, IPMITOOL wrong"; IPMITOOL_PASSWORD=wrong IPMI_PASSWORD=0penBmc q
-          echo "@@ both, IPMI wrong"; IPMITOOL_PASSWORD=0penBmc IPMI_PASSWORD=wrong q
-          echo "@@ tool with both wrong in the shell"; IPMITOOL_PASSWORD=wrong IPMI_PASSWORD=wrong tools/bmc-status; echo "exit $?"
-          X
-          scripts/boot-bmc.sh *.mtd -- bash /tmp/t.sh
-  page:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - run: |
-          mkdir lab
-          wget -nv -P lab "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-          sha256sum lab/*
-      - name: Run the page's commands as written, in a plain Ubuntu 24.04
-        # 只先裝桌面版本來就有的東西
-        run: |
-          docker run --rm -v "$PWD:/repo" -v "$PWD/lab:/root/openbmc-lab" -w /repo -e DEBIAN_FRONTEND=noninteractive ubuntu:24.04 bash -c '
-            apt-get update -qq; apt-get install -y -qq sudo tzdata openssh-client python3 procps git > /dev/null 2>&1
-            export APT_CONFIG=/tmp/apt.conf; echo "APT::Get::Assume-Yes \"true\";" > /tmp/apt.conf
-            sudo --preserve-env=APT_CONFIG true
-            sed -i "s/^sudo apt install/sudo -E apt install/" demo/page/outer.sh
-            bash demo/page/outer.sh 2>&1'
+          shot step03.html full 26000; shot index.html index 1200
+          cd /tmp; convert full.png -gravity north -chop 0x15700 -gravity northwest +repage -crop 1240x1750 +repage -quality 55 full-%02d.jpg; convert index.png -quality 60 index.jpg
+          for f in *.jpg; do echo "@@FILE $f"; base64 -w 200 $f; echo "@@END"; sleep 1; done
