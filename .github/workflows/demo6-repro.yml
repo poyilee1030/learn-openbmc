@@ -1,0 +1,45 @@
+name: repro
+on:
+  push:
+    paths: [.github/workflows/demo6-repro.yml]
+permissions: {}
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: {actions: read, contents: read}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-own, path: own, run-id: 51318772858, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: sstate, path: /home/runner/ss, run-id: 51318772858, github-token: "${{ github.token }}"}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 squashfs-tools > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir ~/s && tar -C ~/s -xf ~/ss/sstate.tar && rm ~/ss/sstate.tar
+          git clone -q https://github.com/openbmc/openbmc.git ~/one/openbmc && git -C ~/one/openbmc checkout -q 851a1c4d5605b765f46a49ae054e1ff898a803fe
+          mkdir -p ~/another/longer && cp -a ~/one/openbmc ~/another/longer/
+          unsquashfs -q -n -o $((4864*1024)) -d ~/img $(find $GITHUB_WORKSPACE/own -name '*romulus.static.mtd') > /dev/null 2>&1
+      - shell: bash {0}
+        run: |
+          R="phosphor-logging phosphor-inventory-manager phosphor-led-manager bmcweb"
+          F="usr/libexec/phosphor-logging/phosphor-log-manager usr/bin/phosphor-inventory usr/libexec/phosphor-led-manager/phosphor-fru-fault-monitor usr/bin/bmcweb"
+          b() { ( cd $2/openbmc && . ./setup romulus > /dev/null
+            printf 'DL_DIR = "/home/runner/dl"\nSSTATE_DIR = "/home/runner/s/sstate"\nBB_HASHSERVE_DB_DIR = "/home/runner/s/sstate"\n' > conf/auto.conf
+            bitbake -c cleansstate $R > ~/$1.log 2>&1; S=$SECONDS; bitbake $R >> ~/$1.log 2>&1 < /dev/null; echo "$1 rc $? $((SECONDS-S)) s"; grep "Sstate summary" ~/$1.log | tail -1
+            mkdir -p ~/out/$1 ~/dbg/$1; for f in $F; do p=$(find tmp/work -path "*/packages-split/*/$f" -type f | head -1); cp $p ~/out/$1/; d=$(find tmp/work -path "*/packages-split/*-dbg/$(dirname $f)/.debug/$(basename $f)" -type f | head -1); cp $d ~/dbg/$1/; done ) }
+          b A ~/one; b B ~/one; b C ~/another/longer
+          mkdir ~/out/img; for f in $F; do cp ~/img/$f ~/out/img/; done
+          cat > ~/c.py <<'E'
+          import struct,sys
+          def secs(b):
+              off,=struct.unpack_from('<I',b,32); es,n,si=struct.unpack_from('<HHH',b,46); H=[struct.unpack_from('<6I',b,off+i*es) for i in range(n)]; st=H[si][4]
+              return {b[st+h[0]:b.index(b'\0',st+h[0])].decode():(b[h[4]:h[4]+h[5]] if h[1]!=8 else b'') for h in H}
+          a,b=[secs(open(f,'rb').read()) for f in sys.argv[1:]]
+          print('   ',{k:(len(a[k]),sum(x!=y for x,y in zip(a[k],b.get(k,b'')))+abs(len(a[k])-len(b.get(k,b'')))) for k in a if a[k]!=b.get(k)})
+          E
+          for f in $F; do n=$(basename $f); echo "== $n"; for p in "img A" "A B" "A C"; do set -- $p; echo " $1 vs $2"; python3 ~/c.py ~/out/$1/$n ~/out/$2/$n; done
+            echo " debug A vs B"; python3 ~/c.py ~/dbg/A/$n ~/dbg/B/$n;  echo " debug A vs C"; python3 ~/c.py ~/dbg/A/$n ~/dbg/C/$n
+            diff <(strings ~/dbg/A/$n | sort -u) <(strings ~/dbg/C/$n | sort -u) | grep '^[<>]' | grep -i "one/\|longer\|home\|/" | head -6 | cut -c1-200
+          done
