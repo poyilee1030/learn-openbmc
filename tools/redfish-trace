@@ -323,7 +323,7 @@ def compare(redfish, shell, verbose):
             expected = field.convert(value)
             asked = any(asks(question, field) for question, _ in questions)
             verdict, result = "相符", 0
-            if expected != said or type(expected) is not type(said):
+            if expected != said:
                 verdict, result = "不同", 1
                 notes.append(f"D-Bus 是 {value}，換算後是 {expected}")
             if not asked:  # 值一樣可能只是剛好，例如兩個都是 Off

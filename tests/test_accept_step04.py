@@ -22,7 +22,10 @@ shift
 
 # 假的 redfish-trace：$FAKE_DIR/stopped 裡是目前停掉的 daemon，照真的錄到的樣子回答。
 #   FAKE_DIFFER  這個欄位說成「不同」       FAKE_BLIND  停掉這個 daemon 也說全部相符
+#   FAKE_EMPTY   什麼都沒印，但是說成功
 TRACE = r"""#!/bin/bash
+[ "$BMC_PASSWORD" = 0penBmc ] || exit 2
+[ -n "$FAKE_EMPTY" ] && exit 0
 if [ "$1" = --table ]; then
     echo "| 標題 |"
     echo "| \`PowerState\` | \`/p\` | \`s\` | \`o\` | \`i\` | \`CurrentHostState\` | 換算 | [systems.hpp:3](https://github.com/openbmc/bmcweb/blob/abc/redfish-core/lib/systems.hpp#L3) |"
@@ -125,6 +128,15 @@ class AcceptStep04(unittest.TestCase):
     def test_one_field_differs(self):
         self.assertEqual(self.accept(FAKE_DIFFER="Chassis.PowerState"), 1)
         self.assertRegex(self.out, r"\| 追蹤表 \|.*❌")
+        self.assertEqual(self.out.count("❌"), 9, self.out)  # 停掉別的 daemon 時，它也還是不對
+
+    def test_tool_that_prints_nothing(self):
+        self.assertEqual(self.accept(FAKE_EMPTY="1"), 1)
+        self.assertRegex(self.out, r"\| 追蹤表 \|.*❌")
+        self.assertRegex(self.out, r"\| 行號 \|.*❌")
+
+    def test_password_in_the_shell_does_not_matter(self):
+        self.assertEqual(self.accept(BMC_PASSWORD="another-bmc"), 0, self.out + self.err)
 
     def test_line_number_is_off_by_one(self):
         self.rejected("行號", FAKE_SOURCE="new line\\n" + SOURCE)

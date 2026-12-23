@@ -304,6 +304,7 @@ class RedfishTrace(unittest.TestCase):
 
     def test_page_must_be_a_path(self):
         self.assertEqual(self.trace("https://example.invalid/redfish/v1"), 2)
+        self.assertIn("要給 BMC 上的路徑", self.err)
 
     # --- 問不到 ---
 
@@ -318,6 +319,12 @@ class RedfishTrace(unittest.TestCase):
     def test_wrong_password(self):
         self.assertEqual(self.trace(BMC_PASSWORD="wrong"), 2)
         self.assertIn("帳號或密碼不對", self.err)
+
+    def test_dbus_fails_but_redfish_has_a_value(self):
+        # 剛好在兩次之間停掉：Redfish 說得出來，D-Bus 已經沒有了
+        self.scene["properties"][HOST] = copy.deepcopy(RECORDED["stop State.Host"]["properties"][HOST])
+        self.assertEqual(self.trace(), 2, self.out)
+        self.assertRegex(self.out, r"問不到 +Systems\.PowerState +Off .*D-Bus：Failed to get property")
 
     def test_ssh_refused(self):
         self.scene["refused"] = True
@@ -345,7 +352,7 @@ class RedfishTrace(unittest.TestCase):
     def test_time_limit_covers_everything(self):
         self.scene["pages"][CHASSIS] = "hang"
         self.assertEqual(self.trace("-t", "2"), 2)
-        self.assertIn(CHASSIS, self.err)
+        self.assertIn(f"2 秒內沒有做完，停在 GET {CHASSIS}", self.err)
         self.assertLess(self.seconds, 6)
         self.scene = {**copy.deepcopy(RECORDED["normal"]), "deaf": 10 ** 6}
         self.assertEqual(self.trace("-t", "2"), 2)

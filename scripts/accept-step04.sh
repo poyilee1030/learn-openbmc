@@ -81,8 +81,7 @@ while read -r property link; do
     raw=${file/github.com/raw.githubusercontent.com}
     text=$(curl -sSfL -m 60 "${raw/\/blob\//\/}" | sed -n "${link##*#L}p")
     [[ $text == *"\"$property\""* ]] || wrong+=" ${link##*/}（$property）"
-done < <("$TRACE" --table | sed -n 's/^\(| `[^`]*` \)\{6\}.*(\(https:[^)]*\)).*/&/p' |
-    awk -F'|' '{gsub(/[` ]/, "", $7); link = $9; gsub(/.*\(|\).*/, "", link); print $7, link}')
+done < <("$TRACE" --table | awk -F'|' '/\/blob\// {gsub(/[` ]/, "", $7); gsub(/.*\(|\).*/, "", $9); print $7, $9}')
 [ $lines -gt 0 ] && [ -z "$wrong" ]
 row "行號" "看了 $lines 行${wrong:+，不對的有$wrong}" $?
 
@@ -116,7 +115,8 @@ while read -r unit page code lost; do
     trace
     [ "$lost" != all ] || lost=$ALL
     echo "| $unit | $page | $CODE$state | ${LOST:-沒有} |"
-    [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $RESULT -eq 2 ]
+    # 其他欄位要照樣相符：一個 daemon 停掉，不能連累別的
+    [ "$CODE" = "$code" ] && [ "$LOST" = "$lost" ] && [ $((SAME + $(wc -w <<< "$LOST"))) -eq "$(wc -w <<< "$ALL")" ]
     ok=$?
     row "停掉 $unit" "回 $CODE，問不到 $(wc -w <<< "$LOST") 個" $ok
     bmc "systemctl start $O.$unit.service"
