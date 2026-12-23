@@ -1,0 +1,51 @@
+name: demo7 8573C
+on:
+  push:
+    branches: [step-7-demo]
+    paths: [.github/workflows/demo7-8573c.yml]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  boots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {contents: read, actions: read}
+    strategy:
+      fail-fast: false
+      matrix: {n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]}
+    steps:
+      - id: cpu
+        run: |
+          lscpu | sed -n 's/^Model name: */@@CPU /p'
+          if lscpu | grep -q 8573C; then echo ok=1 >> $GITHUB_OUTPUT; fi
+      - uses: actions/checkout@v5
+        if: steps.cpu.outputs.ok
+        with: {ref: step-7, persist-credentials: false}
+      - if: steps.cpu.outputs.ok
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 squashfs-tools > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        if: steps.cpu.outputs.ok
+        with: {name: romulus-learn, path: images, run-id: '51385979891', github-token: '${{ github.token }}'}
+      - name: Boot
+        if: steps.cpu.outputs.ok
+        run: |
+          echo "@@CPU $(lscpu | sed -n 's/^Model name: *//p')"
+          cat > /tmp/ask.sh <<'S'
+          b() { timeout 90 sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o PubkeyAuthentication=no root@127.0.0.1 "$@" < /dev/null; }
+          b systemctl show '*' -p Id -p ActiveEnterTimestampMonotonic -p InactiveExitTimestampMonotonic > /tmp/units
+          awk -F= -v RS= '{ delete v; n = split($0, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], x, "="); v[x[1]] = x[2] } if (v["ActiveEnterTimestampMonotonic"] > 0) printf "%.1f %.1f %s\n", v["ActiveEnterTimestampMonotonic"] / 1e6, v["InactiveExitTimestampMonotonic"] / 1e6, v["Id"] }' /tmp/units |
+            grep -E 'service|multi-user' | sort -n | grep -B8 multi-user.target | sed 's/^/@@U /'
+          S
+          for i in 1 2 3 4 5; do
+            if ((i % 2)); then o="romulus romulus-learn"; else o="romulus-learn romulus"; fi
+            for w in $o; do
+              echo "@@BOOT $w $i"
+              scripts/boot-bmc.sh -q ./qemu-system-arm images/$w.static.mtd -- bash /tmp/ask.sh 2>&1 | grep -vE '^(QEMU|SHA|Current|VERSION)' || true
+            done
+          done
