@@ -6,11 +6,11 @@ permissions: {}
 jobs:
   t:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        way: [none, profile, docker]
+        way: [profile, docker]
     steps:
       - run: |
           sudo apt-get update -qq
@@ -23,9 +23,11 @@ jobs:
           sys.path.insert(0, sys.argv[1]+"/bitbake/lib")
           import bb.utils
           u=os.getuid()
+          net=lambda: open("/proc/self/net/dev").read().count(":")
+          before=net()
           try: bb.utils.disable_network()
           except Exception as e: print("exception",e)
-          print("uid",u,"->",os.getuid(), "OK" if u==os.getuid() else "BLOCKED"); print(os.listdir("/sys/class/net"))
+          print("uid",u,"->",os.getuid(), "OK" if u==os.getuid() else "BLOCKED"); print("interfaces",before,"->",net())
           E
           python3 ~/userns.py $PWD
       - if: matrix.way == 'none'
@@ -44,9 +46,7 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
           cd $D && . setup romulus > /dev/null
           bitbake quilt-native 2>&1 | tail -12
-          (bitbake -c devshell quilt-native >/dev/null 2>&1; true) & sleep 1
-          ps axZ | grep -i bitbake | head -5
-          devtool modify quilt-native 2>&1 | tail -8; bitbake quilt-native 2>&1 | tail -4
+          timeout 300 devtool modify quilt-native < /dev/null 2>&1 | tail -8; bitbake quilt-native 2>&1 | tail -4
           sysctl kernel.apparmor_restrict_unprivileged_userns; python3 ~/userns.py $D
           sudo rm /etc/apparmor.d/openbmc-bitbake; sudo apparmor_parser -R /dev/stdin <<< "profile openbmc-bitbake flags=(unconfined) { userns, }" && echo removed
           bitbake -k m4-native 2>&1 | grep -i namespace
@@ -60,7 +60,4 @@ jobs:
           E
           for o in "" "--security-opt seccomp=unconfined" "--security-opt apparmor=unconfined" "--security-opt seccomp=unconfined --security-opt apparmor=unconfined" "--security-opt seccomp=unconfined --security-opt systempaths=unconfined" "--cap-add SYS_ADMIN" "--privileged"; do
             echo "== [$o]"; docker run --rm $o -v $HOME:$HOME -u $(id -u):$(id -g) obmc-build python3 $HOME/userns.py ~/openbmc-lab/openbmc || true
-          done
-          for o in "--security-opt seccomp=unconfined" "--security-opt seccomp=unconfined --security-opt apparmor=unconfined" "--privileged"; do
-            echo "== bitbake [$o]"; docker run --rm $o -v $HOME:$HOME -u $(id -u):$(id -g) -e HOME=$HOME -w ~/openbmc-lab/openbmc obmc-build bash -c '. setup romulus >/dev/null; bitbake quilt-native 2>&1 | tail -12' || true
           done
