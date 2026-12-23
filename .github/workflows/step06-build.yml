@@ -1,0 +1,103 @@
+name: Step 6 build
+
+# 從原始碼編 Romulus。第一次要好幾個小時，之後靠 shared state 快取。
+# 只在手動觸發，或這個檔案改動時才跑。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/step06-build.yml
+
+permissions: {}
+
+concurrency:
+  group: step06-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  romulus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      OPENBMC_COMMIT: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+    steps:
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget \
+            gawk diffstat bzip2 cpio chrpath zstd lz4 > /dev/null
+          sed -n 's/^model name.*: /CPU: /p' /proc/cpuinfo | head -1; nproc; free -g; df -h /
+      - name: Clone
+        # 要完整的 clone：image 的版本號由 git describe 算，淺層的 clone 沒有 tag
+        run: |
+          time git clone -q https://github.com/openbmc/openbmc.git
+          cd openbmc && git checkout -q "$OPENBMC_COMMIT" && git log -1 --format='%H %cs' && git describe --tags; du -sh .
+      - name: AppArmor change from the docs
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Configure
+        run: |
+          mkdir -p ~/bb/sstate
+          cd openbmc && . setup romulus > /dev/null
+          cat > conf/auto.conf <<'CONF'
+          INHERIT += "rm_work"
+          DL_DIR = "/home/runner/bb/downloads"
+          SSTATE_DIR = "/home/runner/bb/sstate"
+          BB_HASHSERVE_DB_DIR = "/home/runner/bb/sstate"
+          CONF
+      - name: Restore shared state
+        # 沒有 Romulus 的快取時，先用 evb-ast2600 的：在電腦上跑的工具兩邊共用
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-${{ github.run_id }}
+          restore-keys: |
+            sstate-romulus-
+            sstate-evb-ast2600-
+      - name: Build
+        run: |
+          cd openbmc && . setup romulus > /dev/null
+          du -sh ~/bb/sstate
+          (while sleep 300; do echo "[disk] $(date +%T) $(df -h --output=used,avail / | tail -1) $(grep -oE 'Running (setscene )?task [0-9]+ of [0-9]+' ~/bitbake.log | tail -1)"; done) & MON=$!
+          START=$SECONDS; rc=0
+          # -k：一個失敗時，其他不相干的照編，快取才存得多。提早停，留時間存快取
+          timeout --signal=INT --kill-after=5m 325m bitbake -k obmc-phosphor-image > ~/bitbake.log 2>&1 || rc=$?
+          kill $MON
+          echo "exit code $rc after $(( (SECONDS - START) / 60 )) minutes"
+          grep "Sstate summary" ~/bitbake.log | tail -1
+          grep -E "^ERROR" ~/bitbake.log | head -20; tail -30 ~/bitbake.log; df -h /; du -sh ~/bb/* tmp
+          ls -l tmp/deploy/images/romulus/ || true
+          mkdir -p ~/record; cp ~/bitbake.log ~/record/; cp -r tmp/buildstats ~/record/ || true
+          exit $rc
+      - name: Save shared state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-${{ github.run_id }}
+      - name: Pack shared state
+        # 快取只有同一個分支看得到，artifact 哪個分支都能拿
+        if: always()
+        run: tar -C ~/bb -cf ~/sstate.tar sstate; ls -l ~/sstate.tar
+      - name: Keep shared state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sstate
+          path: /home/runner/sstate.tar
+          compression-level: 0
+          retention-days: 14
+      - name: Keep the build record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-record
+          path: /home/runner/record
+          retention-days: 90
+      - name: Keep the image
+        uses: actions/upload-artifact@v4
+        with:
+          name: romulus-own
+          path: |
+            openbmc/build/romulus/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd
+            openbmc/build/romulus/tmp/deploy/images/romulus/*.manifest
+          retention-days: 90
