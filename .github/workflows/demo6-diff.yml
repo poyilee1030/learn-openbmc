@@ -1,5 +1,5 @@
 name: diff
-on: { push: { branches: [step-6-demo], paths: [.github/workflows/demo6-diff.yml, v/image-diff] } }
+on: { push: { branches: [step-6-demo], paths: [.github/workflows/demo6-diff.yml, v/image-diff, v/shell.py] } }
 permissions: {}
 jobs:
   d:
@@ -17,6 +17,6 @@ jobs:
         run: |
           sudo apt-get install -y -qq squashfs-tools >/dev/null 2>&1
           mkdir -p t image; cp v/image-diff t/; cp v/known image/known-differences
-          for f in official/*.mtd own/romulus.static.mtd own/romulus-hello.static.mtd; do python3 -c "import sys,struct; d=open(sys.argv[1],'rb').read(); print('@V xattr', sys.argv[1], [hex(x) for x in struct.unpack_from('<8Q', d, 4864*1024+40)])" $f; done
+          python3 v/shell.py
           t/image-diff official/*.mtd own/romulus.static.mtd | grep -v 只差編號 | sed 's/^/@V /'
           echo "@V ---"; t/image-diff own/romulus.static.mtd own/romulus-hello.static.mtd | sed 's/^/@V /'
