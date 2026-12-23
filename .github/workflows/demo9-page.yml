@@ -1,0 +1,30 @@
+name: page9
+on:
+  push:
+    branches: [step-9-demo]
+    paths: [.github/workflows/demo9-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, extra, extra-jenkins]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-9, path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51446103307", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          M=~/openbmc-lab/build/evb-learn.static.mtd; cat ~/openbmc-lab/build/evb-learn.txt; grep -m1 'model name' /proc/cpuinfo
+          case ${{ matrix.what }} in
+            page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            extra*) sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null; meson setup build threshold > /dev/null; meson compile -C build threshold-replay > /dev/null
+                   Q=(); if [ ${{ matrix.what }} = extra-jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=(-q ./qemu-system-arm); fi
+                   cp -r ~/demo/demo .; scripts/boot-bmc.sh -M ast2600-evb "${Q[@]}" $M -- bash demo/k.sh ;;
+          esac
