@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 2：現代 C++ 的門檻判斷函式庫</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.sim{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;padding:.2rem 0 .8rem;font-size:16px}
+.sim input{width:18rem;accent-color:var(--key)}.sim output{font-weight:700;color:var(--key)}
+.new{white-space:nowrap}
+.two h4{margin:.2rem 0 .3rem;font-size:1.08rem}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+
+<header>
+<span class="badge">Step 2</span>
+<h1>同一個函式庫寫兩次，看現代 C++ 多擋下哪些 bug</h1>
+<p class="lead">OpenBMC 的程式都用 C++23 寫。這一章拿一個後面真的會用到的小東西，「溫度超過門檻就警告」，先用 C++98 寫一次，再用 C++23 寫一次，兩版跑同一組測試。重點不是新語法比較短，而是哪些錯從「要靠人記得」變成「編譯器不讓你過」，以及哪些它還是擋不住。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th>小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">2.2</a>、<a href="#s4">2.4</a> 到 <a href="#s6">2.6</a></td><td><code>threshold/modern/</code><span class="new">新增</span></td><td>現代版（C++23）</td></tr>
+<tr><td><a href="#s4">2.4</a> 到 <a href="#s6">2.6</a></td><td><code>threshold/classic/</code><span class="new">新增</span></td><td>經典版（C++98），做一樣的事</td></tr>
+<tr><td><a href="#s2">2.2</a></td><td><code>threshold/examples/replay.cpp</code><span class="new">新增</span></td><td>餵一串溫度，看警告什麼時候開始和解除</td></tr>
+<tr><td><a href="#s3">2.3</a></td><td><code>threshold/tests/</code><span class="new">新增</span></td><td>兩個版本共用的測試</td></tr>
+<tr><td><a href="#s4">2.4</a> 到 <a href="#s6">2.6</a></td><td><code>threshold/bugs/</code><span class="new">新增</span></td><td>14 個小程式，同一個錯各寫一次</td></tr>
+<tr><td><a href="#s7">2.7</a></td><td><code>scripts/accept-step02.sh</code><span class="new">新增</span></td><td>驗收：測試、sanitizer 和 14 個小程式</td></tr>
+<tr><td>—</td><td><code>.clang-format</code><span class="new">新增</span></td><td>OpenBMC 的排版規則</td></tr>
+<tr><td>—</td><td><code>tests/test_accept_step02.py</code>、<code>.github/workflows/step02.yml</code><span class="new">新增</span></td><td>驗收腳本自己的測試，和在 GitHub 上跑的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>把規矩寫進型別，讓編譯器去記。<br>
+<strong>誰和誰互動：</strong>呼叫的人給設定和讀值，<code>Monitor</code> 在警告狀態改變時通知他。<br>
+<strong>這一步不做：</strong>不碰 D-Bus（Step 5），也不讀真的感測器（Step 8）。整章都在你的電腦上跑，不用開 BMC。</div>
+</header>
+
+<h2 id="s1">2.1 為什麼拿「溫度門檻」來練現代 C++</h2>
+<p>因為 OpenBMC 真的有這段程式。<code>dbus-sensors</code> 每讀到一個溫度，就和設定的門檻比，決定要不要警告。這個函式庫照它的規則寫，Step 9 會拿同一段溫度餵給兩邊，比較判斷是否相同。</p>
+<figure class="fig">
+<svg viewBox="0 0 900 270" role="img" aria-label="一份設定先被 parseThreshold 讀成 Threshold，放進 Monitor。之後每個讀值經過 update 和 nextState，狀態有變才呼叫 callback">
+<defs><marker id="b1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-sm" x="14" y="24">開始時做一次</text><text class="s-sm" x="14" y="152">每個讀值做一次</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="192" y1="68" x2="228" y2="68" marker-end="url(#b1)"/><line x1="442" y1="68" x2="478" y2="68" marker-end="url(#b1)"/><path d="M590,104 V160" marker-end="url(#b1)"/><line x1="192" y1="200" x2="228" y2="200" marker-end="url(#b1)"/><line x1="442" y1="200" x2="478" y2="200" marker-end="url(#b1)"/><line x1="702" y1="200" x2="728" y2="200" marker-end="url(#b1)"/></g>
+<rect x="14" y="34" width="176" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="102" y="64" text-anchor="middle" font-weight="700">設定</text><text class="s-sm" x="102" y="86" text-anchor="middle">之後來自 entity-manager</text>
+<a href="#s6"><rect x="232" y="34" width="208" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="336" y="60" text-anchor="middle">parseThreshold()</text><text class="s-sm" x="336" y="84" text-anchor="middle">threshold.cpp 第 89 行起</text></a>
+<a href="#s4"><rect x="482" y="34" width="218" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="591" y="60" text-anchor="middle">makeMonitor()</text><text class="s-sm" x="591" y="84" text-anchor="middle">全部都對，才做出 Monitor</text></a>
+<text class="s-sm" x="602" y="138">它記著每個警告現在的狀態</text>
+<rect x="14" y="164" width="176" height="70" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="102" y="194" text-anchor="middle" font-weight="700">讀值，例如 81.5</text><text class="s-sm" x="102" y="216" text-anchor="middle">之後來自感測器</text>
+<a href="#s2"><rect x="232" y="164" width="208" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="336" y="190" text-anchor="middle">nextState()</text><text class="s-sm" x="336" y="214" text-anchor="middle">threshold.hpp 第 57 行起</text></a>
+<rect x="482" y="164" width="218" height="70" rx="10" class="s-box b-pc"/><text class="s-lbl" x="591" y="194" text-anchor="middle" font-weight="700">狀態和上次一樣？</text><text class="s-sm" x="591" y="216" text-anchor="middle">一樣就結束</text>
+<a href="#s5"><rect x="732" y="164" width="156" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="810" y="190" text-anchor="middle">callback</text><text class="s-sm" x="810" y="214" text-anchor="middle">之後改成送 D-Bus</text></a>
+</svg>
+<figcaption>圖 2.1 — 一個讀值的旅程。只有狀態改變時才通知，所以溫度一直是 85 度也只會收到一次警告。藍框是這一步寫的，可以點，會跳到講它的地方。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table>
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>dbus-sensors</td><td>OpenBMC 裡讀感測器的一組服務，把數值和警告放上 D-Bus（程式之間傳訊息的管道，Step 4 會講）</td><td>判斷規則的來源</td></tr>
+<tr><td>entity-manager</td><td>OpenBMC 裡用 JSON 描述板子上有什麼的服務</td><td>設定的欄位名稱照它的</td></tr>
+<tr><td>hysteresis</td><td>遲滯。警告之後，要退回多遠才算恢復正常</td><td><a href="#s2">2.2</a> 的主角</td></tr>
+<tr><td>callback</td><td>你交給別人、等事情發生時被呼叫的函式。像 Qt 的 slot</td><td>警告改變時的通知</td></tr>
+<tr><td>C++98、C++23</td><td>C++ 標準的年份。中間最大的一次改變是 C++11</td><td>兩個版本各用的標準</td></tr>
+<tr><td>Meson</td><td>編譯用的工具，地位像 <code>qmake</code> 或 CMake。OpenBMC 的 C++ 專案都用它</td><td>編譯函式庫和測試</td></tr>
+<tr><td>GoogleTest</td><td>C++ 的單元測試工具，地位像 Qt Test</td><td>跑測試</td></tr>
+<tr><td>sanitizer</td><td>編譯時加的檢查，程式跑到有問題的那一行就停下來說明。ASan 查記憶體，UBSan 查未定義行為（標準沒規定結果的寫法，什麼都可能發生）</td><td>找出「看起來正常」的 bug</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">2.2 hysteresis：讓警告不會一直跳</h2>
+<h3>先跑一次：同一串溫度，有和沒有 hysteresis</h3>
+<p>安裝工具，編譯小程式 <code>threshold-replay</code>。如果還沒有這個 repo，先照 <a href="step01.html#s3">Step 1</a> 抓下來。之後的指令都在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>sudo apt install g++ meson libgtest-dev</pre></div>
+<div class="cmd"><pre>meson setup build threshold
+meson compile -C build threshold-replay</pre></div>
+<p>準備一串在 80 度附近抖動的溫度，用門檻 80 跑兩次，只差 hysteresis：</p>
+<div class="cmd"><pre>printf '%s\n' 79.8 80.1 79.7 80.2 79.9 80.0 79.6 77.5 &gt; /tmp/noisy.txt
+build/threshold-replay 80 2 &lt; /tmp/noisy.txt
+build/threshold-replay 80 0 &lt; /tmp/noisy.txt</pre></div>
+<div class="two">
+<div class="out"><span class="cap">輸出：hysteresis 是 2</span><pre>  79.8
+  80.1  WarningAlarmHigh 開始 <b class="n">1</b>
+  79.7 <b class="n">2</b>
+  80.2
+  79.9
+  80.0
+  79.6
+  77.5  WarningAlarmHigh 解除 <b class="n">3</b>
+共 2 個事件</pre></div>
+<div class="out"><span class="cap">輸出：hysteresis 是 0</span><pre>  79.8
+  80.1  WarningAlarmHigh 開始 <b class="n">1</b>
+  79.7  WarningAlarmHigh 解除
+  80.2  WarningAlarmHigh 開始
+  79.9  WarningAlarmHigh 解除
+  80.0  WarningAlarmHigh 開始
+  79.6  WarningAlarmHigh 解除
+  77.5
+共 6 個事件 <b class="n">4</b></pre></div>
+</div>
+<ol class="read">
+<li><b class="n">1</b><span>到 80 度，警告開始。兩邊一樣，hysteresis 不影響什麼時候開始。</span></li>
+<li><b class="n">2</b><span>退到 79.7。80 減 2 是 78，還沒退到那裡，所以不解除。</span></li>
+<li><b class="n">3</b><span>低於 78，才解除。</span></li>
+<li><b class="n">4</b><span>沒有 hysteresis，每抖一次就換一次狀態。8 個讀值有 <strong class="warn">6 個事件</strong>，真正發生的事只有一件。</span></li>
+</ol>
+
+<h3>自己拉拉看：hysteresis 要多大才夠</h3>
+<figure class="fig">
+<div class="sim"><label for="hy">hysteresis</label><input id="hy" type="range" min="0" max="5" step="0.5" value="2"><output id="hyv" for="hy">2.0 度，2 個事件</output><span style="color:var(--mute)">模擬：溫度是編的，判斷規則和程式相同</span></div>
+<svg viewBox="0 0 900 262" role="img" aria-label="一串在 80 度附近抖動的溫度。hysteresis 是 2 度時，警告是連續的一段">
+<rect id="simband" x="60" y="80" width="820" height="30" fill="#ffd86b" fill-opacity=".18"/>
+<line x1="60" y1="80" x2="880" y2="80" stroke="#ff7088" stroke-width="2"/>
+<g stroke="#33466e"><line x1="60" y1="20" x2="60" y2="200"/><line x1="60" y1="200" x2="880" y2="200"/></g>
+<text class="s-mono" x="50" y="84" text-anchor="end">80</text><text class="s-mono" x="50" y="144" text-anchor="end">76</text><text class="s-mono" x="50" y="24" text-anchor="end">84</text><text class="s-mono" x="50" y="204" text-anchor="end">72</text>
+<polyline points="75.8,170.0 107.3,147.5 138.8,125.0 170.4,104.0 201.9,90.5 233.5,77.0 265.0,86.0 296.5,72.5 328.1,83.0 359.6,78.5 391.2,92.0 422.7,69.5 454.2,56.0 485.8,66.5 517.3,87.5 548.8,75.5 580.4,93.5 611.9,80.0 643.5,96.5 675.0,84.5 706.5,107.0 738.1,116.0 769.6,128.0 801.2,141.5 832.7,161.0 864.2,173.0" fill="none" stroke="#a9b7d6" stroke-width="2"/>
+<g fill="#e9eefb"><circle cx="75.8" cy="170.0" r="3.5"/><circle cx="107.3" cy="147.5" r="3.5"/><circle cx="138.8" cy="125.0" r="3.5"/><circle cx="170.4" cy="104.0" r="3.5"/><circle cx="201.9" cy="90.5" r="3.5"/><circle cx="233.5" cy="77.0" r="3.5"/><circle cx="265.0" cy="86.0" r="3.5"/><circle cx="296.5" cy="72.5" r="3.5"/><circle cx="328.1" cy="83.0" r="3.5"/><circle cx="359.6" cy="78.5" r="3.5"/><circle cx="391.2" cy="92.0" r="3.5"/><circle cx="422.7" cy="69.5" r="3.5"/><circle cx="454.2" cy="56.0" r="3.5"/><circle cx="485.8" cy="66.5" r="3.5"/><circle cx="517.3" cy="87.5" r="3.5"/><circle cx="548.8" cy="75.5" r="3.5"/><circle cx="580.4" cy="93.5" r="3.5"/><circle cx="611.9" cy="80.0" r="3.5"/><circle cx="643.5" cy="96.5" r="3.5"/><circle cx="675.0" cy="84.5" r="3.5"/><circle cx="706.5" cy="107.0" r="3.5"/><circle cx="738.1" cy="116.0" r="3.5"/><circle cx="769.6" cy="128.0" r="3.5"/><circle cx="801.2" cy="141.5" r="3.5"/><circle cx="832.7" cy="161.0" r="3.5"/><circle cx="864.2" cy="173.0" r="3.5"/></g>
+<text class="s-lbl" x="50" y="240" text-anchor="end">警告</text><path id="simbar" d="M217.7,222h31.6v26h-31.6zM249.2,222h31.6v26h-31.6zM280.8,222h31.6v26h-31.6zM312.3,222h31.6v26h-31.6zM343.8,222h31.6v26h-31.6zM375.4,222h31.6v26h-31.6zM406.9,222h31.6v26h-31.6zM438.5,222h31.6v26h-31.6zM470.0,222h31.6v26h-31.6zM501.5,222h31.6v26h-31.6zM533.1,222h31.6v26h-31.6zM564.6,222h31.6v26h-31.6zM596.2,222h31.6v26h-31.6zM627.7,222h31.6v26h-31.6zM659.2,222h31.6v26h-31.6zM690.8,222h31.6v26h-31.6z" fill="#ff7088"/>
+</svg>
+<figcaption>圖 2.2 — 灰線是溫度，紅線是門檻 80 度，黃色區域是「維持原狀」的範圍，下面的長條是警告。拉到 0 會看到警告碎成很多段。拉太大也不好：溫度早就降下來了，警告卻遲遲不解除。</figcaption>
+</figure>
+
+<h3>判斷規則只有一個函式</h3>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.hpp:57–83</code> — 目前的狀態加一個讀值，算出新的狀態</div><pre data-src="threshold/modern/threshold.hpp" data-a="57" data-b="83"><span class="l" data-n="57">constexpr bool nextState(const Threshold&amp; threshold, bool asserted,</span><span class="l" data-n="58">                         double reading)</span><span class="l" data-n="59">{</span><span class="l" data-n="60">    if (threshold.direction == Direction::high)</span><span class="l" data-n="61">    {</span><span class="l hl" data-n="62">        if (reading &gt;= threshold.value)</span><span class="l" data-n="63">        {</span><span class="l" data-n="64">            return true;</span><span class="l" data-n="65">        }</span><span class="l hl" data-n="66">        if (reading &lt; threshold.value - threshold.hysteresis)</span><span class="l" data-n="67">        {</span><span class="l" data-n="68">            return false;</span><span class="l" data-n="69">        }</span><span class="l" data-n="70">    }</span><span class="l" data-n="71">    else</span><span class="l" data-n="72">    {</span><span class="l" data-n="73">        if (reading &lt;= threshold.value)</span><span class="l" data-n="74">        {</span><span class="l" data-n="75">            return true;</span><span class="l" data-n="76">        }</span><span class="l" data-n="77">        if (reading &gt; threshold.value + threshold.hysteresis)</span><span class="l" data-n="78">        {</span><span class="l" data-n="79">            return false;</span><span class="l" data-n="80">        }</span><span class="l" data-n="81">    }</span><span class="l hl" data-n="82">    return asserted;</span><span class="l" data-n="83">}</span></pre></figure>
+<table>
+<thead><tr><th>讀值在哪裡（上限 80，hysteresis 2）</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>80 以上，包含 80</td><td class="warn">警告</td></tr>
+<tr><td>78 到 80，包含 78</td><td>維持原狀</td></tr>
+<tr><td>低於 78</td><td class="good">解除</td></tr>
+<tr><td>讀不到（<code>NaN</code>）</td><td>維持原狀。<code>NaN</code> 和任何數字比都是 <code>false</code>，兩個 <code>if</code> 都不成立</td></tr>
+</tbody></table>
+<p>下限的方向全部相反：太低時警告，升回去超過 hysteresis 才解除。</p>
+
+<h3>constexpr：規則改壞了，編譯就不會過</h3>
+<p>函式前面的 <code>constexpr</code> 代表「參數在編譯時就知道的話，編譯器可以當場算」。配上 <code>static_assert</code>（條件不成立就編譯失敗），最重要的三個邊界就寫在程式旁邊：</p>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:22–28</code> — 三個邊界，編譯時檢查</div><pre data-src="threshold/modern/threshold.cpp" data-a="22" data-b="28"><span class="l" data-n="22">constexpr Threshold example{.severity = Severity::warning,</span><span class="l" data-n="23">                            .direction = Direction::high,</span><span class="l" data-n="24">                            .value = 80,</span><span class="l" data-n="25">                            .hysteresis = 2};</span><span class="l hl" data-n="26">static_assert(nextState(example, false, 80)); <span class="c">// 剛好到就警告</span></span><span class="l hl" data-n="27">static_assert(nextState(example, true, 78));  <span class="c">// 剛好 78 還沒解除</span></span><span class="l hl" data-n="28">static_assert(!nextState(example, true, 77)); <span class="c">// 再低才解除</span></span></pre></figure>
+<p>試著把 <code>&gt;=</code> 改成 <code>&gt;</code>，這種錯平常要等到溫度剛好是 80 度才會發現：</p>
+<div class="cmd"><pre>sed -i 's/reading &gt;= threshold.value/reading &gt; threshold.value/' threshold/modern/threshold.hpp
+meson compile -C build threshold-replay
+git checkout threshold/modern/threshold.hpp</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留錯誤那幾行）</span><pre>../threshold/modern/threshold.cpp:26:24: error: static assertion failed
+   26 | static_assert(nextState(example, false, 80)); // 剛好到就警告
+      |               ~~~~~~~~~^~~~~~~~~~~~~~~~~~~~</pre></div>
+
+<h3>和 dbus-sensors 不一樣的地方</h3>
+<p>上限和下限的比法照抄它的 <a href="https://github.com/openbmc/dbus-sensors/blob/master/src/Thresholds.cpp">Thresholds.cpp</a>。設定有問題時的做法不同，這裡比較嚴格：</p>
+<table>
+<thead><tr><th>情況</th><th>這個函式庫</th><th>dbus-sensors（<code>9cbe163</code>）</th></tr></thead>
+<tbody>
+<tr><td>沒寫 <code>Hysteresis</code></td><td>當成 0</td><td>用感測器量程的 1%，例如 0 到 100 度就是 1 度</td></tr>
+<tr><td>同一個警告設了兩個門檻</td><td>拒絕</td><td>兩個都收，都寫到同一個警告上</td></tr>
+<tr><td>其中一份設定看不懂</td><td>全部拒絕</td><td>不認得的等級或方向，跳過那一份；少了欄位，就停在那裡並回報錯誤</td></tr>
+</tbody></table>
+<p>右欄是讀原始碼得到的，還沒有在 BMC 上跑過。Step 9 會實際對照。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">感測器的門檻為什麼要設 hysteresis？設多大？</p>
+<p>讀值會抖，停在門檻附近時，警告會一直開開關關，灌爆事件紀錄。hysteresis 讓警告馬上開始，但要退回一段距離才解除。我用 8 個讀值試過，沒有它是 6 個事件，設 2 度之後是 2 個。大小要比雜訊大；代價是解除會變慢，所以也不能一直加大。</p></div>
+
+<h2 id="s3">2.3 同一組測試，跑在兩個版本上</h2>
+<h3>先跑一次：編譯兩個版本，跑全部測試</h3>
+<div class="cmd"><pre>meson compile -C build
+build/threshold-test --gtest_brief=1</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略編譯的過程）</span><pre>[==========] 43 tests from 2 test suites ran. (41 ms total)
+[  PASSED  ] 43 tests.</pre></div>
+<p>只挑名稱裡有 <code>InsideHysteresis</code> 的，看得到每一條在兩個版本上各跑一次：</p>
+<div class="cmd"><pre>build/threshold-test --gtest_filter='*InsideHysteresis*'</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略開頭和結尾）</span><pre>[ RUN      ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/classic
+[       OK ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/classic (0 ms)
+[ RUN      ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/modern
+[       OK ] Both/ThresholdTest.HighStaysAssertedInsideHysteresis/modern (0 ms)
+[ RUN      ] Both/ThresholdTest.LowStaysAssertedInsideHysteresis/classic
+[       OK ] Both/ThresholdTest.LowStaysAssertedInsideHysteresis/classic (0 ms)
+[ RUN      ] Both/ThresholdTest.LowStaysAssertedInsideHysteresis/modern
+[       OK ] Both/ThresholdTest.LowStaysAssertedInsideHysteresis/modern (0 ms)</pre></div>
+
+<h3>測試不知道自己在測哪一版</h3>
+<p>兩版對外的樣子完全不同。同樣是「建立一個 Monitor」：</p>
+<figure class="code"><div class="cap"><code>threshold/classic/threshold.hpp:133–134</code> — 經典版：指標、數量、void*，回傳的要自己 delete</div><pre data-src="threshold/classic/threshold.hpp" data-a="133" data-b="134"><span class="l" data-n="133">Monitor* createMonitor(const Config* configs, size_t count, Callback callback,</span><span class="l" data-n="134">                       void* context);</span></pre></figure>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.hpp:133–134</code> — 現代版：型別自己說明一切</div><pre data-src="threshold/modern/threshold.hpp" data-a="133" data-b="134"><span class="l" data-n="133">std::unique_ptr&lt;Monitor&gt; makeMonitor(const std::vector&lt;Config&gt;&amp; configs,</span><span class="l" data-n="134">                                     Monitor::Callback callback);</span></pre></figure>
+<p>測試如果直接呼叫其中一版，換一版就要改測試，也就證明不了「行為沒變」。所以中間多一層：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 220" role="img" aria-label="測試只認得 subject.hpp 的共同介面，底下兩個轉接檔分別接到經典版和現代版">
+<defs><marker id="b3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="222" y1="110" x2="258" y2="110" marker-end="url(#b3)"/><path d="M470,96 L508,62" marker-end="url(#b3)"/><path d="M470,124 L508,158" marker-end="url(#b3)"/><line x1="702" y1="55" x2="728" y2="55" marker-end="url(#b3)"/><line x1="702" y1="165" x2="728" y2="165" marker-end="url(#b3)"/></g>
+<rect x="12" y="70" width="208" height="80" rx="10" class="s-box b-pc"/><text class="s-key" x="116" y="102" text-anchor="middle">threshold_test.cpp</text><text class="s-sm" x="116" y="126" text-anchor="middle">21 條規格，寫第二版時沒改過</text>
+<rect x="262" y="70" width="208" height="80" rx="10" class="s-box b-pc"/><text class="s-key" x="366" y="102" text-anchor="middle">subject.hpp</text><text class="s-sm" x="366" y="126" text-anchor="middle">兩版共用的介面</text>
+<rect x="512" y="20" width="188" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="606" y="50" text-anchor="middle">subject_classic.cpp</text><text class="s-sm" x="606" y="72" text-anchor="middle">轉成指標和陣列</text>
+<rect x="512" y="130" width="188" height="70" rx="10" class="s-box b-pc"/><text class="s-key" x="606" y="160" text-anchor="middle">subject_modern.cpp</text><text class="s-sm" x="606" y="182" text-anchor="middle">幾乎直接交過去</text>
+<rect x="732" y="20" width="156" height="70" rx="10" class="s-box b-pc"/><text class="s-lbl" x="810" y="60" text-anchor="middle" font-weight="700">經典版</text>
+<rect x="732" y="130" width="156" height="70" rx="10" class="s-box b-pc"/><text class="s-lbl" x="810" y="170" text-anchor="middle" font-weight="700">現代版</text>
+</svg>
+<figcaption>圖 2.3 — 這種「把一種介面轉成另一種」的中間層叫 adapter。寫好經典版之後再寫現代版，左邊那個檔案一行都沒動。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>threshold/tests/threshold_test.cpp:85–90</code> — 一條規格：設定、讀值、應該發生的事件</div><pre data-src="threshold/tests/threshold_test.cpp" data-a="85" data-b="90"><span class="l" data-n="85">TEST_P(ThresholdTest, HighStaysAssertedInsideHysteresis)</span><span class="l" data-n="86">{</span><span class="l" data-n="87">    <span class="c">// 80 - 2 = 78。剛好 78 還不算離開，要更低才解除</span></span><span class="l hl" data-n="88">    EXPECT_EQ(feed({high(80, 2)}, {81, 79, 78}),</span><span class="l" data-n="89">              (Events{{"WarningAlarmHigh", true, 81}}));</span><span class="l" data-n="90">}</span></pre></figure>
+<p><code>TEST_P</code> 的 P 是 parameterized，同一條測試換不同的參數各跑一次，這裡的參數就是版本。</p>
+<h3>規格想不到的情況，讓兩版互相對照</h3>
+<p>人寫的測試只會測到人想得到的情況。所以另外有一條：產生十萬個隨機讀值，偶爾夾一個 <code>NaN</code>，兩版從頭到尾的事件要一模一樣。這次有 7,548 個事件，全部相同。隨機的種子是固定的，所以每次都是同一串。</p>
+<p>它抓不到兩版犯同一個錯，那要靠前面的 21 條規格，它們是照 dbus-sensors 的規則寫的。</p>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你要重寫一段舊程式，怎麼確定行為沒有變？</p>
+<p>先替舊版補測試，而且測試只碰共同的介面，不碰內部。重寫後同一份測試一行不改就要過。再把大量隨機輸入同時餵給兩版，比較輸出，補上我沒想到的情況。我在這裡用十萬個讀值比過。邊界是兩版有同樣的錯時看不出來，所以規格要從外面的來源寫，不能照著舊程式抄。</p></div>
+
+<h2 id="s4">2.4 記憶體由誰還：從「記得 delete」到「不用記得」</h2>
+<div class="box"><h4>讀節錄之前：現代版用到的新寫法</h4>
+<table>
+<thead><tr><th>寫法</th><th>意思</th><th>以前怎麼寫</th></tr></thead>
+<tbody>
+<tr><td><code>auto x = f();</code></td><td>型別由編譯器從右邊推出來。型別還是固定的，只是不用你打</td><td>把完整的型別寫出來</td></tr>
+<tr><td><code>for (const auto&amp; c : configs)</code></td><td>逐一走過容器。<code>&amp;</code> 代表不複製</td><td>用索引或 iterator，或 Qt 的 <code>foreach</code></td></tr>
+<tr><td><code>enum class</code></td><td>名稱要寫全名，例如 <code>Severity::warning</code>，也不會自己變成整數</td><td><code>enum</code>，名稱要自己加字首避免撞名</td></tr>
+<tr><td><code>{.value = 80}</code></td><td>指名初始化。兩個都是 <code>double</code> 的欄位不會填反</td><td>照順序填，或逐行指定</td></tr>
+<tr><td><code>auto&amp; [a, b] = alarm;</code></td><td>structured binding：把成員拆開，直接取名字</td><td><code>alarm.threshold</code>、<code>alarm.asserted</code></td></tr>
+<tr><td><code>= delete</code></td><td>禁止這個函式。用了就編譯失敗</td><td>宣告成 <code>private</code> 不實作，或 <code>Q_DISABLE_COPY</code></td></tr>
+<tr><td><code>std::move(x)</code></td><td>「<code>x</code> 我不用了，裡面的東西可以搬走」。它本身不搬任何東西，只是允許別人搬</td><td>複製一份，或傳指標</td></tr>
+</tbody></table></div>
+
+<h3>先跑一次：複製和漏還，各用兩種寫法犯錯</h3>
+<p>先定義一個小指令，編譯並執行 <code>bugs/</code> 裡的程式。它只在這個終端機有效，換一個就要再貼一次：</p>
+<div class="cmd"><pre>try_bug() {
+  g++ -std=c++23 -g -fsanitize=address,undefined -Ithreshold \
+    threshold/bugs/$1.cpp -o /tmp/bug &amp;&amp; /tmp/bug
+}</pre></div>
+<div class="cmd"><pre>try_bug copy/classic</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略呼叫堆疊的其他行）</span><pre>==2462==ERROR: AddressSanitizer: attempting double-free on 0x502000000010 in thread T0: <b class="n">1</b>
+    #2 0x557e2ac75394 in main threshold/bugs/copy/classic.cpp:18
+freed by thread T0 here:
+    #2 0x557e2ac75388 in main threshold/bugs/copy/classic.cpp:18</pre></div>
+<div class="cmd"><pre>try_bug copy/modern</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留錯誤那一行，太長所以斷成兩行）</span><pre>threshold/bugs/copy/modern.cpp:10:42: error: use of deleted function
+    ‘threshold::modern::Monitor::Monitor(const threshold::modern::Monitor&amp;)’ <b class="n">2</b></pre></div>
+<div class="cmd"><pre>try_bug leak/classic</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略呼叫堆疊的其他行）</span><pre>==2470==ERROR: LeakSanitizer: detected memory leaks <b class="n">3</b>
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #1 0x558c56e3f1c3 in createMonitor(bool) threshold/bugs/leak/classic.cpp:11</pre></div>
+<div class="cmd"><pre>try_bug leak/modern</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>沒有東西要記得 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>同一塊記憶體還了兩次。編譯沒有任何警告，要跑到、而且開著 ASan 才會這麼清楚地停下來。</span></li>
+<li><b class="n">2</b><span>現代版連編譯都不會過。它直接說「你用了被禁止的函式」。</span></li>
+<li><b class="n">3</b><span>32 個 byte 沒有還。BMC 常常好幾個月不關機，每次漏一點也會累積。</span></li>
+<li><b class="n">4</b><span>同一個位置提早離開，<strong class="good">什麼都不用做</strong>。</span></li>
+</ol>
+
+<h3>指標可以抄，擁有權不能抄</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 236" role="img" aria-label="左邊兩個物件的原始指標指到同一塊記憶體，離開時各還一次。右邊 unique_ptr 只能搬，搬走後原本的變成空的">
+<defs><marker id="b4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#ff7088"/></marker><marker id="b4g" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#9be15d"/></marker></defs>
+<text class="s-lbl" x="14" y="26" font-weight="700">原始指標：複製只抄了位址</text>
+<rect x="14" y="44" width="170" height="54" rx="10" class="s-box b-pc"/><text class="s-key" x="99" y="76" text-anchor="middle">first.alarms</text>
+<rect x="14" y="130" width="170" height="54" rx="10" class="s-box b-pc"/><text class="s-key" x="99" y="162" text-anchor="middle">second.alarms</text>
+<rect x="284" y="86" width="130" height="56" rx="10" class="s-box b-bad"/><text class="s-lbl" x="349" y="119" text-anchor="middle">同一塊記憶體</text>
+<g stroke="#ff7088" stroke-width="2"><line x1="186" y1="74" x2="280" y2="104" marker-end="url(#b4)"/><line x1="186" y1="154" x2="280" y2="124" marker-end="url(#b4)"/></g>
+<text class="s-sm" x="14" y="216">離開時兩邊各 delete[] 一次，第二次就出事</text>
+<line x1="452" y1="20" x2="452" y2="220" stroke="#33466e"/>
+<text class="s-lbl" x="484" y="26" font-weight="700">unique_ptr：只能搬，不能抄</text>
+<rect x="484" y="44" width="170" height="54" rx="10" class="s-box" stroke-dasharray="6 5"/><text class="s-key" x="569" y="68" text-anchor="middle">a</text><text class="s-sm" x="569" y="88" text-anchor="middle">搬走之後是空的</text>
+<rect x="484" y="130" width="170" height="54" rx="10" class="s-box b-ok"/><text class="s-key" x="569" y="162" text-anchor="middle">b = std::move(a)</text>
+<rect x="754" y="129" width="130" height="56" rx="10" class="s-box b-ok"/><text class="s-lbl" x="819" y="162" text-anchor="middle">那塊記憶體</text>
+<g stroke="#9be15d" stroke-width="2"><line x1="656" y1="157" x2="750" y2="157" marker-end="url(#b4g)"/><line x1="569" y1="100" x2="569" y2="126" marker-end="url(#b4g)"/></g>
+<text class="s-sm" x="484" y="216">任何時候都只有一個主人，主人離開時還一次</text>
+</svg>
+<figcaption>圖 2.4 — 兩邊的差別不在記憶體，在「誰負責還」有沒有寫進型別裡。</figcaption>
+</figure>
+<p>這個想法叫 <strong class="kw">RAII</strong>：資源綁在物件上，物件離開範圍時由解構子還。你在 Qt 用 <code>QMutexLocker</code>，就是 RAII。現代 C++ 只是把記憶體也這樣管。</p>
+
+<h3>經典版每一條提早離開的路，都要記得還</h3>
+<figure class="code"><div class="cap"><code>threshold/classic/threshold.cpp:197–220</code> — createMonitor()：兩個 delete，少一個就漏</div><pre data-src="threshold/classic/threshold.cpp" data-a="197" data-b="220"><span class="l" data-n="197">    Monitor* monitor = new Monitor(count, callback, context);</span><span class="l" data-n="198">    for (size_t i = 0; i &lt; count; ++i)</span><span class="l" data-n="199">    {</span><span class="l" data-n="200">        Threshold threshold;</span><span class="l" data-n="201">        if (!parseThreshold(configs[i], &amp;threshold))</span><span class="l" data-n="202">        {</span><span class="l hl" data-n="203">            delete monitor; <span class="c">// 每一條提早離開的路都要記得</span></span><span class="l" data-n="204">            return NULL;</span><span class="l" data-n="205">        }</span><span class="l" data-n="206">        <span class="c">// 同一個警告只能有一個門檻，不然會一個說有、一個說沒有</span></span><span class="l" data-n="207">        for (size_t j = 0; j &lt; i; ++j)</span><span class="l" data-n="208">        {</span><span class="l" data-n="209">            const Threshold&amp; other = monitor-&gt;alarms[j].threshold;</span><span class="l" data-n="210">            if (other.severity == threshold.severity &amp;&amp;</span><span class="l" data-n="211">                other.direction == threshold.direction)</span><span class="l" data-n="212">            {</span><span class="l hl" data-n="213">                delete monitor; <span class="c">// 這裡也是</span></span><span class="l" data-n="214">                return NULL;</span><span class="l" data-n="215">            }</span><span class="l" data-n="216">        }</span><span class="l" data-n="217">        monitor-&gt;alarms[i].threshold = threshold;</span><span class="l" data-n="218">        monitor-&gt;alarms[i].asserted = false;</span><span class="l" data-n="219">    }</span><span class="l" data-n="220">    return monitor;</span></pre></figure>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:180–199</code> — makeMonitor()：同樣兩條提早離開的路，沒有東西要還</div><pre data-src="threshold/modern/threshold.cpp" data-a="180" data-b="199"><span class="l" data-n="180">    std::vector&lt;Threshold&gt; thresholds;</span><span class="l" data-n="181">    for (const auto&amp; config : configs)</span><span class="l" data-n="182">    {</span><span class="l" data-n="183">        const auto threshold = parseThreshold(config);</span><span class="l" data-n="184">        if (!threshold)</span><span class="l" data-n="185">        {</span><span class="l hl" data-n="186">            return nullptr; <span class="c">// thresholds 會自己清掉，不用記得做什麼</span></span><span class="l" data-n="187">        }</span><span class="l" data-n="188">        <span class="c">// 同一個警告只能有一個門檻，不然會一個說有、一個說沒有。</span></span><span class="l" data-n="189">        <span class="c">// [&amp;] 用參考抓外面的變數。any_of 用完就丟，所以這裡是安全的</span></span><span class="l" data-n="190">        if (std::ranges::any_of(thresholds, [&amp;](const Threshold&amp; other) {</span><span class="l" data-n="191">                return other.severity == threshold-&gt;severity &amp;&amp;</span><span class="l" data-n="192">                       other.direction == threshold-&gt;direction;</span><span class="l" data-n="193">            }))</span><span class="l" data-n="194">        {</span><span class="l hl" data-n="195">            return nullptr;</span><span class="l" data-n="196">        }</span><span class="l" data-n="197">        thresholds.push_back(*threshold);</span><span class="l" data-n="198">    }</span><span class="l hl" data-n="199">    return std::make_unique&lt;Monitor&gt;(thresholds, std::move(callback));</span></pre></figure>
+<p>第二個 <code>return nullptr</code> 上面的 <code>[&amp;](...) { ... }</code> 是 lambda，<a href="#s5">下一節</a>會講。</p>
+<table>
+<thead><tr><th>要表達的事</th><th>用什麼</th><th>Qt 裡類似的</th></tr></thead>
+<tbody>
+<tr><td>一串東西，由我擁有</td><td><code>std::vector</code>。優先用它，大多時候不需要指標</td><td><code>QVector</code></td></tr>
+<tr><td>一個東西，只有一個主人</td><td><code>std::unique_ptr</code>，用 <code>std::make_unique</code> 建立</td><td><code>QScopedPointer</code>，但 <code>unique_ptr</code> 可以交給別人</td></tr>
+<tr><td>一個東西，好幾個人一起擁有</td><td><code>std::shared_ptr</code>，最後一個離開的人還</td><td><code>QSharedPointer</code></td></tr>
+<tr><td>我只是看看，它不見了要讓我知道</td><td><code>std::weak_ptr</code>，見 <a href="#s5">2.5</a></td><td><code>QWeakPointer</code>、<code>QPointer</code></td></tr>
+<tr><td>我只是看看，它一定比我活得久</td><td>參考 <code>&amp;</code>，或一般的指標</td><td>一般的指標</td></tr>
+</tbody></table>
+
+<h3>為什麼 makeMonitor() 回傳 unique_ptr，不直接回傳 Monitor</h3>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>可以複製嗎</td><td>成員都會自己清理，複製不會出錯，但一顆感測器有兩個 <code>Monitor</code>，每個事件就通知兩次。所以寫 <code>= delete</code> 禁止</td></tr>
+<tr><td>可以搬嗎</td><td>也不行。別人可能記著它的位址，搬走之後那個位址就錯了。禁止複製之後，編譯器也不會再產生搬移的版本</td></tr>
+<tr><td>失敗怎麼表示</td><td>空的 <code>unique_ptr</code></td></tr>
+</tbody></table>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q"><code>unique_ptr</code> 和 <code>shared_ptr</code> 怎麼選？</p>
+<p>預設用 <code>unique_ptr</code>，它說明只有一個主人，大小也和原始指標一樣。真的有好幾個人要一起擁有，而且說不準誰最後離開，才用 <code>shared_ptr</code>。它的代價是要維護計數，而且互相擁有時永遠不會還。只是要用一下、不擁有的函式，參數就收參考，不要收智慧指標。</p></div>
+
+<h2 id="s5">2.5 callback 的資料怎麼帶，又能活多久</h2>
+<h3>先跑一次：void* 轉錯型別，沒有人會說話</h3>
+<div class="cmd"><pre>try_bug callback/classic
+try_bug callback/modern</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>風扇轉速設成 0 <b class="n">1</b>
+風扇轉速設成 80 <b class="n">2</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>要設成 80，結果是 0。給的是 <code>double</code>，callback 卻當成 <code>int</code> 讀。<strong class="warn">編譯器、ASan、UBSan 都沒有發現。</strong></span></li>
+<li><b class="n">2</b><span>lambda 自己帶著 <code>speed</code>，型別一路都在，沒有地方可以轉錯。</span></li>
+</ol>
+
+<div class="box"><h4>先認識 lambda：編譯器替你寫的小物件</h4>
+<p>lambda 是「就地寫一個函式，順便帶上需要的資料」。從你熟悉的寫法接過來，只差兩步：</p>
+<div class="cmd"><pre>cat &gt; /tmp/lambda.cpp &lt;&lt;'EOF'
+#include &lt;cstdio&gt;
+#include &lt;functional&gt;
+
+// 1. 函式指標：資料只能用 void* 帶進去
+bool over(double t, void* context) { return t &gt;= *static_cast&lt;double*&gt;(context); }
+
+// 2. functor：有 operator() 的物件，資料放在成員
+struct Over
+{
+    double limit;
+    bool operator()(double t) const { return t &gt;= limit; }
+};
+
+int main()
+{
+    double limit = 80;
+    auto lambda = [limit](double t) { return t &gt;= limit; }; // 3. lambda
+    std::printf("%d %d %d\n", over(85, &amp;limit), Over{limit}(85), lambda(85));
+    std::printf("大小 %zu %zu\n", sizeof(Over), sizeof(lambda));
+
+    std::function&lt;bool(double)&gt; any = lambda;
+    limit = 90;
+    std::printf("limit 改成 90 之後，85 還是 %d\n", any(85));
+}
+EOF
+g++ -std=c++23 /tmp/lambda.cpp -o /tmp/lambda &amp;&amp; /tmp/lambda</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>1 1 1 <b class="n">1</b>
+大小 8 8 <b class="n">2</b>
+limit 改成 90 之後，85 還是 1 <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>三種寫法結果一樣。</span></li>
+<li><b class="n">2</b><span>lambda 和 <code>Over</code> 一樣大，因為編譯器產生的就是那樣的物件：<code>[limit]</code> 變成成員，<code>(double t)</code> 變成 <code>operator()</code> 的參數。</span></li>
+<li><b class="n">3</b><span><code>[limit]</code> 在建立的當下抄了一份，之後改外面的沒有影響。</span></li>
+</ol>
+<p><code>std::function&lt;bool(double)&gt;</code> 是「任何收 <code>double</code>、回傳 <code>bool</code> 的東西」。每個 lambda 的型別都不同，要存成成員或放進容器，就用它裝。</p>
+<table>
+<thead><tr><th>方括號</th><th>帶什麼進去</th><th>存起來以後再執行，安全嗎</th></tr></thead>
+<tbody>
+<tr><td><code>[limit]</code></td><td>抄一份</td><td class="good">安全，除非抄的是指標</td></tr>
+<tr><td><code>[&amp;limit]</code></td><td>只記位置</td><td class="warn">原本的變數不在了就出事</td></tr>
+<tr><td><code>[&amp;]</code></td><td>用到的全部只記位置</td><td class="warn">同上，而且看不出記了誰</td></tr>
+<tr><td><code>[this]</code></td><td>抄的是指標，物件沒有抄</td><td class="warn">物件不在了就出事</td></tr>
+<tr><td><code>[weak = weak_from_this()]</code></td><td>抄一個 <code>weak_ptr</code>，取名叫 <code>weak</code></td><td class="good">安全，用之前先問還在不在</td></tr>
+</tbody></table></div>
+
+<h3>現代版照樣寫得出來的 bug：lambda 比它抓的東西活得久</h3>
+<p>這是 OpenBMC 最該小心的一種。它的服務大多是非同步的：先登記「讀完之後做這件事」，馬上去做別的。等到真的執行時，當初的物件可能已經被移除。</p>
+<div class="cmd"><pre>try_bug lifetime/modern</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略呼叫堆疊的其他行）</span><pre>==2507==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000040 ...
+READ of size 8 at 0x503000000040 thread T0
+    #2 0x561d33eae020 in Sensor::startReading()::{lambda()#1}::operator()() const threshold/bugs/lifetime/modern.cpp:19
+freed by thread T0 here:
+    #1 0x561d33eb2123 in std::default_delete&lt;Sensor&gt;::operator()(Sensor*) const /usr/include/c++/13/bits/unique_ptr.h:99</pre></div>
+<div class="cmd"><pre>try_bug lifetime/fixed</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>感測器已經不在，不做事</pre></div>
+<figure class="fig">
+<svg viewBox="0 0 900 232" role="img" aria-label="時間軸：登記 lambda，感測器被移除，之後 event loop 才執行 lambda。抓 this 的讀到已經還回去的記憶體，抓 weak_ptr 的發現物件不在就不做事">
+<g stroke="#33466e"><line x1="170" y1="34" x2="170" y2="206"/><line x1="430" y1="34" x2="430" y2="206"/><line x1="690" y1="34" x2="690" y2="206"/></g>
+<text class="s-sm" x="170" y="24" text-anchor="middle">登記 lambda</text><text class="s-sm" x="430" y="24" text-anchor="middle">感測器被移除</text><text class="s-sm" x="690" y="24" text-anchor="middle">輪到 lambda 執行</text>
+<text class="s-lbl" x="14" y="68">Sensor 物件</text><rect x="120" y="48" width="310" height="32" fill="#2c5a8c"/><text class="s-lbl" x="275" y="69" text-anchor="middle">活著</text><rect x="430" y="48" width="456" height="32" fill="none" stroke="#33466e" stroke-dasharray="6 5"/><text class="s-sm" x="560" y="69" text-anchor="middle">記憶體已經還回去</text>
+<text class="s-mono" x="14" y="124">[this]</text><rect x="170" y="104" width="520" height="32" fill="#7d2f45"/><text class="s-lbl" x="300" y="125" text-anchor="middle">還記著舊的位址</text><text class="s-lbl" x="702" y="125">讀到還回去的記憶體</text>
+<text class="s-mono" x="14" y="180">weak_ptr</text><rect x="170" y="160" width="520" height="32" fill="#35692f"/><text class="s-lbl" x="300" y="181" text-anchor="middle">知道物件還在不在</text><text class="s-lbl" x="702" y="181">lock() 是空的，不做事</text>
+</svg>
+<figcaption>圖 2.5 — 兩個 lambda 都比物件活得久，這點改變不了。差別是執行時知不知道物件已經不在。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>threshold/bugs/lifetime/fixed.cpp:16–26</code> — 抓 weak_ptr，用之前先 lock()</div><pre data-src="threshold/bugs/lifetime/fixed.cpp" data-a="16" data-b="26"><span class="l" data-n="16">    void startReading()</span><span class="l" data-n="17">    {</span><span class="l hl" data-n="18">        later.push_back([weak = weak_from_this()] {</span><span class="l hl" data-n="19">            const auto self = weak.lock(); <span class="c">// 還在的話，這段期間不會被刪掉</span></span><span class="l" data-n="20">            if (!self)</span><span class="l" data-n="21">            {</span><span class="l" data-n="22">                std::puts("感測器已經不在，不做事");</span><span class="l" data-n="23">                return;</span><span class="l" data-n="24">            }</span><span class="l" data-n="25">            std::printf("%s 讀完了\n", self-&gt;name.c_str());</span><span class="l" data-n="26">        });</span></pre></figure>
+<p><code>lock()</code> 會把 <code>weak_ptr</code> 變成 <code>shared_ptr</code>。變得成，代表物件還在，而且在你用完之前不會被移除；變不成就是空的。dbus-sensors 的 <a href="https://github.com/openbmc/dbus-sensors/blob/master/src/Thresholds.cpp">Thresholds.cpp</a> 在計時器的 lambda 裡，第一件事也是 <code>weakSensor.lock()</code>。</p>
+<p>在 Qt 裡，<code>connect()</code> 的第三個參數做同樣的事：把物件當成 context 傳進去，它消失時連線會自動斷開。離開 Qt 之後，這件事要自己做。</p>
+
+<h3>函式庫裡的兩種 capture，為什麼都安全</h3>
+<figure class="code"><div class="cap"><code>threshold/examples/replay.cpp:44–56</code> — 抓參考，並說明為什麼可以</div><pre data-src="threshold/examples/replay.cpp" data-a="44" data-b="56"><span class="l" data-n="44">    int events = 0;</span><span class="l" data-n="45">    std::string note; <span class="c">// callback 寫進來，印完這一行就清掉</span></span><span class="l" data-n="46">    <span class="c">// events 和 note 用參考抓，因為 monitor 在它們之後才建立，會先消失</span></span><span class="l" data-n="47">    const auto monitor = makeMonitor(</span><span class="l" data-n="48">        {{{"Severity", std::uint64_t{0}},</span><span class="l" data-n="49">          {"Direction", "greater than"},</span><span class="l" data-n="50">          {"Value", *value},</span><span class="l" data-n="51">          {"Hysteresis", *hysteresis}}},</span><span class="l hl" data-n="52">        [&amp;events, &amp;note](const Event&amp; event) {</span><span class="l" data-n="53">            ++events;</span><span class="l" data-n="54">            note = "  " + alarmName(event.severity, event.direction) +</span><span class="l" data-n="55">                   (event.asserted ? " 開始" : " 解除");</span><span class="l" data-n="56">        });</span></pre></figure>
+<table>
+<thead><tr><th>地方</th><th>寫法</th><th>為什麼可以</th></tr></thead>
+<tbody>
+<tr><td><code>replay.cpp</code> 的 callback</td><td><code>[&amp;events, &amp;note]</code></td><td>會被存起來，但存它的 <code>monitor</code> 比 <code>events</code> 和 <code>note</code> 晚建立，所以先消失</td></tr>
+<tr><td><code>makeMonitor()</code> 裡找重複</td><td><code>[&amp;]</code></td><td>沒有人把它存起來，<code>any_of</code> 結束就沒了</td></tr>
+</tbody></table>
+
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">非同步的 callback 用 lambda，最容易出什麼錯？</p>
+<p>抓了 <code>this</code> 或參考，執行時物件已經不在。編譯器不會警告，測試也常常剛好沒事。做法是讓物件由 <code>shared_ptr</code> 管理，lambda 抓 <code>weak_ptr</code>，進來先 <code>lock()</code>，空的就直接離開。不直接抓 <code>shared_ptr</code>，是因為那樣 lambda 會讓物件一直活著，移不掉。另外用 ASan 跑測試，它抓得到真的發生的那一次。</p></div>
+
+<h2 id="s6">2.6 設定檔的值：可能沒有，也可能不是你以為的型別</h2>
+<h3>先跑一次：讀錯型別，和忘了檢查</h3>
+<div class="cmd"><pre>try_bug wrong_type/classic
+try_bug wrong_type/modern</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻是 0.0 度 <b class="n">1</b>
+terminate called after throwing an instance of 'std::bad_variant_access' <b class="n">2</b>
+  what():  std::get: wrong index for variant</pre></div>
+<div class="cmd"><pre>try_bug unchecked/classic
+try_bug unchecked/modern</pre></div>
+<div class="out"><span class="cap">輸出（節錄：編譯錯誤只留第一行，太長所以斷成三行）</span><pre>25 度就警告 <b class="n">3</b>
+threshold/bugs/unchecked/modern.cpp:12:36: error: invalid initialization of reference
+    of type ‘const threshold::modern::Threshold&amp;’
+    from expression of type ‘std::optional&lt;threshold::modern::Threshold&gt;’ <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>設定寫 80，讀出來是 0。整數的 80 被當成 <code>double</code> 的內容來解讀，是一個非常小的數字。</span></li>
+<li><b class="n">2</b><span>一樣讀錯型別，但 <code>variant</code> 記得裡面是整數，馬上丟例外。</span></li>
+<li><b class="n">3</b><span>設定少了 <code>Value</code>，沒有人檢查，門檻停在 0，所以 25 度也警告。</span></li>
+<li><b class="n">4</b><span>「可能有」和「一定有」是不同的型別，沒處理就編不過。</span></li>
+</ol>
+
+<h3>union 加一個 kind，換成 std::variant</h3>
+<p>設定從 D-Bus 來的時候，同一個欄位可能是文字，也可能是三種數字之一。兩版要表達的是同一件事：</p>
+<figure class="code"><div class="cap"><code>threshold/classic/threshold.hpp:44–62</code> — 經典版：kind 和內容要自己保持一致</div><pre data-src="threshold/classic/threshold.hpp" data-a="44" data-b="62"><span class="l" data-n="44">struct ConfigValue</span><span class="l" data-n="45">{</span><span class="l" data-n="46">    enum Kind</span><span class="l" data-n="47">    {</span><span class="l" data-n="48">        kindText,</span><span class="l" data-n="49">        kindSigned,</span><span class="l" data-n="50">        kindUnsigned,</span><span class="l" data-n="51">        kindReal</span><span class="l" data-n="52">    };</span><span class="l" data-n="53"></span><span class="l hl" data-n="54">    Kind kind;</span><span class="l" data-n="55">    union</span><span class="l" data-n="56">    {</span><span class="l" data-n="57">        const char* text;</span><span class="l" data-n="58">        int64_t signedNumber;</span><span class="l" data-n="59">        uint64_t unsignedNumber;</span><span class="l" data-n="60">        double real;</span><span class="l" data-n="61">    };</span><span class="l" data-n="62">};</span></pre></figure>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.hpp:45–45</code> — 現代版：variant 自己記得放了哪一種</div><pre data-src="threshold/modern/threshold.hpp" data-a="45" data-b="45"><span class="l" data-n="45">using Value = std::variant&lt;std::string, std::int64_t, std::uint64_t, double&gt;;</span></pre></figure>
+
+<h3>std::visit：每一種型別各走一條路</h3>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:31–61</code> — 從設定拿一個數字</div><pre data-src="threshold/modern/threshold.cpp" data-a="31" data-b="61"><span class="l" data-n="31">std::optional&lt;double&gt; readNumber(const Config&amp; config, std::string_view key)</span><span class="l" data-n="32">{</span><span class="l" data-n="33">    const auto found = config.find(key);</span><span class="l" data-n="34">    if (found == config.end())</span><span class="l" data-n="35">    {</span><span class="l" data-n="36">        return std::nullopt;</span><span class="l" data-n="37">    }</span><span class="l" data-n="38"></span><span class="l" data-n="39">    <span class="c">// visit 看 variant 現在放的是哪一種，用那個型別呼叫這個 lambda。</span></span><span class="l" data-n="40">    <span class="c">// 參數寫 auto，所以編譯器會替四種型別各產生一份，就是一個 template。</span></span><span class="l" data-n="41">    <span class="c">// if constexpr 在編譯時選邊：文字那一份只有 return nullopt，</span></span><span class="l" data-n="42">    <span class="c">// 不會因為「std::string 不能轉成 double」而編不過。</span></span><span class="l hl" data-n="43">    const std::optional&lt;double&gt; number = std::visit(</span><span class="l" data-n="44">        [](const auto&amp; value) -&gt; std::optional&lt;double&gt; {</span><span class="l" data-n="45">            using T = std::decay_t&lt;decltype(value)&gt;;</span><span class="l hl" data-n="46">            if constexpr (std::is_arithmetic_v&lt;T&gt;)</span><span class="l" data-n="47">            {</span><span class="l" data-n="48">                return static_cast&lt;double&gt;(value);</span><span class="l" data-n="49">            }</span><span class="l" data-n="50">            else</span><span class="l" data-n="51">            {</span><span class="l" data-n="52">                return std::nullopt;</span><span class="l" data-n="53">            }</span><span class="l" data-n="54">        },</span><span class="l" data-n="55">        found-&gt;second);</span><span class="l" data-n="56"></span><span class="l hl" data-n="57">    if (number &amp;&amp; !std::isfinite(*number)) <span class="c">// NaN 和無限大</span></span><span class="l" data-n="58">    {</span><span class="l" data-n="59">        return std::nullopt;</span><span class="l" data-n="60">    }</span><span class="l" data-n="61">    return number;</span></pre></figure>
+<p>lambda 的參數寫 <code>auto</code>，就變成一個 template（樣板）：編譯器照 <code>variant</code> 的四種型別，各產生一份。<code>if constexpr</code> 在產生時就選好走哪一邊，沒選到的那邊不會編：</p>
+<table>
+<thead><tr><th>現在放的是</th><th>例子</th><th><code>is_arithmetic_v</code></th><th>結果</th></tr></thead>
+<tbody>
+<tr><td><code>std::string</code></td><td><code>"80"</code></td><td>否</td><td class="warn">沒有值，這份設定被拒絕</td></tr>
+<tr><td><code>std::int64_t</code></td><td><code>-5</code></td><td>是</td><td class="good">-5.0</td></tr>
+<tr><td><code>std::uint64_t</code></td><td><code>80</code></td><td>是</td><td class="good">80.0</td></tr>
+<tr><td><code>double</code></td><td><code>80.5</code></td><td>是</td><td class="good">80.5。<code>NaN</code> 和無限大會在後面被擋下</td></tr>
+</tbody></table>
+
+<h3>std::optional：把「可能沒有」寫進回傳型別</h3>
+<figure class="code"><div class="cap"><code>threshold/modern/threshold.cpp:89–111</code> — parseThreshold() 的前半段：拿到就檢查，不對就回傳 nullopt</div><pre data-src="threshold/modern/threshold.cpp" data-a="89" data-b="111"><span class="l" data-n="89">std::optional&lt;Threshold&gt; parseThreshold(const Config&amp; config)</span><span class="l" data-n="90">{</span><span class="l" data-n="91">    const auto severity = readNumber(config, "Severity");</span><span class="l hl" data-n="92">    if (!severity || *severity &lt; 0 || *severity &gt;= severityNames.size() ||</span><span class="l" data-n="93">        *severity != std::floor(*severity))</span><span class="l" data-n="94">    {</span><span class="l" data-n="95">        return std::nullopt;</span><span class="l" data-n="96">    }</span><span class="l" data-n="97"></span><span class="l" data-n="98">    const auto found = config.find("Direction");</span><span class="l" data-n="99">    if (found == config.end())</span><span class="l" data-n="100">    {</span><span class="l" data-n="101">        return std::nullopt;</span><span class="l" data-n="102">    }</span><span class="l" data-n="103">    <span class="c">// get_if：放的是文字就給指標，不是就給 nullptr</span></span><span class="l" data-n="104">    const auto* text = std::get_if&lt;std::string&gt;(&amp;found-&gt;second);</span><span class="l" data-n="105">    const auto direction = text ? toDirection(*text) : std::nullopt;</span><span class="l hl" data-n="106">    if (!direction)</span><span class="l" data-n="107">    {</span><span class="l" data-n="108">        return std::nullopt;</span><span class="l" data-n="109">    }</span><span class="l" data-n="110"></span><span class="l" data-n="111">    const auto value = readNumber(config, "Value");</span></pre></figure>
+<table>
+<thead><tr><th>寫法</th><th>意思</th><th>沒有值的時候</th></tr></thead>
+<tbody>
+<tr><td><code>if (x)</code></td><td>問有沒有值</td><td><code>false</code></td></tr>
+<tr><td><code>*x</code></td><td>拿出來用</td><td class="warn">未定義行為，不會提醒你</td></tr>
+<tr><td><code>x.value()</code></td><td>拿出來用，順便檢查</td><td>丟例外</td></tr>
+<tr><td><code>x.value_or(0)</code></td><td>拿出來用，沒有就用 0</td><td>0</td></tr>
+</tbody></table>
+<p>第二列要小心，<code>optional</code> 沒有擋住所有的錯。清掉門檻之後直接用 <code>*</code>，拿到的是舊的值，也沒有任何人發現：</p>
+<div class="cmd"><pre>try_bug unchecked/dereference</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>門檻是 80.0 度</pre></div>
+
+<div class="box"><h4>什麼是 string_view</h4>
+<p><code>std::string_view</code> 是「指到別人的字串」的指標加長度。函式的參數用它，不管傳進來的是 <code>std::string</code> 還是 <code>"greater than"</code>，都不用複製一份。這一章用在 <code>readNumber()</code> 的 <code>key</code> 和比對方向的 <code>toDirection()</code>。</p>
+<p>它不擁有字串，所以當參數很適合，存起來就危險。函式回傳的暫時字串，在那一行的分號就消失了：</p>
+<div class="cmd"><pre>try_bug lifetime/string_view</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略呼叫堆疊的其他行）</span><pre>==2572==ERROR: AddressSanitizer: heap-use-after-free on address 0x503000000040 ...
+    #0 0x5617bd79a80b in main threshold/bugs/lifetime/string_view.cpp:17</pre></div></div>
+
+<h2 id="s7">2.7 驗收：哪些 bug 在現代版寫不出來</h2>
+<h3>先跑一次：完整的驗收</h3>
+<div class="cmd"><pre>scripts/accept-step02.sh 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| -Wall -Wextra -Werror 編譯 | 現代版用 C++23，經典版用 C++98 | ✅ | <b class="n">1</b>
+| 兩個版本的測試 | classic 過 21 條，modern 過 21 條，互相對照過 1 條 | ✅ | <b class="n">2</b>
+| ASan 和 UBSan | classic 過 21 條，modern 過 21 條，互相對照過 1 條 | ✅ | <b class="n">3</b>
+| 現代版沒有 new 和 delete | 沒有找到 | ✅ | <b class="n">4</b>
+| bugs/callback/classic.cpp | 沒有人發現 | ✅ | <b class="n">5</b>
+| bugs/callback/modern.cpp | 正常結束 | ✅ |
+| bugs/copy/classic.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/copy/modern.cpp | 編譯失敗 | ✅ |
+| bugs/leak/classic.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/leak/modern.cpp | 正常結束 | ✅ |
+| bugs/lifetime/fixed.cpp | 正常結束 | ✅ |
+| bugs/lifetime/modern.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/lifetime/string_view.cpp | 執行時被 ASan 抓到 | ✅ |
+| bugs/unchecked/classic.cpp | 沒有人發現 | ✅ |
+| bugs/unchecked/dereference.cpp | 沒有人發現 | ✅ |
+| bugs/unchecked/modern.cpp | 編譯失敗 | ✅ |
+| bugs/wrong_type/classic.cpp | 沒有人發現 | ✅ |
+| bugs/wrong_type/modern.cpp | 執行時丟例外 | ✅ |</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>實際下給編譯器的參數有 <code>-Wall -Wextra -Werror</code>，任何警告都算失敗。</span></li>
+<li><b class="n">2</b><span>兩版通過的測試，數量和名稱都相同。</span></li>
+<li><b class="n">3</b><span class="good"><strong>開著 ASan 和 UBSan 再跑一次，沒有任何回報。</strong></span></li>
+<li><b class="n">4</b><span>拿掉註解之後，現代版找不到 <code>new</code> 和 <code>delete</code>。<code>= delete</code> 是禁止函式，不算。</span></li>
+<li><b class="n">5</b><span>後面 14 列是 <code>bugs/</code>。每個檔案的第一行寫著預期的結果，驗收會確認它現在還是那樣。</span></li>
+</ol>
+
+<h3>同一個錯，兩版各自在哪裡被發現</h3>
+<table>
+<thead><tr><th>犯的錯</th><th>經典版</th><th>現代版</th></tr></thead>
+<tbody>
+<tr><td>複製了擁有資源的物件</td><td>執行時當掉</td><td class="good">編譯失敗，或正確地複製</td></tr>
+<tr><td>提早離開，忘了還記憶體</td><td>慢慢漏，ASan 才看得到</td><td class="good">寫不出來，沒有東西要還</td></tr>
+<tr><td>忘了檢查「沒有值」</td><td class="warn">沒人發現，用了錯的門檻</td><td class="good">編譯失敗</td></tr>
+<tr><td>callback 的資料轉錯型別</td><td class="warn">沒人發現，值是錯的</td><td class="good">寫不出來，不用轉型</td></tr>
+<tr><td>從設定讀錯型別</td><td class="warn">沒人發現，值是錯的</td><td>執行時丟例外</td></tr>
+<tr><td>lambda 抓的物件已經不在</td><td>指標也有同樣的問題</td><td class="warn">照樣會發生，要用 <code>weak_ptr</code> 加 ASan</td></tr>
+<tr><td><code>string_view</code> 指到消失的字串</td><td>指標也有同樣的問題</td><td class="warn">照樣會發生，ASan 看得到</td></tr>
+<tr><td>對空的 <code>optional</code> 用 <code>*</code></td><td>—</td><td class="warn">沒人發現。改用 <code>.value()</code></td></tr>
+</tbody></table>
+<p>最上面五列是換語法就得到的好處。最下面三列說明現代 C++ 不等於安全，所以 sanitizer 還是要開。</p>
+
+<h3>代價：編出來的程式比較大</h3>
+<div class="cmd"><pre>g++ -std=c++98 -Os -c threshold/classic/threshold.cpp -o /tmp/classic.o
+g++ -std=c++23 -Os -c threshold/modern/threshold.cpp -o /tmp/modern.o
+size /tmp/classic.o /tmp/modern.o</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>   text	   data	    bss	    dec	    hex	filename
+   2338	     48	      0	   2386	    952	/tmp/classic.o
+   4884	     88	      0	   4972	   136c	/tmp/modern.o</pre></div>
+<p>看 <code>text</code> 那一欄，也就是程式碼：現代版 4,884 byte，經典版 2,338 byte，<strong>大約兩倍</strong>。多出來的有 <code>std::map</code>、<code>std::variant</code> 和 <code>std::vector</code> 這些 template 展開的程式碼。這是單一個 <code>.o</code> 檔，實際連結時，相同的 template 會合併。OpenBMC 的風格指南說，BMC 的 flash 通常只有 32 到 64 MB，所以評估效能時第一個看的是程式大小。這裡多 2.5 KB 換掉五種 bug，很划算；到處都用很大的 template 時，就要量過再說。</p>
+
+<h2 id="s8">2.8 常見錯誤</h2>
+<div class="traps">
+<section><h4>以為 UBSan 沒讓測試失敗，就是沒有問題</h4><dl><dt>症狀</dt><dd>畫面上有 <code>runtime error</code>，結束碼卻是 0</dd><dt>後果</dt><dd>自動測試顯示通過，沒有人去看那一行</dd><dt>正解</dt><dd>設 <code>UBSAN_OPTIONS=halt_on_error=1</code>，發現問題就停</dd></dl></section>
+<section><h4>structured binding 少了 &amp;</h4><dl><dt>症狀</dt><dd><code>for (auto [threshold, asserted] : alarms)</code> 改了 <code>asserted</code>，下一輪又變回來</dd><dt>後果</dt><dd>改到的是複本，警告每個讀值都重新通知一次</dd><dt>正解</dt><dd>要改就寫 <code>auto&amp;</code>，只讀就寫 <code>const auto&amp;</code></dd></dl></section>
+<section><h4>存起來的 callback 用 [&amp;]</h4><dl><dt>症狀</dt><dd>平常沒事，移除感測器時偶爾當掉</dd><dt>後果</dt><dd>讀到已經還回去的記憶體</dd><dt>正解</dt><dd>逐一寫出要抓什麼，並想一次誰先消失。見 <a href="#s5">2.5</a></dd></dl></section>
+<section><h4>把 string_view 存成成員</h4><dl><dt>症狀</dt><dd>名稱有時正常，有時是亂碼</dd><dt>後果</dt><dd>原本的字串已經不在</dd><dt>正解</dt><dd>參數用 <code>string_view</code>，要留著就存成 <code>std::string</code></dd></dl></section>
+<section><h4>直接拿 OpenBMC 的 .clang-format 來用</h4><dl><dt>症狀</dt><dd><code>unknown key 'BreakAfterReturnType'</code></dd><dt>後果</dt><dd>Ubuntu 24.04 的 clang-format 18 比較舊，整份設定都不讀</dd><dt>正解</dt><dd>這個 repo 的版本已經改掉兩個新的鍵，檔案開頭有說明</dd></dl></section>
+<section><h4>為了現代而用指標</h4><dl><dt>症狀</dt><dd>到處都是 <code>shared_ptr</code></dd><dt>後果</dt><dd>說不出誰擁有它，也說不出什麼時候會還</dd><dt>正解</dt><dd>先想能不能直接放成員或 <code>vector</code>。這個函式庫只有 <code>makeMonitor()</code> 用到 <code>unique_ptr</code>，沒有 <code>shared_ptr</code></dd></dl></section>
+</div>
+
+<h2 id="s9">2.9 小結與下一步</h2>
+<ul>
+<li>hysteresis 只管解除，不管開始。讀不到的時候維持原狀。</li>
+<li>擁有權寫進型別：一串用 <code>vector</code>，一個用 <code>unique_ptr</code>，就沒有 <code>delete</code> 要記得。</li>
+<li>「可能沒有」用 <code>optional</code>，「可能是好幾種」用 <code>variant</code>。</li>
+<li>lambda 存起來以後才執行時，先問它抓的東西那時還在不在。編譯器不會幫你問。</li>
+</ul>
+<p>想再深入，OpenBMC 的 <a href="https://github.com/openbmc/docs/blob/master/cpp-style-and-conventions.md">C++ 風格指南</a>推薦《Effective Modern C++》，它是寫給從舊 C++ 過來的人的。這一章碰到的，對到書裡講智慧指標、lambda 和右值參考的那三章。</p>
+<p><strong>目前的限制：</strong>溫度是自己餵的，設定也是寫在程式裡的，還沒有接上 D-Bus。和 dbus-sensors 的差別只讀過原始碼，沒有實際比過。下一章 Step 3 回到 BMC，用 Redfish 和 IPMI 問同一件事。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。輸出是在 GitHub 的 Ubuntu 24.04、GCC 13.3 上跑的。之後的 step 可能會改這個函式庫，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>門檻 80、hysteresis 2，讀值依序是 81、78、80、77。會有幾個事件？</summary><p>兩個。81 開始警告；78 還沒低於 78，維持；80 本來就在警告；77 解除。</p></details>
+<details><summary>經典版的 <code>createMonitor()</code> 為什麼需要兩個 <code>delete</code>，現代版一個都不用？</summary><p>經典版一開始就 <code>new</code> 了物件，之後每一條提早離開的路都要還。現代版的東西都放在 <code>vector</code> 裡，離開函式時由它的解構子還，不管從哪裡離開。</p></details>
+<details><summary><code>[this]</code> 抓的是什麼？為什麼「抄一份」還是不安全？</summary><p>抄的是指標，不是物件。物件被移除之後，那個指標指到的就是已經還回去的記憶體。</p></details>
+<details><summary><code>optional</code> 已經有了，為什麼還要跑 sanitizer？</summary><p>因為 <code>*x</code> 不檢查，lambda 和 <code>string_view</code> 也不知道自己指到的東西還在不在。型別擋得住一部分，擋不住的要靠執行時檢查。空的 <code>optional</code> 用 <code>*</code> 這一種，連 sanitizer 都沒有發現，只能靠寫法避免。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step01.html">← Step 1</a><span class="off">Step 3 →</span></nav>
+</div>
+<script>
+// 圖 2.2 的模擬。規則和 threshold.hpp 的 nextState() 相同，只有上限
+const temps = [74, 75.5, 77, 78.4, 79.3, 80.2, 79.6, 80.5, 79.8, 80.1, 79.2, 80.7, 81.6, 80.9, 79.5, 80.3, 79.1, 80.0, 78.9, 79.7, 78.2, 77.6, 76.8, 75.9, 74.6, 73.8];
+const slider = document.getElementById('hy');
+slider.addEventListener('input', () => {
+  const h = Number(slider.value);
+  let on = false, events = 0, path = '';
+  temps.forEach((t, i) => {
+    const next = t >= 80 ? true : t < 80 - h ? false : on;
+    if (next !== on) events++;
+    on = next;
+    if (on) path += `M${60 + i * 31.53846153846154},222h31.6v26h-31.6z`;
+  });
+  document.getElementById('simbar').setAttribute('d', path);
+  document.getElementById('simband').setAttribute('height', h * 15);
+  document.getElementById('hyv').textContent = `${h.toFixed(1)} 度，${events} 個事件`;
+});
+</script>
+<script>(()=>{const e=document.getElementById('hy');e.value=0;e.dispatchEvent(new Event('input'));document.querySelector('.page').replaceChildren(e.closest('figure'))})()</script></body>
+</html>
