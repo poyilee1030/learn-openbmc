@@ -643,7 +643,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - 第 2 次是 4 vCPU、開了 `rm_work`、幾乎沒有快取的情況。遠超過官方文件寫的 30 到 120 分鐘。
 - 第 2 次編好的部分存成約 1.6 GB 的 shared state 快取，第 3 次有接上：需要的 3378 項裡有 3059 項直接沿用（約 90%）。第 3 次結束後快取約 2.3 GB。
 - 第 3 次的錯誤訊息是 `SIGNING_KEY is the in-repo OpenBMC.priv`。OpenBMC repo 附的那把私鑰是公開的，所以這一版會拒絕用它簽 image，要換成自己的金鑰，做法見 [Step 8](#step-8一顆感測器從硬體走到-redfish)。`romulus` 的設定檔放行了公開金鑰，所以編 Romulus 不會遇到。
-- 換金鑰的做法已在 GitHub 上單獨測過（沒有編完整的 image）：同一套設定加上自己產生的金鑰後，簽章函式能簽出檔案，`phosphor-image-signing` 這個 recipe 也編得過。BitBake 試算時，需要的 3371 項只剩 17 項不在快取裡。✅ 只代表這幾項，完整的打包還沒跑過。
+- 換金鑰的做法已在 GitHub 上單獨測過（沒有編完整的 image）：同一套設定加上自己產生的金鑰後，簽章函式能簽出檔案，`phosphor-image-signing` 這個 recipe 也編得過。BitBake 試算時，需要的 3371 項只剩 17 項不在快取裡。完整的打包還沒跑過。
 - 第 3 次和 runner 的時間、磁碟無關：結束時磁碟還剩 72 GB，程式也都編完了。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
