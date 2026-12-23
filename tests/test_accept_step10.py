@@ -30,7 +30,7 @@ shift
 #   sneaky     WriteFru 說不收，其實寫進去了
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
 #   forgets    重開機後 EEPROM 是空的       away     其實沒有重開機
-#   stuck      重開機後一直是 NotReady
+#   stuck      重開機後一直是 NotReady          cut      叫它重開機時剛好斷線，什麼都沒做
 #   down       每次問物件都斷線             no-redfish  Redfish 上一直沒有
 #   dbus-only  D-Bus 上一直有，Redfish 上一直沒有             redfish-only  剛好相反
 SSHPASS = r"""#!/usr/bin/env python3
@@ -95,8 +95,11 @@ elif command.startswith("cat >"):
     eeprom.write_bytes(sys.stdin.buffer.read())
 elif command.startswith("dd "):
     sys.stdout.buffer.write(eeprom.read_bytes())
-elif "touch" in command:
+elif "before-reboot" in command and "touch" in command:
+    if bug == "cut":
+        sys.exit(255)
     mark.touch()
+elif command == "reboot":
     if bug == "forgets":
         eeprom.write_bytes(bytes(256))
     if bug != "away":
@@ -192,6 +195,7 @@ class AcceptStep10(unittest.TestCase):
     def test_reboot(self):
         self.assertEqual(self.rejected("forgets"), ["重開機之後，沒有人寫也認得"])
         self.assertEqual(self.rejected("away"), ["重開機之後，沒有人寫也認得"])
+        self.assertEqual(self.rejected("cut"), ["重開機之後，沒有人寫也認得"])
         self.assertEqual(self.rejected("stuck"), ["重開機之後，沒有人寫也認得"])
 
     def test_redfish_matters_too(self):

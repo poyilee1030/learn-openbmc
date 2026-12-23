@@ -44,7 +44,7 @@ while getopts kM:e:q:t: opt; do
     case $opt in
         k) KEEP=1 ;;
         M) MACHINE=$OPTARG ;;
-        e) FRU=$OPTARG ;;
+        e) FRU=$OPTARG; [ -n "$FRU" ] || usage ;; # 空的下面會當成沒給，變數打錯字時，就會悄悄寫成對的身分
         q) QEMU=$OPTARG ;;
         t) LIMIT=$OPTARG ;;
         *) usage ;;
@@ -256,7 +256,7 @@ echo "VERSION_ID: $(bmc 20 '. /etc/os-release; echo "$VERSION_ID"')"
 
 if [ $# -gt 0 ] && [[ -n $FRU && $FRU != none ]]; then
     # 直接寫 EEPROM，不經過 fru-device 的 WriteFru：它會擋下壞的，那樣就看不到 BMC 碰到壞的會怎樣。
-    # 寫完要叫 fru-device 再看一次，不然它只在開機時讀
+    # 寫完要叫 fru-device 再看一次，不然它只在開機時讀。這裡不等它看完，感測器還要幾秒才會出現
     INPUT=$FRU bmc 40 "cat > /sys/bus/i2c/devices/7-0050/eeprom && busctl call xyz.openbmc_project.FruDevice \
         /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan" 2> "$WORK/ssh.err" ||
         { echo "FRU 寫不進 EEPROM：$(cat "$WORK/ssh.err")" >&2; exit 1; }

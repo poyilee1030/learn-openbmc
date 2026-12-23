@@ -298,6 +298,25 @@ class Read(Fru):
         self.bad(fixed(put(GOOD, 0, 2), 0, 8), "版本")
         self.bad(fixed(put(GOOD, 8, 2), 8, 8 + len(BOARD)), "BOARD", "版本")
 
+    def test_other_languages(self):
+        # 不是英文的話，規格說要用 2 個 byte 的 Unicode。fru-device 看不懂，整份不要
+        for at, area in ((8, "BOARD"), (8 + len(BOARD), "PRODUCT")):
+            with self.subTest(area=area):
+                size = len(BOARD) if area == "BOARD" else len(PRODUCT)
+                self.bad(fixed(put(GOOD, at + 2, 1), at, at + size), area, "語言")
+                self.assertEqual(self.read(fixed(put(GOOD, at + 2, 0), at, at + size)), 0, "0 也是英文")
+
+    def test_areas_that_are_not_read(self):
+        # 不看內容，但至少要在檔案裡，也要說沒有看過，不能讓人以為檢查過了
+        for index, area in ((1, "INTERNAL"), (5, "MULTIRECORD")):
+            with self.subTest(area=area):
+                data = GOOD[:8] + bytes(8) + GOOD[8:-8]
+                data = put(data, 3, 2, 2 + 4)
+                start = 1 if area == "INTERNAL" else 2 + 4 + 4
+                self.assertEqual(self.read(fixed(put(data, index, start), 0, 8)), 0, self.err)
+                self.assertIn(f"{area} 沒有檢查", self.err)
+        self.bad(fixed(put(GOOD, 5, 0xFF), 0, 8), "MULTIRECORD", "2040")
+
     def test_other_encodings(self):
         # 這支工具只寫 ASCII，但別人的 FRU 會用另外三種。前兩個字和規格第 13 節的例子相同
         cases = {(0x04, 0x12, 0x34, 0xAB, 0xCD): "1234abcd",  # binary

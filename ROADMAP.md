@@ -442,11 +442,11 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 ```bash
 tools/fru -o ~/openbmc-lab/other.bin BOARD_PRODUCT_NAME='Other Board'
 tools/fru ~/openbmc-lab/other.bin
-scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path
-scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path
+scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
 ```
 
-第三行會說問不到，第四行才讀得到溫度：沒給 `-e` 時，寫進去的是這塊板子自己的身分。
+第三行等半分鐘後會說問不到，第四行才讀得到溫度：沒給 `-e` 時，寫進去的是這塊板子自己的身分。
 
 〔結果〕
 
@@ -741,7 +741,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 | 2026-12-24 | `Probe` 比 `BOARD_PRODUCT_NAME`，不比 `PRODUCT_PRODUCT_NAME` | 設定檔說的是電路板上有哪些晶片。同一塊板子裝進不同的產品，晶片還是一樣。上游的設定檔也是前者比較多（422 對 213 處） |
 | 2026-12-24 | 換掉 QEMU 自己的 EEPROM，放一顆 `at24c-eeprom` | 原本那顆在 BMC 重開機時會清成 0，和真的不一樣，就試不到「開機時身分已經在」 |
 | 2026-12-24 | `boot-bmc.sh` 開 `ast2600-evb` 時，預設先寫好這塊板子的 FRU | 真的板子出廠時就燒好了。不這樣的話，Step 8 和 Step 9 的指令和驗收都要改。要留空就加 `-e none` |
-| 2026-12-24 | `tools/fru` 比 fru-device 嚴格：有任何一個 checksum 或長度不對，就算有問題 | 它是燒之前最後一次檢查。BMC 碰到一區的 checksum 錯照樣用，只寫在 log |
+| 2026-12-24 | `tools/fru` 比 fru-device 嚴格：它看的那幾區，有任何一個 checksum 或長度不對，就算有問題 | 它是燒之前最後一次檢查。BMC 碰到一區的 checksum 錯照樣用，只寫在 log |
 | 2026-12-24 | 驗收也檢查「`WriteFru` 會收下開頭 checksum 錯的 FRU」 | 教學頁寫了這件事。上游修好時會紅，才知道文件過時 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 

@@ -294,7 +294,8 @@ class BootBmc(unittest.TestCase):
         for args in ([], ["-t", "abc", self.image], ["-t", "0", self.image], ["-x", self.image],
                      [self.dir / "missing.mtd"], [self.image, "extra"],
                      ["-q", self.dir / "no-such-qemu", self.image], ["-M", "", self.image],
-                     ["-M", "ast2600-evb", "-e", self.dir / "missing.bin", self.image], ["-e", "none", self.image]):
+                     ["-M", "ast2600-evb", "-e", self.dir / "missing.bin", self.image], ["-e", "none", self.image],
+                     ["-M", "ast2600-evb", "-e", "", self.image]):
             with self.subTest(args=[str(a) for a in args]):
                 self.assertEqual(self.run_script(*args), 2)
                 self.assertNotEqual(self.err, "")

@@ -173,9 +173,12 @@ ok=$?
 row "一區的 checksum 錯" "WriteFru 不收；直接寫進去的話，BMC 還是認了，Redfish 回 $(redfish $SENSOR)" $ok
 
 # 5. 重開機。真的板子是開機前就有 FRU，沒有人在旁邊寫
-burn "$WORK/right.bin" && bmc 'touch /run/before-reboot && reboot' 2> /dev/null
+# 先放好記號再重開，而且要確定放好了：沒有記號就當成重開過，所以不能把「沒放成功」也算進去
+burn "$WORK/right.bin" && bmc 'touch /run/before-reboot'
+marked=$?
+[ $marked -ne 0 ] || bmc reboot 2> /dev/null # 連線會被它自己切斷，結束碼不能用
 back=1
-for _ in {1..100}; do
+for ((i = 0; marked == 0 && i < 100; i++)); do
     # /run 在記憶體裡，那個檔案不見了，才是重開過
     if bmc 'test ! -e /run/before-reboot && obmcutil state' 2> /dev/null | grep -q 'BMCState\.Ready'; then
         back=0

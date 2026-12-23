@@ -177,7 +177,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 ```bash
 tools/fru -o ~/openbmc-lab/other.bin BOARD_PRODUCT_NAME='Other Board'     # 產生一份別的身分
 tools/fru ~/openbmc-lab/other.bin                                         # 檢查，並列出每個欄位
-scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path
+scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
 ```
 
-最後一行會說問不到感測器。拿掉 `-e` 和它後面的檔案，寫進 EEPROM 的就是這塊板子自己的身分，溫度就讀得到。
+最後一行等半分鐘後會說問不到感測器。拿掉 `-e` 和它後面的檔案，寫進 EEPROM 的就是這塊板子自己的身分，溫度就讀得到。

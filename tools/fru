@@ -49,7 +49,7 @@ IDENTITY = {
     "PRODUCT_SERIAL_NUMBER": "S0001",
 }
 
-ENGLISH = 25
+ENGLISH = 25  # 0 也是英文
 END = 0xC1  # 這一區沒有欄位了
 
 # 製造日期是從這天起算的分鐘數，只有 3 個 byte，到 2027-11-24 就用完，之後從 0 開始。
@@ -147,6 +147,9 @@ def read_fields(area, data, problems):
     """讀一區裡的欄位。data 從版本開始，到 checksum 之前。"""
     fields = {}
     at = 3  # 版本、長度、語言。CHASSIS 沒有語言，那裡是機殼的種類
+    if area != "CHASSIS" and data[2] not in (0, ENGLISH):
+        # 規格說英文以外的要用 2 個 byte 的 Unicode，fru-device 看不懂，整份都不要
+        problems.append(f"{area} 的語言是 {data[2]}，BMC 只看得懂英文（0 或 {ENGLISH}）")
     if area == "BOARD":
         fields[DATE] = decode_date(data[3:6])
         at = 6
@@ -195,10 +198,12 @@ def read(data):
 
     fields, problems = {}, []
     for area, start in starts.items():
-        if area not in FIELDS:
-            continue  # INTERNAL 沒有規定格式，MULTIRECORD 是另一種格式，都不看
         if start + BLOCK > len(data):
             problems.append(f"{area} 這一區從第 {start} 個 byte 開始，但全部只有 {len(data)} 個")
+            continue
+        if area not in FIELDS:
+            # INTERNAL 沒有規定格式，MULTIRECORD 是另一種格式。沒有看過就要說，不能讓人以為是好的
+            print(f"{area} 沒有檢查，這支工具只看 {'、'.join(FIELDS)}", file=sys.stderr)
             continue
         if data[start] != 1:
             problems.append(f"{area} 這一區的版本是 {data[start]}，只看得懂 1")
