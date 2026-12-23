@@ -24,6 +24,8 @@
 
 Jenkins 每天會換新的 image，舊的不一定找得到。這一個留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51223918855/artifacts/17618706127)，要登入 GitHub 才能下載，保留到 2027-03-23。要長期對照，請自己存一份。
 
+同一天稍晚 Jenkins 就換成 `3.2.0-dev-412-g851a1c4d56`（SHA-256 `f1e54b5ee730351b18cc044857a36b97e5671a65596e89918fe846d9de82d4a4`）。它也通過驗收，但 CPU 不同，所以沒有和下表比。
+
 ### 開機時間
 
 同一個 image 開機五次，單位是秒。
