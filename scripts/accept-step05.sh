@@ -91,12 +91,13 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
     # --- 只能讀 ---
     bus set-property $NAME $OBJECT $NAME Count t 99 > "$DIR/log" 2>&1
     code=$?
-    [ $code -ne 0 ] && [ "$(count)" = "t 3" ]
-    row "${label}從外面改 Count" "$(tail -n 1 "$DIR/log")" $?
+    [ $code -ne 0 ] && grep -q "'Count' is not writable" "$DIR/log" && [ "$(count)" = "t 3" ]
+    row "${label}從外面改 Count" "被拒絕，還是 3" $?
 
     # --- Reset 和 signal ---
     # monitor 連上 bus 要一點時間，先一直 Ping 到它聽得見才開始
-    bus monitor --json=short $NAME > "$DIR/monitor" 2> /dev/null &
+    # 這裡不用上面的 bus()：函式放到背景會多一層 shell，kill 只會關掉外面那一層
+    busctl --user monitor --json=short $NAME > "$DIR/monitor" 2> /dev/null &
     local monitor=$!
     for ((i = 0; i < 100; i++)); do
         bus call $NAME $OBJECT org.freedesktop.DBus.Peer Ping
