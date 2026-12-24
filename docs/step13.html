@@ -190,7 +190,7 @@ CPU: AMD EPYC 7763 64-Core Processor，4 核心
 image: ~/openbmc-lab/build/evb-no-lm75.static.mtd
 SHA-256: 213277026940fb2ad574c494b3ca14885938b066f16b9dd689c4298d16bb09b9</pre></div>
 <p>套上去的修改只有這幾行，前面的 <code>-</code> 代表刪掉：</p>
-<figure class="code"><div class="cap"><code>image/evb-no-lm75.patch:6–17</code> — 整個節點拿掉，bus 8 自己還是開著的</div><pre data-src="image/evb-no-lm75.patch" data-a="6" data-b="17"><span class="l" data-n="6">--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="7">+++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="8">@&#64; -257,11 +257,6 @&#64; eeprom@50 {</span><span class="l" data-n="9"> </span><span class="l" data-n="10"> &amp;i2c8 {</span><span class="l" data-n="11"> 	status = "okay";</span><span class="l" data-n="12">-</span><span class="l hl" data-n="13">-	lm75@4d {</span><span class="l" data-n="14">-		compatible = "national,lm75";</span><span class="l" data-n="15">-		reg = &lt;0x4d&gt;;</span><span class="l" data-n="16">-	};</span><span class="l" data-n="17"> };</span></pre></figure>
+<figure class="code"><div class="cap"><code>image/evb-no-lm75.patch:6–17</code> — 整個節點拿掉，bus 8 自己還是開著的</div><pre data-src="image/evb-no-lm75.patch" data-a="6" data-b="17" data-rev="bfc297ce4781c9f1cb98b584c930a06fe1224e88"><span class="l" data-n="6">--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="7">+++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="8">@&#64; -257,11 +257,6 @&#64; eeprom@50 {</span><span class="l" data-n="9"> </span><span class="l" data-n="10"> &amp;i2c8 {</span><span class="l" data-n="11"> 	status = "okay";</span><span class="l" data-n="12">-</span><span class="l hl" data-n="13">-	lm75@4d {</span><span class="l" data-n="14">-		compatible = "national,lm75";</span><span class="l" data-n="15">-		reg = &lt;0x4d&gt;;</span><span class="l" data-n="16">-	};</span><span class="l" data-n="17"> };</span></pre></figure>
 <h3>自己動手做一次</h3>
 <p>腳本做的事不多，device tree 又常常要改了再試，值得自己走一遍。另外開一個終端機，從編譯環境開始：</p>
 <div class="cmd oe"><pre>cd ~/openbmc-lab/build/openbmc
@@ -391,7 +391,7 @@ bmc 'ls -d 8-004d; dmesg | grep "i2c-8:" | tail -n 1'</pre></div>
 <h2 id="s6">13.6 型號說 12 bit，晶片卻還是 9 bit</h2>
 <h3>先跑一次：只換掉 device tree 裡的一個字</h3>
 <p>Step 8 留下一個問題：溫度為什麼一次跳 0.5 度？QEMU 模擬的晶片其實是 TMP105，可以量到 12 個 bit，一格 0.0625 度，device tree 卻說它是 LM75。第三個 image 只改這一行：</p>
-<figure class="code"><div class="cap"><code>image/evb-tmp105.patch:13–14</code> — 節點還在，只換型號</div><pre data-src="image/evb-tmp105.patch" data-a="13" data-b="14"><span class="l" data-n="13">-		compatible = "national,lm75";</span><span class="l hl" data-n="14">+		compatible = "ti,tmp105";</span></pre></figure>
+<figure class="code"><div class="cap"><code>image/evb-tmp105.patch:13–14</code> — 節點還在，只換型號</div><pre data-src="image/evb-tmp105.patch" data-a="13" data-b="14" data-rev="bfc297ce4781c9f1cb98b584c930a06fe1224e88"><span class="l" data-n="13">-		compatible = "national,lm75";</span><span class="l hl" data-n="14">+		compatible = "ti,tmp105";</span></pre></figure>
 <p>離開剛才的 shell，用它開機：</p>
 <div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-tmp105.static.mtd -- bash</pre></div>
 <div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
@@ -553,7 +553,7 @@ scripts/accept-step13.sh qemu-system-arm $B/evb-learn.static.mtd \
 <li>兩份清單都寫了同一顆時，device tree 先到。</li>
 </ul>
 <p><strong>目前的限制：</strong>只在 QEMU 上試過，它的晶片不用時間量溫度，也不會出錯。改 device tree 每次都要重編、重燒：這個 kernel 沒有開 overlay，不能在開機後疊一份上去。感測器用的還是 kernel 內建的 <code>lm75</code>，下一章換成自己寫的。</p>
-<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>bfc297c</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout bfc297c</code>，看完用 <code>git switch main</code> 回來。</p>
 <h3>自我測驗</h3>
 <details><summary>把 device tree 裡的位址改成 <code>0x4e</code>，JSON 沒改，開機後會看到什麼？</summary><p>兩個裝置。device tree 的 <code>8-004e</code> 會建好，但那裡沒有晶片，驅動綁定不了。JSON 說的是 0x4d，kernel 沒有，dbus-sensors 就自己加一個 <code>8-004d</code>，溫度從那裡來。</p></details>
 <details><summary>Step 8 把 JSON 的 <code>Type</code> 改成別的感測器，溫度照樣讀得到。這一章的哪個 image 會讓它真的有差？</summary><p><code>evb-no-lm75</code>。device tree 沒有寫，dbus-sensors 才會自己加，那時用的就是 JSON 的型號。</p></details>
