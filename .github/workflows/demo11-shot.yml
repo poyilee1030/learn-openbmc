@@ -1,0 +1,26 @@
+name: shot
+on: { push: { branches: [step-11-demo], paths: [docs/step11.html] } }
+permissions: {}
+defaults: { run: { shell: bash } }
+jobs:
+  shot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-pil fonts-noto-cjk >/dev/null 2>&1
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1240,29000 --virtual-time-budget=20000 --screenshot=/tmp/p.png file://$PWD/docs/step11.html 2>/dev/null
+          python3 - <<'X'
+          from PIL import Image, ImageChops
+          import base64, io
+          im=Image.open('/tmp/p.png').convert('RGB'); bg=Image.new('RGB',im.size,im.getpixel((2,im.size[1]-2)))
+          h=ImageChops.difference(im,bg).getbbox()[3]; print('@@H',im.size,h)
+          for k,y in enumerate(range(0,h,1500)):
+              b=io.BytesIO(); c=im.crop((60,y,1180,min(y+1500,h))); c.save(b,'JPEG',quality=55)
+              d=base64.b64encode(b.getvalue()).decode()
+              for i in range(0,len(d),3000): print(f'@@I {k} {d[i:i+3000]}')
+          X
+# 1798072046

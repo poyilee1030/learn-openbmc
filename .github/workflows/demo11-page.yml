@@ -27,4 +27,4 @@ jobs:
             readme) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null
                    sed -n '/^## Step 11/,/^## Step 12/p' ROADMAP.md | sed -n '/^```bash/,/^```/p' | grep -v '^```\|build-image' > /tmp/r.sh; cat /tmp/r.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
           esac
-# 1798076561
+# 1798077526

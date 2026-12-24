@@ -19,7 +19,7 @@ until bmc obmcutil state 2> /dev/null | grep -q BMCState.Ready; do sleep 5; done
 look
 echo "@@EXIT $?"
 echo '@@BLOCK 4'
-tools/redfish-trace /redfish/v1/Managers/bmc | cut -c 1-118 | sed -n '1p;/BootCounter/p;/LastReboot/p'
+tools/redfish-trace /redfish/v1/Managers/bmc | cut -c 1-130 | sed -n '1p;/BootCounter/p;/LastReboot/p'
 echo "@@EXIT $?"
 echo '@@BLOCK 5'
 S=poyilee1030_github_io_BootCounter
