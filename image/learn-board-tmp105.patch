@@ -1,0 +1,15 @@
+告訴 kernel，Learn Board 的溫度感測器是 TMP105。和 evb-tmp105.patch 一樣，只是改的是自己的 device tree。
+scripts/build-image.sh -B -D tmp105 會用到，見 docs/step15.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+--- a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+@@ -57,7 +57,7 @@ &i2c8 {
+ 	status = "okay";
+ 
+ 	lm75@4d {
+-		compatible = "poyilee1030,learn-lm75";
++		compatible = "ti,tmp105";
+ 		reg = <0x4d>;
+ 	};
+ };
