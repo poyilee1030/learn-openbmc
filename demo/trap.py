@@ -13,7 +13,7 @@ for f in run('fdtget', '-l', 'fit.itb', '/images').split():
     if b'poyilee1030,learn-lm75\0' not in raw: continue
     Path('t.dtb').write_bytes(raw); node = '/ahb/apb/bus@1e78a000/i2c@480/lm75@4d'
     print(run('fdtget', 't.dtb', node, 'compatible')); run('fdtput', '-t', 's', 't.dtb', node, 'compatible', 'poyilee1030,lm75')
-    new = Path('t.dtb').read_bytes(); assert len(new) == len(raw), (len(new), len(raw))
+    new = Path('t.dtb').read_bytes(); new = new[:4] + len(raw).to_bytes(4, 'big') + new[8:] + bytes(len(raw) - len(new)); assert len(new) == len(raw), (len(new), len(raw))
     # 同樣長度，直接換掉那一段和它的雜湊值
     fit = Path('fit.itb').read_bytes(); assert fit.count(raw) == 1; fit = fit.replace(raw, new)
     for h in (x for x in run('fdtget', '-l', 'fit.itb', p).split() if x.startswith('hash')):
