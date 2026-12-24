@@ -15,7 +15,7 @@ set -u
 
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
-[ $# -ge 1 ] && [[ $1 != -* ]] || usage
+[[ $# -ge 1 && $1 != -* ]] || usage
 REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 for tool in git curl meson; do
     command -v $tool > /dev/null || bad_env "找不到 $tool，要裝哪些套件見 $0 的開頭"

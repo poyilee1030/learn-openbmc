@@ -110,7 +110,7 @@ get "$(pick 'page["Location"][0]["Uri"]')"
 described=$(pick 'page["title"] if "BootCount" in page["definitions"]["BootCounter"]["properties"] else "裡面沒有 BootCount"')
 [ "$CODE" = 200 ] && [ -n "$file" ] && [ "$described" = "#$file" ]
 ok=$?
-get '/redfish/v1/$metadata'
+get "/redfish/v1/\$metadata"
 grep -q "Namespace=\"$file\"" <<< "$BODY" || ok=1
 row "說得出這個欄位是什麼" "$type，JSON schema 的標題是 ${described:-拿不到}" $ok
 
@@ -141,7 +141,7 @@ look
 ok=$?
 after=$(others)
 [ "$after" = "$all" ] || diff <(echo "$all") <(echo "$after") >&2
-row "停掉開機計數器" "Managers/bmc 回 $CODE，次數是 ${REDFISH:-看不懂}，其他欄位$([ "$after" = "$all" ] && echo 沒變 || echo 變了)" $ok
+row "停掉開機計數器" "Managers/bmc 回 $CODE，次數是 ${REDFISH/None/沒有}，其他欄位$([ "$after" = "$all" ] && echo 沒變 || echo 變了)" $ok
 
 # 5. 啟動回來，同一次開機不會多算
 bmc systemctl start $SERVICE
