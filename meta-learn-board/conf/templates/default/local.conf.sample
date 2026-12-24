@@ -1,0 +1,25 @@
+MACHINE ??= "learn-board"
+DISTRO ?= "openbmc-phosphor"
+PACKAGE_CLASSES ?= "package_ipk"
+SANITY_TESTED_DISTROS:append ?= " *"
+EXTRA_IMAGE_FEATURES ?= "allow-root-login"
+USER_CLASSES ?= "buildstats"
+PATCHRESOLVE = "noop"
+BB_DISKMON_DIRS ??= "\
+    STOPTASKS,${TMPDIR},1G,100K \
+    STOPTASKS,${DL_DIR},1G,100K \
+    STOPTASKS,${SSTATE_DIR},1G,100K \
+    STOPTASKS,/tmp,100M,100K \
+    HALT,${TMPDIR},100M,1K \
+    HALT,${DL_DIR},100M,1K \
+    HALT,${SSTATE_DIR},100M,1K \
+    HALT,/tmp,10M,1K"
+CONF_VERSION = "2"
+
+require conf/machine/include/obmc-bsp-common.inc
+
+# 簽 image 用的私鑰，一定要用自己的，不然編到最後會停下來。scripts/build-image.sh 會產生一把，寫在 auto.conf。
+# 自己下 bitbake 的話，先產生一把，再把下面這行打開：
+#   (umask 077 && openssl genrsa -out ~/learn-board-1.pem 2048)
+# 以後換一把，檔名也要換（-2、-3）：bitbake 只看檔名，名稱沒變的話，更新用的 .tar 裡會附上舊的公鑰
+#SIGNING_KEY = "/home/你的帳號/learn-board-1.pem"

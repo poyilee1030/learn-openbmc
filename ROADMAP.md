@@ -615,16 +615,34 @@ tools/sensor-path 42.3
 
 **內容**
 
-- [ ] 複製範本 layer，改 machine 檔名、layer 名稱、`bblayers.conf.sample` 和 `local.conf.sample`
-- [ ] 自己的 device tree 檔案，不再借用 EVB 的
-- [ ] 納入 Step 7 的服務、Step 10 的設定和 Step 14 的驅動
-- [ ] 移植筆記：真的板子拿到電路圖後，還要多做哪些事
+- [x] 複製範本 layer，改 machine 檔名、layer 名稱、`bblayers.conf.sample` 和 `local.conf.sample`：[`meta-learn-board/`](meta-learn-board)，machine 叫 `learn-board`
+- [x] 自己的 device tree 檔案，不再借用 EVB 的：[`aspeed-bmc-learn-board.dts`](meta-learn-board/recipes-kernel/linux/linux-aspeed/0001-ARM-dts-aspeed-Add-Learn-Board-BMC.patch)，只有板子上有的才打開
+- [x] 納入 Step 7 的服務、Step 10 的設定和 Step 14 的驅動。這三樣都留在 `meta-learn`，兩塊板子共用
+- [x] 移植筆記：真的板子拿到電路圖後，還要多做哪些事：[`docs/porting.md`](docs/porting.md)，是讀原始碼整理的，沒有在真的板子上做過
+- [x] 補上 ROADMAP 原本沒寫到的一支服務：沒有它，主機開機失敗時 `phosphor-host-state-manager` 會當掉
 
 **驗收標準**
 
-- [ ] 量測端是 BMC：`/etc/os-release` 的 `OPENBMC_TARGET_MACHINE` 是自己的名稱
-- [ ] 前面所有 step 的測試在這個 machine 上全過
-- [ ] 從乾淨的 clone 照 README 做，別人也編得出來
+- [x] 量測端是 BMC：`/etc/os-release` 的 `OPENBMC_TARGET_MACHINE` 是自己的名稱
+- [x] 前面所有 step 的測試在這個 machine 上全過。Step 2 和 5 只用到電腦，Step 6 是拿 Romulus 和官方的比，都和 machine 無關，不在裡面
+- [x] 從乾淨的 clone 照 README 做，別人也編得出來。在另一台 GitHub 的機器上做，沿用編好的快取
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/build-image.sh -B ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/learn-board.static.mtd -- tools/sensor-path 42.3
+scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
+```
+
+第三行只看這塊板子自己的，約三分鐘。拿掉 `-s 15` 會把前面每一步的驗收都跑一次，一個半到兩個小時。
+
+**結果**
+
+- 兩種 QEMU 都全部符合：這塊板子自己的 9 項，加上 Step 1、3、4 和 7 到 14 的驗收。數字在 [`docs/baseline.md`](docs/baseline.md#step-15移植一個新-machine)，教學頁是 [docs/step15.html](docs/step15.html)。
+- 另一台機器從乾淨的 clone 照 [README](meta-learn-board/README.md) 編出來的，也通過了這 9 項。
+- Step 3 的驗收抓到一個 `evb-ast2600` 一直都有的問題：少一支服務，主機開機失敗時，管主機狀態的程式會當掉，Redfish 有十秒回 500。
+- 驗收腳本原本寫死 Romulus 的地方改了，在 Romulus 上重跑也都通過。
 
 ---
 
@@ -742,7 +760,7 @@ tools/sensor-path 42.3
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 15 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -822,6 +840,14 @@ tools/sensor-path 42.3
 | 2026-12-24 | 自動載入用自己的一條 udev 規則，不重編 systemd 打開 `kmod` | 重編 systemd 會讓幾乎每一支服務都跟著重編。規則做的事一樣：kernel 說有新裝置，就請 `modprobe` 找驅動 |
 | 2026-12-24 | `learn-lm75/` 用 GPL-2.0-only | hwmon 的函式只開放給 GPL 的 module。repo 的其他部分還是沒有選授權 |
 | 2026-12-24 | 換算在電腦上測，用幾個小檔案代替 kernel 的標頭檔，不用 KUnit | KUnit 要先編一份 kernel。這裡要測的只有兩個函式，不到一秒就跑完 |
+| 2026-12-25 | machine 叫 `learn-board`，自己一個 layer `meta-learn-board`，不放進 `meta-learn` | 分法是「換一塊板子還要嗎」。`meta-learn` 一個字都沒改，所以 Romulus 和 `evb-ast2600` 的 image 不受影響 |
+| 2026-12-25 | 用 `MACHINEOVERRIDES` 借 `evb-ast2600` 的設定，不複製一份 | QEMU 裡的晶片真的一樣。複製的話，改了一邊忘了另一邊，沒有人會提醒。上游 IBM 的 `pstbmc` 也是這樣借 `p10bmc` |
+| 2026-12-25 | device tree 只打開板子上有的，用 patch 放在 layer，不送上游 | 這是假想的板子，上游不會收。評估板開了 14 條 I2C 和 4 個網路孔，這裡是 2 條和 1 個 |
+| 2026-12-25 | 驅動還是 module，讀溫度的服務啟動前先 `modprobe` | 編進 kernel 順序最固定，但 Step 14 的驗收要卸載和重新載入。udev 規則也留著，拿掉只會讓登入提示快 2 秒，`Ready` 不變 |
+| 2026-12-25 | `phosphor-wait-power-off@.service` 不等，也不問任何人 | 這塊板子沒有接電源，電從來沒有開過。寫一支假的電源控制，會讓後面每一支服務都以為真的有 |
+| 2026-12-25 | 「前面所有 step」不包括 Step 2、5、6 | Step 2 和 5 只用到電腦，Step 6 是拿 Romulus 和官方的比，都和 machine 無關。ROADMAP 沒有寫清楚，是這一步定的 |
+| 2026-12-25 | Step 3 和 4 的驗收，剛到 `Ready` 問不到時會等，兩邊說的不同不等 | 用 entity-manager 的板子，機殼要先認出來才有，本來就會晚幾秒。值不同代表真的有錯，等了會把它蓋過去 |
+| 2026-12-25 | 「從乾淨的 clone」沿用編好的快取 | 完全從零開始，GitHub 的機器一次編不完。快取照內容比對，不會把錯的拿來用 |
 
 ## 後續清單
 
@@ -865,8 +891,14 @@ tools/sensor-path 42.3
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
 - [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
-- [ ] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）
-- [ ] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）
+- [x] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）。**結果：** 選後者，只給 `learn-board`：服務啟動前先請 `modprobe` 載入。`rmmod` 之後只重新啟動服務，驅動就會回來。`evb-learn-lm75` 還是靠時間剛好
+- [x] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）。**結果：** 猜錯了，`modprobe` 跑很多次只佔 0.4 秒。以登入提示的服務在 BMC 時鐘上第幾秒啟動來看（各開 12 次的中位數），打開 module 多 1.7 秒，分散在整段開機；載入自己的驅動再多 2.1 秒。拿掉 `80-learn-modprobe.rules`、讓服務自己載入，登入提示快 1.6 到 2 秒，`Ready` 沒有變快，所以沒有拿掉
+- [ ] Step 16：不用自己做 crash，`evb-ast2600` 上就有一個真的：`obmcutil poweron` 之後約六秒，`phosphor-host-state-manager` 一定會當掉，因為少了 `phosphor-wait-power-off@.service`。`learn-board` 補上了，要用 `evb-learn` 才看得到（Step 15 發現）
+- [ ] Step 18：可以送上游的題目。`phosphor-host-state-manager` 自己決定重試時，systemd 說找不到服務，`executeTransition()` 記下錯誤後又丟出去，沒有人接，整支程式就結束。少一個設定不應該這樣。先確認上游的 `master` 還是這樣（Step 15 實測，`5e57c000`）
+- [ ] `evb-learn` 要不要也補上 `phosphor-wait-power-off@.service`。Step 15 只補了自己的板子，`meta-learn` 沒有動（Step 15 發現）
+- [ ] `step14-build.yml` 有時存不到快取：bitbake 的 hash server 還沒關就開始打包，檔案不見，整份都沒有存，執行頁面還是綠的。`step15-build.yml` 會先等它關，前面幾個 step 的還沒有改（Step 15 發現）
+- [ ] 查載入驅動為什麼要兩秒。猜是 QEMU 要重新翻譯 kernel 的程式，真的板子可能不會（Step 15 量到）
+- [ ] `learn-board` 每次開機的 MAC 位址都不同。真的板子要從 EEPROM 或 U-Boot 的設定帶進來（Step 15 發現）
 - [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）

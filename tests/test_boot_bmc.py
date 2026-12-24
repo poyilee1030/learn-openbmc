@@ -128,6 +128,15 @@ class BootBmc(unittest.TestCase):
         self.assertEqual(args[args.index("-M") + 1], "ast2600-evb")
         self.assertNotIn("-m", args)
 
+    def test_machine_from_the_environment(self):
+        # 前幾步的驗收沒有 -M。設了 BMC_MACHINE，它們一個字不改也能換板子跑。有寫 -M 的話，聽 -M 的
+        os.environ["BMC_MACHINE"] = "ast2600-evb"
+        self.addCleanup(os.environ.pop, "BMC_MACHINE")
+        self.assertEqual(self.run_script("-e", "none", self.image), 0, self.err)
+        self.assertIn("-M\nast2600-evb\n", (self.dir / "qemu.args").read_text())
+        self.assertEqual(self.run_script("-M", "romulus-bmc", self.image), 0, self.err)
+        self.assertIn("-M\nromulus-bmc\n", (self.dir / "qemu.args").read_text())
+
     def test_command_gets_the_qemu_control_socket(self):
         # 開機後要改 QEMU 裡的硬體（例如感測器的溫度），指令要知道從哪裡連進去
         self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo socket=$BMC_QMP"), 0, self.err)

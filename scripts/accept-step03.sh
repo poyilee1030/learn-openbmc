@@ -3,11 +3,15 @@
 # 一路問到狀態停下來，最後和 BMC 自己的說法比。結果是 Markdown 表格，印在 stdout。
 # 約三到五分鐘。
 #
-#   scripts/accept-step03.sh [-s 秒] [-m 秒] QEMU IMAGE
+#   scripts/accept-step03.sh [-s 秒] [-m 秒] [-w 秒] QEMU IMAGE
 #
 #   -s 秒   狀態多久沒有再變，就算停下來了，預設 40。
 #           開機失敗會自己重試，兩次之間最久有 15 秒左右沒有動靜，所以不能太短
 #   -m 秒   最多等多久，預設 300。到了還在變，就算沒過
+#   -w 秒   剛到 Ready 時，最多等多久才問得到，預設 60。Romulus 第一次就問得到；
+#           板子的資料要先認出來才有的 BMC，Redfish 晚幾秒才說得出機殼
+#
+# 預設開 Romulus。別塊板子用 BMC_MACHINE 指定 QEMU 的 machine，見 boot-bmc.sh
 #
 # 需要：sudo apt install qemu-system-arm sshpass ipmitool
 #
@@ -19,23 +23,25 @@ HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
 STATUS=$HERE/../tools/bmc-status
 QUIET=40
 MAX=300
+WAIT=60
 INSIDE=
-while getopts s:m:x opt; do
+while getopts s:m:w:x opt; do
     case $opt in
         s) QUIET=$OPTARG ;;
         m) MAX=$OPTARG ;;
+        w) WAIT=$OPTARG ;;
         x) INSIDE=1 ;; # 內部用：BMC 已經開好了，由 boot-bmc.sh 帶著這個選項再叫一次自己
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-[[ $QUIET =~ ^[1-9][0-9]*$ && $MAX =~ ^[1-9][0-9]*$ ]] || usage
+[[ $QUIET =~ ^[1-9][0-9]*$ && $MAX =~ ^[1-9][0-9]*$ && $WAIT =~ ^[1-9][0-9]*$ ]] || usage
 
 if [ -z "$INSIDE" ]; then
     [ $# -eq 2 ] || usage
     command -v ipmitool > /dev/null || { echo "找不到 ipmitool，Ubuntu 用 sudo apt install ipmitool" >&2; exit 2; }
     # 開機、等 Ready、關機都交給 Step 1 的腳本。exec 讓 Ctrl+C 和結束碼直接歸它管
-    exec "$HERE/boot-bmc.sh" -q "$1" "$2" -- "$HERE/accept-step03.sh" -x -s "$QUIET" -m "$MAX"
+    exec "$HERE/boot-bmc.sh" -q "$1" "$2" -- "$HERE/accept-step03.sh" -x -s "$QUIET" -m "$MAX" -w "$WAIT"
 fi
 
 # --- 從這裡開始，BMC 已經到 Ready ---
@@ -82,11 +88,20 @@ truth() { # BMC 自己的說法：HOST 和 CHASSIS，還有照它們換算，bmc
     [ -n "$HOST" ] && [ -n "$CHASSIS" ] || WANT="沒問到" # SSH 失敗，和什麼都不會相等
 }
 
-# 1. 什麼都還沒動：兩邊都要說關機，BMC 自己也要這樣說
+# 1. 什麼都還沒動：兩邊都要說關機，BMC 自己也要這樣說。
+# 只等「問不到」（2），兩邊說的不一樣（1）不等，不然會把它蓋過去
+start=$SECONDS
+late=
 ask
+while [ $CODE -eq 2 ] && [ $((SECONDS - start)) -lt "$WAIT" ]; do
+    sleep 0.5
+    ask
+    late="等了 $((SECONDS - start)) 秒才問得到。"
+done
+[ $CODE -ne 2 ] || late=
 truth
 [ "$CODE/$ANSWER" = "0/Off Off off" ] && [ "$WANT" = "0/Off Off off" ]
-row "剛到 Ready" "bmc-status：$ANSWER，結束碼 $CODE；obmcutil：主機 $HOST，機殼 $CHASSIS" $?
+row "剛到 Ready" "${late}bmc-status：$ANSWER，結束碼 $CODE；obmcutil：主機 $HOST，機殼 $CHASSIS" $?
 
 # 2. 密碼不對：要說問不到（2），不能說成不一致（1）
 denied=$(BMC_PASSWORD=wrong "$STATUS" -t 30 2>&1)

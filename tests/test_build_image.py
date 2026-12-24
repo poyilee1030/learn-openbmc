@@ -26,6 +26,18 @@ if [ -z "$ZSH_NAME" ] && { [ "$1" = romulus ] || [ "$1" = evb-ast2600 ]; }; then
 fi
 """
 
+# 假的 oe-init-build-env。setup 最後也是交給它，自己的 machine 則直接找它。和真的一樣：範本的目錄由 TEMPLATECONF 給，
+# 設定檔已經有了就不動
+INIT = """
+[ -r "$TEMPLATECONF/bblayers.conf.sample" ] || return 1
+[ -d "${1%/*}" ] || { echo "Error: the directory ${1%/*} does not exist?" >&2; return 1; } # 上一層要先在，setup 會先建
+mkdir -p "$1/conf"
+[ -e "$1/conf/bblayers.conf" ] || sed "s|##OEROOT##|$PWD|g" "$TEMPLATECONF/bblayers.conf.sample" > "$1/conf/bblayers.conf"
+[ -e "$1/conf/local.conf" ] || cp "$TEMPLATECONF/local.conf.sample" "$1/conf/local.conf"
+export PATH="$PWD/bin:$PATH"
+cd "$1"
+"""
+
 # 和 meta-romulus 的 bblayers.conf.sample 一樣，一行一個 layer
 BBLAYERS = """BBLAYERS ?= " \\
   /x/meta \\
@@ -50,7 +62,8 @@ case $FAKE_BITBAKE in
         while true; do sleep 0.1; done ;;
 esac
 machine=${PWD##*/}
-DTS=arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+DTS=arch/arm/boot/dts/aspeed/aspeed-
+[ "$machine" = learn-board ] && DTS+=bmc-learn-board.dts || DTS+=ast2600-evb.dts
 out=tmp/deploy/images/$machine
 mkdir -p $out
 inputs=$(cat ../../version workspace/sources/*/main.cpp workspace/sources/*/$DTS 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
@@ -67,6 +80,7 @@ DEVTOOL = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/devtool.args"
 case $1 in
     modify)
+        [ "$2" != -O ] || { all=1; shift; }
         [ ! -e "workspace/sources/$2" ] || exit 1
         [ "$FAKE_MODIFY" != fail ] || exit 1
         # 真的是先放好原始碼，最後才寫 bbappend。停在兩個中間的話，reset 會說沒有這個 recipe
@@ -78,6 +92,10 @@ case $1 in
         cd "workspace/sources/$2" && git init -q || exit 1
         if [ "$2" = linux-aspeed ]; then
             mkdir -p arch/arm/boot/dts/aspeed
+            # 自己的 machine，device tree 是 layer 裡的 patch 加進去的。那個 patch 寫了 :learn-board，
+            # 真的 devtool 看到這種，會另開一個分支放它，拿出來的是沒有套的。給 -O 才會照現在的設定全部套好
+            [ "${OLDPWD##*/}" != learn-board ] || [ -z "$all" ] ||
+                git apply --include='*.dts' "$OLDPWD"/../../meta-learn-openbmc/meta-learn-board/recipes-kernel/linux/linux-aspeed/*.patch || exit 1
             printf '\n&i2c8 {\n\tstatus = "okay";\n\n\tlm75@4d {\n\t\tcompatible = "national,lm75";\n%s' \
                 $'\t\treg = <0x4d>;\n\t};\n};\n\n&i2c9 {\n' > arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
         else
@@ -120,13 +138,15 @@ class BuildImage(unittest.TestCase):
         (repo / "meta-learn/conf/layer.conf").write_text("")
         shutil.copy(ROOT / "scripts/build-image.sh", repo / "scripts")
         (repo / "image/hello.patch").write_text(PATCH)
-        for patch in (ROOT / "image").glob("evb-*.patch"):  # 用真的，順便看套不套得上去
-            shutil.copy(patch, repo / "image")
+        shutil.copytree(ROOT / "meta-learn-board", repo / "meta-learn-board")
+        for patch in [*(ROOT / "image").glob("evb-*.patch"), *(ROOT / "image").glob("learn-board-*.patch")]:
+            shutil.copy(patch, repo / "image")  # 用真的，順便看套不套得上去
         self.repo = repo
         self.script = repo / "scripts/build-image.sh"
         self.upstream = self.dir / "upstream"
         (self.upstream / "bin").mkdir(parents=True)
         (self.upstream / "setup").write_text(SETUP)
+        (self.upstream / "oe-init-build-env").write_text(INIT)
         (self.upstream / "bblayers.sample").write_text(BBLAYERS)
         for name, text in (("bitbake", BITBAKE), ("devtool", DEVTOOL)):
             (self.upstream / "bin" / name).write_text(text)
@@ -374,7 +394,7 @@ class BuildImage(unittest.TestCase):
                 self.assertEqual((self.work / f"evb-{name}.txt").read_text(), self.out)
                 self.assertIn("SIGNING_KEY", self.log("auto.conf"))
         self.assertEqual(self.log("devtool.args").splitlines(),
-                         ["modify linux-aspeed", "reset -r linux-aspeed"] * 2)
+                         ["modify -O linux-aspeed", "reset -r linux-aspeed"] * 2)
         self.assertFalse((self.work / "openbmc/build/evb-ast2600/workspace/attic").exists())
 
     def test_device_tree_does_not_stay(self):
@@ -402,6 +422,80 @@ class BuildImage(unittest.TestCase):
         self.assertEqual(self.run_script("-D", "no-lm75", self.work), 1)
         self.assertIn("evb-no-lm75.patch", self.err)
         self.assertEqual(self.log("bitbake.args"), "")
+
+    def layers(self):
+        """這次編譯的設定檔裡，自己的 layer 真的在哪裡"""
+        return [str(Path(path).resolve()) for path in re.findall(r"\S*/meta-learn\S*", self.log("bblayers.conf"))]
+
+    def test_board(self):
+        # 自己的 machine：設定檔從自己的範本來，兩個 layer 都要在，也要用自己的私鑰簽
+        for _ in range(2):  # 第二次時連結已經在了。它不能被當成「有改過的檔案」
+            self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+            self.assertTrue((self.work / "learn-board.static.mtd").read_text().startswith("pinned\n"))
+            self.assertEqual((self.work / "learn-board.txt").read_text(), self.out)
+            self.assertEqual(self.layers(), [f"{self.repo}/meta-learn", f"{self.repo}/meta-learn-board"])
+            self.assertIn("PRIVATE KEY", Path(self.key()).read_text())
+        self.assertIn('MACHINE ??= "learn-board"',
+                      (self.work / "openbmc/build/learn-board/conf/local.conf").read_text())
+        self.assertEqual(self.log("devtool.args"), "")
+
+    def test_board_from_a_repo_that_moved(self):
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        moved = self.dir / "moved"
+        self.repo.rename(moved)
+        self.script = moved / "scripts/build-image.sh"
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        self.assertEqual(self.layers(), [f"{moved}/meta-learn", f"{moved}/meta-learn-board"])
+
+    def test_board_when_the_template_got_a_new_layer(self):
+        # 編譯目錄只在第一次抄範本。之後範本多了一個 layer，編得過，卻沒有它
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        sample = self.repo / "meta-learn-board/conf/templates/default/bblayers.conf.sample"
+        sample.write_text(sample.read_text().replace("  ##OEROOT##/meta-aspeed", "  ##OEROOT##/meta-new \\\n  ##OEROOT##/meta-aspeed"))
+        self.assertEqual(self.run_script("-B", self.work), 2)
+        self.assertIn("meta-new", self.err)
+        (self.work / "openbmc/build/learn-board/conf/bblayers.conf").unlink()  # 照它說的做就好了
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+
+    def test_board_does_not_touch_the_others(self):
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        first = self.key()
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertEqual((self.work / "evb-learn.static.mtd").read_text(), f"pinned\n{self.repo}/meta-learn\n")
+        self.assertEqual(self.key(), first)  # 兩個 machine 用同一把
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        self.assertEqual((self.work / "romulus.static.mtd").read_text(), "pinned\n")
+
+    def test_board_when_the_repo_was_cloned_there(self):
+        # 照 meta-learn-board/README.md 自己放了一份：不能在它裡面放連結，也不能當成沒看到
+        self.assertEqual(self.run_script(self.work), 0, self.err)
+        mine = self.work / "openbmc/meta-learn-openbmc"
+        mine.mkdir()
+        (mine / "mine").touch()
+        (self.work / "openbmc/.git/info/exclude").write_text("/meta-learn-openbmc\n")
+        self.assertEqual(self.run_script("-B", self.work), 2)
+        self.assertIn("meta-learn-openbmc", self.err)
+        self.assertEqual([path.name for path in mine.iterdir()], ["mine"])
+
+    def test_board_device_tree(self):
+        # 改的要是自己的 device tree，不是 EVB 的
+        for name, there in (("lm75", '"national,lm75"'), ("tmp105", '"ti,tmp105"'), ("no-lm75", None)):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_script("-B", "-D", name, self.work), 0, self.err)
+                image = (self.work / f"learn-board-{name}.static.mtd").read_text()
+                self.assertIn("Learn Board BMC", image)
+                self.assertNotIn("poyilee1030,learn-lm75", image)
+                self.assertEqual("reg = <0x4d>;" in image, there is not None)
+                self.assertIn(there or "&i2c8", image)
+        self.assertEqual(self.log("devtool.args").splitlines(),
+                         ["modify -O linux-aspeed", "reset -r linux-aspeed"] * 3)
+
+    def test_board_device_tree_that_is_not_there(self):
+        # 兩塊板子可以選的不一樣，要說對的那一份
+        self.assertEqual(self.run_script("-B", "-D", "learn-lm75", self.work), 2)
+        self.assertIn("可以選的有：lm75 no-lm75 tmp105\n", self.err)
+        self.assertEqual(self.run_script("-D", "lm75", self.work), 2)
+        self.assertIn("可以選的有：learn-lm75 no-lm75 tmp105\n", self.err)
 
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
@@ -504,7 +598,9 @@ exec {shutil.which("git")} "$@"
     def test_usage(self):
         for args in ((), ("-x", self.work), (self.work, "extra"), ("-H", "-L", self.work), ("-L", "-H", self.work),
                      ("-E", "-H", self.work), ("-L", "-E", self.work), ("-D",), ("-D", "no-lm75"),
-                     ("-E", "-D", "no-lm75", self.work), ("-D", "no-lm75", "-E", self.work)):
+                     ("-E", "-D", "no-lm75", self.work), ("-D", "no-lm75", "-E", self.work),
+                     ("-B", "-E", self.work), ("-E", "-B", self.work), ("-B", "-B", self.work), ("-B", "-L", self.work),
+                     ("-D", "no-lm75", "-B", self.work), ("-B", "-D", "lm75", "-D", "tmp105", self.work)):
             self.assertEqual(self.run_script(*args), 2, args)
             self.assertIn("build-image.sh", self.err)
 

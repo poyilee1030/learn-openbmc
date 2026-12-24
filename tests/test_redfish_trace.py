@@ -175,6 +175,44 @@ class RedfishTrace(unittest.TestCase):
         self.assertEqual(" ".join(copied.replace("\\\n", "").split()), f"busctl get-property {HOST}")
         self.assertRegex(self.out, r"https://github\.com/openbmc/bmcweb/blob/[0-9a-f]{40}/redfish-core/lib/systems\.hpp#L\d+")
 
+    # --- 換一塊板子，Step 15 ---
+
+    def other_board(self):
+        """evb-ast2600 和 learn-board 的樣子（2026-12-25 在 QEMU 上看到的）：機殼的名稱由 entity-manager 給，
+        韌體改由 Software.Manager 管，其他都相同。"""
+        text = json.dumps(self.scene).replace(X + "Software.BMC.Updater", X + "Software.Manager")
+        self.scene = json.loads(text.replace(CHASSIS, "/redfish/v1/Chassis/QEMU_Board"))
+        self.scene["pages"]["/redfish/v1/Chassis"] = {
+            "status": 200, "body": {"Members": [{"@odata.id": "/redfish/v1/Chassis/QEMU_Board"}]}, "messages": []}
+
+    def test_other_board(self):
+        self.other_board()
+        self.assertEqual(self.trace("-v"), 0, self.out + self.err)
+        self.assertEqual(set(self.verdicts().values()), {"相符"})
+        self.assertIn(f"busctl get-property {X}Software.Manager /xyz/openbmc_project/software/", self.out)
+
+    def test_other_board_still_compares(self):
+        self.other_board()
+        self.set_property("/redfish/v1/Chassis/QEMU_Board", POWER, X + "State.Chassis.PowerState.On")
+        self.assertEqual(self.trace(), 1, self.out)
+        self.assertEqual(self.verdicts()["Chassis.PowerState"], "不同")
+
+    def test_no_chassis_at_all(self):
+        # 板子的身分讀不到時，機殼的清單是空的
+        self.other_board()
+        self.scene["pages"]["/redfish/v1/Chassis"]["body"]["Members"] = []
+        self.assertEqual(self.trace(), 2, self.out)
+        verdicts = self.verdicts()
+        self.assertEqual(verdicts.pop("Chassis.PowerState"), "問不到")
+        self.assertEqual(set(verdicts.values()), {"相符"})
+
+    def test_first_chassis_is_not_the_one(self):
+        # 清單的第一個不一定是有電源狀態的那一個
+        self.other_board()
+        self.scene["pages"]["/redfish/v1/Chassis"]["body"]["Members"].insert(0, {"@odata.id": "/redfish/v1/Chassis/Fan_Board"})
+        self.scene["pages"]["/redfish/v1/Chassis/Fan_Board"] = {"status": 200, "body": {}, "messages": []}
+        self.assertEqual(self.trace(), 0, self.out + self.err)
+
     # --- 停掉一個 daemon，都是錄下來的 ---
 
     def test_host_daemon_stopped(self):

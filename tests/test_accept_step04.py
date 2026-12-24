@@ -23,6 +23,8 @@ shift
 # 假的 redfish-trace：$FAKE_DIR/stopped 裡是目前停掉的 daemon，照真的錄到的樣子回答。
 #   FAKE_DIFFER  這個欄位說成「不同」       FAKE_BLIND  停掉這個 daemon 也說全部相符
 #   FAKE_EMPTY   什麼都沒印，但是說成功       FAKE_ID     -v 說 bmcweb 問的是哪個韌體
+#   FAKE_UPDATER  韌體歸哪個 daemon 管（別的板子是 Software.Manager）
+# $FAKE_DIR/once 是只有第一次說「不同」的欄位
 # $FAKE_DIR/late 是剛啟動、還沒把資料放上 D-Bus 的 daemon，問第三次才好
 TRACE = r"""#!/bin/bash
 [ "$BMC_PASSWORD" = 0penBmc ] || exit 2
@@ -39,13 +41,14 @@ read -r late times 2> /dev/null < "$FAKE_DIR/late"
 if [ -n "$late" ]; then
     if [ "$times" -gt 1 ]; then echo "$late $((times - 1))" > "$FAKE_DIR/late"; else rm "$FAKE_DIR/late"; fi
 fi
+[ ! -e "$FAKE_DIR/once" ] || { FAKE_DIFFER=$(cat "$FAKE_DIR/once"); rm "$FAKE_DIR/once"; }
 code=0
 while read -r field unit; do
     word=相符
     [ "$unit" = "$stopped" ] || [ "$unit" = "$late" ] || [ "$stopped" = User.Manager ] && { word=問不到; code=2; }
     [ "$field" = "$FAKE_DIFFER" ] && { word=不同; code=1; }
     echo "$word  $field  x"
-    [ "$1" = -v ] && [ "$unit" = Software.BMC.Updater ] &&
+    [ "$1" = -v ] && [ "$unit" = ${FAKE_UPDATER-Software.BMC.Updater} ] &&
         printf '    busctl get-property %s \\\n' "xyz.openbmc_project.$unit /xyz/openbmc_project/software/${FAKE_ID-3f02c098}"
 done << END
 Systems.PowerState State.Host@0
@@ -54,7 +57,7 @@ Managers.LastResetTime State.BMC
 Systems.PowerRestorePolicy Settings
 AccountService.MinPasswordLength User.Manager
 EthernetInterfaces.MACAddress Network
-FirmwareInventory.Version Software.BMC.Updater
+FirmwareInventory.Version ${FAKE_UPDATER-Software.BMC.Updater}
 END
 exit $code
 """
@@ -84,6 +87,7 @@ esac
 #   FAKE_SOURCE  原始碼的內容      FAKE_DEAF  D-Bus 改了，Redfish 還是舊的
 #   FAKE_CODE    停掉 daemon 之後的狀態碼，蓋過真的錄到的
 #   FAKE_STATE   停掉 daemon 之後的 Status.State，蓋過真的錄到的
+#   FAKE_CHASSIS  機殼叫什麼（別的板子由 entity-manager 取名），清單裡也只有它
 # 假的 timeout：記下限時幾秒、執行什麼
 TIMEOUT = r"""#!/bin/bash
 shift # --foreground
@@ -102,17 +106,20 @@ policy=$(cat "$FAKE_DIR/policy" 2> /dev/null)
 [ "$policy" = Restore ] && [ -z "$FAKE_DEAF" ] && policy=LastState
 code=200
 state=Disabled
-case $url in *Chassis/chassis) state=StandbyOffline ;; *FirmwareInventory/nothere) code=404 ;; esac # 沒有這個韌體，本來就是 404
+case $url in *Chassis/${FAKE_CHASSIS-chassis}) state=StandbyOffline ;; *Chassis/*) code=404 ;; *FirmwareInventory/nothere) code=404 ;; esac # 沒有這個韌體，本來就是 404
 case $stopped in
     Settings | User.Manager) code=500 ;;
     Network) code=404 ;;
-    Software.BMC.Updater) case $url in *FirmwareInventory/aaaa1111) ;; *) code=404 ;; esac ;; # aaaa1111 是別的 daemon 管的
+    Software.BMC.Updater | Software.Manager) case $url in *FirmwareInventory/aaaa1111) ;; *) code=404 ;; esac ;; # aaaa1111 是別的 daemon 管的
     State.Host@0 | State.Chassis@0) state=${FAKE_STATE:-Enabled} ;;
 esac
 [ -n "$stopped" ] && code=${FAKE_CODE:-$code}
-# 和真的一樣分成很多行，而且先出現的 @odata.id 是這一頁自己
 # 和真的一樣分成很多行，而且先出現的 @odata.id 是這一頁自己。清單的第一個韌體不是 BMC 的
 at=/redfish/v1/UpdateService/FirmwareInventory
+if [[ $url = */redfish/v1/Chassis ]]; then
+    printf '{\n  "@odata.id": "/redfish/v1/Chassis",\n  "Members": [\n    {\n      "@odata.id": "/redfish/v1/Chassis/%s"\n    }\n  ]\n}\n200' "${FAKE_CHASSIS-chassis}"
+    exit 0
+fi
 printf '{\n  "@odata.id": "%s",\n  "Members": [\n    {\n      "@odata.id": "%s"\n    },\n    {\n      "@odata.id": "%s"\n    }\n  ],\n' $at $at/aaaa1111 $at/3f02c098
 printf '  "PowerRestorePolicy": "%s",\n  "Status": {\n    "State": "%s"\n  }\n}\n%s' "${policy:-AlwaysOff}" "$state" "$code"
 """
@@ -132,9 +139,13 @@ class AcceptStep04(unittest.TestCase):
             path.chmod(0o755)
         shutil.copy(ROOT / "scripts/accept-step04.sh", self.dir / "scripts")
 
-    def accept(self, *args, **env):
-        for name in ("stopped", "policy", "late", "timeouts"):
+    def accept(self, *args, late="", once="", **env):
+        for name in ("stopped", "policy", "late", "once", "timeouts"):
             (self.dir / name).unlink(missing_ok=True)
+        if late:
+            (self.dir / "late").write_text(late)
+        if once:
+            (self.dir / "once").write_text(once)
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir),
                "FAKE_SIGNALS": "TransitioningToOn TransitioningToOff Off", "FAKE_SOURCE": SOURCE, **env}
         done = subprocess.run([self.dir / "scripts/accept-step04.sh", *(args or ("-s", "0", "qemu", "image"))],
@@ -153,6 +164,23 @@ class AcceptStep04(unittest.TestCase):
         self.assertEqual(self.out.count("✅"), 12)  # 五項，加上七個 daemon 各一項
         self.assertEqual((self.dir / "boot.args").read_text().split()[:4], ["-q", "qemu", "image", "--"])
         self.assertEqual((self.dir / "policy").read_text().strip(), "AlwaysOff")  # 改過的設定要改回來
+
+    def test_other_board(self):
+        # Step 15。機殼和管韌體的 daemon，名稱都不同。停掉的、問的，要是這塊板子的
+        self.assertEqual(self.accept(FAKE_CHASSIS="QEMU_Board", FAKE_UPDATER="Software.Manager"), 0, self.out + self.err)
+        self.assertIn("| State.Chassis@0 | Chassis/QEMU_Board | 200", self.out)
+        self.assertIn("| Software.Manager | UpdateService/FirmwareInventory/3f02c098 | 404 |", self.out)
+        self.assertEqual(self.out.count("✅"), 12)
+
+    def test_the_board_is_found_a_little_late(self):
+        # 用 entity-manager 的板子，剛到 Ready 時還沒有機殼
+        self.assertEqual(self.accept(late="State.Chassis@0 2"), 0, self.out + self.err)
+        self.assertEqual(self.accept(late="State.Chassis@0 1000"), 1)
+        self.assertRegex(self.out, r"\| 追蹤表 \|.*❌")
+
+    def test_a_difference_is_not_asked_again(self):
+        # 等的是「問不到」。值不同就是不對，再問一次變對了也不算
+        self.rejected("追蹤表", once="Chassis.PowerState")
 
     def test_one_field_differs(self):
         self.assertEqual(self.accept(FAKE_DIFFER="Chassis.PowerState"), 1)

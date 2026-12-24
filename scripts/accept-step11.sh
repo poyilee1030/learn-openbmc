@@ -6,7 +6,7 @@
 #   scripts/accept-step11.sh [-M MACHINE] QEMU IMAGE
 #
 #   -M MACHINE   和 boot-bmc.sh 的相同。IMAGE 是 romulus-learn.static.mtd 時不用給，
-#                是 evb-learn.static.mtd 時給 ast2600-evb。Step 4 的驗收只認得 Romulus，給了就不跑，約四分鐘
+#                是 evb-learn.static.mtd 時給 ast2600-evb。給了就不跑 Step 4 的驗收，約四分鐘
 #
 # 需要：sudo apt install qemu-system-arm sshpass curl
 #

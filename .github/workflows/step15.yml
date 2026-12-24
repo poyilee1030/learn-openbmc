@@ -1,0 +1,135 @@
+name: Step 15
+
+# 名稱、device tree 和腳本自己的檢查，約一分鐘；驗收用 Step 15 build 編好的 image 開機，分成好幾台一起跑，約一個小時。
+# 這裡不編 image。只在手動觸發，或相關檔案改動時才跑。在 main 上只有手動觸發才開機。
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 有 learn-board 的那一次執行，網址最後的數字
+        default: "51649091749"
+  push:
+    paths:
+      - .github/workflows/step15.yml
+      # 改了 layer，要先跑 Step 15 build，再把兩處的編號換掉。不然驗收到的還是舊的 image
+      - meta-learn-board/**
+      - image/learn-board-*.patch
+      # 這裡會跑到的每一支。其他的驗收只在 Romulus 或 evb-ast2600 上跑
+      - scripts/accept-step*.sh
+      - scripts/boot-bmc.sh
+      - tools/**
+      - threshold/**
+      # 編的指令也在這裡測，範本改了它會先知道
+      - scripts/build-image.sh
+      - tests/test_build_image.py
+      - tests/test_learn_board.py
+      - tests/test_accept_step15.py
+
+permissions: {}
+
+env:
+  IMAGES: ${{ inputs.run || '51649091749' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/accept-step15.sh scripts/build-image.sh scripts/boot-bmc.sh scripts/accept-step0[1347].sh scripts/accept-step11.sh
+      - run: python3 tests/test_learn_board.py
+      - run: python3 tests/test_accept_step15.py
+      - run: python3 tests/test_build_image.py
+      - name: Compile the device tree
+        # 在編一個多小時的 image 之前，先看語法對不對。用編 image 的那一版 kernel 的 dtsi
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq device-tree-compiler > /dev/null
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch dev-6.18 https://github.com/openbmc/linux ~/linux
+          cd ~/linux
+          git fetch -q --depth 1 --filter=blob:none origin 5127917e2a7c75128496fc1f19809501e6854527
+          git sparse-checkout set --no-cone /arch/arm/boot/dts/aspeed/ /include/dt-bindings/ /scripts/checkpatch.pl /scripts/spelling.txt /scripts/const_structs.checkpatch
+          git checkout -q FETCH_HEAD
+          PATCH=$(echo "$GITHUB_WORKSPACE"/meta-learn-board/recipes-kernel/linux/linux-aspeed/*.patch)
+          git apply "$PATCH"
+          cd arch/arm/boot/dts/aspeed
+          cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I . -I ~/linux/include aspeed-bmc-learn-board.dts ~/board.pp
+          dtc -I dts -O dtb -o ~/board.dtb ~/board.pp 2> ~/warnings || { cat ~/warnings; exit 1; }
+          grep -i learn-board ~/warnings || true
+          ls -l ~/board.dtb
+          perl ~/linux/scripts/checkpatch.pl --no-tree --ignore MISSING_SIGN_OFF "$PATCH" | tee ~/style
+          grep -q '^total: 0 errors' ~/style
+
+  accept:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read # 要拿別次執行的 artifact
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+        # 哪幾步的驗收。Step 3 和 4 的在 7 裡面
+        steps: ["15 8 9", "1", "7", "10 11", "12", "13 14"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - name: Get checkpatch.pl
+        # Step 14 的驗收要用。拿編 image 的那一版 kernel 的，不用這台電腦的
+        run: |
+          for file in checkpatch.pl spelling.txt const_structs.checkpatch; do
+            wget -nv "https://raw.githubusercontent.com/openbmc/linux/5127917e2a7c75128496fc1f19809501e6854527/scripts/$file"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: learn-board
+          # 過期之後到 Step 15 build 再編一次，手動觸發時填那次的編號
+          run-id: ${{ env.IMAGES }}
+          github-token: ${{ github.token }}
+          path: images
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          set -o pipefail
+          scripts/accept-step15.sh -c checkpatch.pl -s "${{ matrix.steps }}" "$Q" images | tee -a "$GITHUB_STEP_SUMMARY"
+
+  by-hand:
+    # 別人從乾淨的 clone 照 meta-learn-board/README.md 編出來的那一個，也要是 learn-board，也要開得起來
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm > /dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: learn-board-by-hand
+          run-id: ${{ env.IMAGES }}
+          github-token: ${{ github.token }}
+          path: images
+      - run: |
+          mv images/learn-board-by-hand.static.mtd images/learn-board.static.mtd
+          set -o pipefail
+          scripts/accept-step15.sh -s 15 /usr/bin/qemu-system-arm images | tee -a "$GITHUB_STEP_SUMMARY"

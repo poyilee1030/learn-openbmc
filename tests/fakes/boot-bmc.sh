@@ -4,6 +4,7 @@
 #   FAKE_REASON  壞 image 失敗的原因：real 照真的腳本印，other 是不相干的原因
 image=${!#}
 basename "$image" >> "$FAKE_DIR/boots"
+[ "$(basename "$image")" != kernel.mtd ] || cp "$image" "$FAKE_DIR/broken-kernel" # 給測試看弄壞了哪裡
 case $(basename "$image") in
     short.mtd)
         # 兩個版本的 QEMU 說法不同，都是實際錄到的

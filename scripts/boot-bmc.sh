@@ -5,7 +5,8 @@
 #
 #   -k        直接用 IMAGE 開機，BMC 寫進 flash 的東西會留在裡面，下次開機還在。
 #             沒有它就用複本，每次都從同樣的內容開始。要先自己複製一份，乾淨的才不會被改掉
-#   -M MACHINE   QEMU 要模擬哪一塊板子，要和 IMAGE 是同一種。預設 romulus-bmc，Step 8 起用 ast2600-evb
+#   -M MACHINE   QEMU 要模擬哪一塊板子，要和 IMAGE 是同一種。Step 8 起用 ast2600-evb，learn-board 也是。
+#             沒給的話看環境變數 BMC_MACHINE，也沒有就是 romulus-bmc
 #   -e FRU    只有 ast2600-evb 能用：執行指令之前，把這個檔案寫進板子的 EEPROM。沒給的話是 tools/fru 產生的
 #             那一份，真的板子出廠時就燒好了。-e none 是留空
 #   -q QEMU   QEMU 執行檔，預設用 PATH 裡的 qemu-system-arm
@@ -30,7 +31,7 @@ set -u
 
 PASSWORD=0penBmc
 QEMU=qemu-system-arm
-MACHINE=romulus-bmc
+MACHINE=${BMC_MACHINE:-romulus-bmc}
 FRU=
 LIMIT=300
 KEEP=

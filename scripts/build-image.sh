@@ -1,7 +1,7 @@
 #!/bin/bash
-# 從原始碼編出 Romulus 或 evb-ast2600 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
+# 從原始碼編出 Romulus、evb-ast2600 或自己的 learn-board 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
 #
-#   scripts/build-image.sh [-H | -L | -E | -D 名稱] 目錄
+#   scripts/build-image.sh [-H | -L | -E | -D 名稱 | -B [-D 名稱]] 目錄
 #
 #   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
 #   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
@@ -9,9 +9,12 @@
 #   -E     換成 evb-ast2600，一樣加上 meta-learn，多了 Step 8 的感測器設定
 #   -D 名稱   和 -E 一樣，但先用 devtool 把 image/evb-名稱.patch 套進 kernel 的 device tree，編完就收掉。
 #          no-lm75 拿掉溫度感測器，tmp105 換掉它的型號，learn-lm75 交給自己寫的驅動。每次都要重編整個 kernel
+#   -B     換成自己的 machine learn-board，在 meta-learn-board。device tree 是自己的，也用自己寫的驅動
+#   -B -D 名稱   和 -B 一樣，但先套 image/learn-board-名稱.patch。lm75 換回 kernel 內建的驅動，no-lm75、tmp105 同上
 #
 # 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd，
-# -E 的是 evb-learn.static.mtd，-D 的是 evb-名稱.static.mtd。evb-ast2600 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
+# -E 的是 evb-learn.static.mtd，-D 的是 evb-名稱.static.mtd，
+# -B 的是 learn-board.static.mtd，再加 -D 是 learn-board-名稱.static.mtd。後面這兩個 machine 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
 # 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
 # 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
 #
@@ -31,21 +34,25 @@ IMAGE_DIR=$REPO/image
 RECIPE=
 PATCH=
 RESET=()
-while getopts HLED: opt; do
-    [ "$NAME" = romulus ] || usage # 這幾個選項只能選一個
+BOARD=evb # -D 用哪塊板子的 patch
+while getopts HLEBD: opt; do
+    # 這幾個選項只能選一個，只有 -B 後面可以再接 -D
+    [ "$NAME" = romulus ] || [ "$NAME$opt" = learn-boardD ] || usage
     case $opt in
         H) NAME=romulus-hello RECIPE=phosphor-state-manager PATCH=hello.patch ;;
         L) NAME=romulus-learn ;;
         E) NAME=evb-learn MACHINE=evb-ast2600 ;;
+        B) NAME=learn-board MACHINE=learn-board BOARD=learn-board ;;
         # -r：連原始碼一起刪。不加的話 devtool 會搬去 attic 留著，kernel 的一份有好幾 GB
-        D) NAME=evb-$OPTARG MACHINE=evb-ast2600 RECIPE=linux-aspeed PATCH=evb-$OPTARG.patch RESET=(-r) ;;
+        D) [ $BOARD != evb ] || MACHINE=evb-ast2600
+            NAME=$BOARD-$OPTARG RECIPE=linux-aspeed PATCH=$BOARD-$OPTARG.patch RESET=(-r) ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
 [ $# -eq 1 ] || usage
 if [ -n "$PATCH" ] && [ ! -r "$IMAGE_DIR/$PATCH" ]; then
-    bad_env "沒有 ${PATCH%.patch} 這一種。-D 可以選的有：$(cd "$IMAGE_DIR" && printf '%s\n' evb-*.patch | sed 's/^evb-//; s/\.patch$//' | xargs)"
+    bad_env "沒有 ${PATCH%.patch} 這一種。-D 可以選的有：$(cd "$IMAGE_DIR" && printf '%s\n' "$BOARD"-*.patch | sed "s/^$BOARD-//; s/\.patch\$//" | xargs)"
 fi
 COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2
 # bitbake 的設定檔要絕對路徑
@@ -69,6 +76,18 @@ if [ ! -e "$SOURCE" ]; then
 fi
 [ "$(git -C "$SOURCE" rev-parse HEAD)" = "$COMMIT" ] ||
     bad_env "$SOURCE 不在 ${COMMIT:0:10}。要編它的話，先執行 git -C $SOURCE checkout $COMMIT"
+# learn-board 的範本裡，自己的 layer 寫的是 openbmc 底下的 meta-learn-openbmc，和 openbmc 其他的 layer 一樣。
+# 這裡不用再 clone 一份，放一個連結指到這個 repo。每次重放，搬過 repo 也沒關係
+LINK=$SOURCE/meta-learn-openbmc
+if [ $MACHINE = learn-board ]; then
+    if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then
+        bad_env "$LINK 已經在了，不是這支腳本放的。要用這支腳本編的話，先把它搬走"
+    fi
+    ln -sfn "$REPO" "$LINK" || bad_env "放不了連結：$LINK"
+    # 告訴 git 不用管它，不然下面會當成有改過的檔案
+    grep -qx /meta-learn-openbmc "$SOURCE/.git/info/exclude" 2> /dev/null ||
+        { mkdir -p "$SOURCE/.git/info" && echo /meta-learn-openbmc >> "$SOURCE/.git/info/exclude"; } || exit 2
+fi
 # 有改過的檔案時，編出來的就不是那個 commit 了
 [ -z "$(git -C "$SOURCE" status --porcelain)" ] || bad_env "$SOURCE 裡有改過的檔案，用 git status 看是哪些"
 BUILD=$SOURCE/build/$MACHINE
@@ -83,8 +102,21 @@ done
 # setup 會讀沒設定的變數，set -u 之下會直接結束
 set +u
 cd "$SOURCE" || exit 2
-# shellcheck source=/dev/null
-. ./setup $MACHINE > /dev/null || bad_env "setup $MACHINE 失敗"
+if [ $MACHINE = learn-board ]; then
+    # setup 找 machine 時不跟著連結走，所以直接做它最後那一步：說範本在哪裡，請 oe-init-build-env 準備好編譯目錄
+    mkdir -p build/$MACHINE || exit 2
+    # shellcheck source=/dev/null
+    TEMPLATECONF=meta-learn-openbmc/meta-learn-board/conf/templates/default . ./oe-init-build-env build/$MACHINE > /dev/null ||
+        bad_env "準備不了 $MACHINE 的編譯目錄"
+    # 範本只在第一次抄過來。之後改了範本，編得過，用的卻是舊的
+    while read -r layer; do
+        grep -q "/$layer " conf/bblayers.conf ||
+            bad_env "範本裡有 $layer，$BUILD/conf/bblayers.conf 沒有。你沒有改過它的話，刪掉再跑一次，會照範本重做"
+    done < <(sed -n 's|^ *##OEROOT##/\([^ ]*\) .*|\1|p' "$REPO/meta-learn-board/conf/templates/default/bblayers.conf.sample")
+else
+    # shellcheck source=/dev/null
+    . ./setup $MACHINE > /dev/null || bad_env "setup $MACHINE 失敗"
+fi
 set -u
 # auto.conf 是 bitbake 留給腳本寫的設定檔，你自己的 local.conf 不會被動到
 cat > "$BUILD/conf/auto.conf" << END || exit 2
@@ -96,8 +128,8 @@ SSTATE_DIR = "$WORK/sstate"
 # 記錄「內容相同、可以沿用」的資料庫，要和快取放在一起，搬到別台時才有用
 BB_HASHSERVE_DB_DIR = "$WORK/sstate"
 END
-if [ $MACHINE = evb-ast2600 ]; then
-    # openbmc 附的私鑰是公開的，這個 machine 不准用它簽 image，要有自己的。
+if [ $MACHINE != romulus ]; then
+    # openbmc 附的私鑰是公開的，這兩個 machine 不准用它簽 image，要有自己的。
     # 檔名帶著公鑰的 SHA-256：bitbake 只看檔名，不看內容。名稱固定的話，換了一把私鑰，它會沿用快取裡舊的公鑰
     KEY=$(find "$WORK/signing" -name 'evb-lab-*.pem' 2> /dev/null | sort | head -n 1)
     if [ -z "$KEY" ]; then
@@ -110,18 +142,23 @@ if [ $MACHINE = evb-ast2600 ]; then
         rm "$WORK/signing/public"
         mv "$WORK/signing/new" "$KEY" || exit 2
     fi
-    # 前兩行換掉預設的 phosphor-hwmon 和 phosphor-inventory-manager，那兩個不看 entity-manager 的 JSON
+    echo "SIGNING_KEY = \"$KEY\"" >> "$BUILD/conf/auto.conf" || exit 2
+fi
+if [ $MACHINE = evb-ast2600 ]; then
+    # 換掉預設的 phosphor-hwmon 和 phosphor-inventory-manager，那兩個不看 entity-manager 的 JSON。
+    # learn-board 的寫在自己的 machine 設定裡
     cat >> "$BUILD/conf/auto.conf" << END || exit 2
 VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
 VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
-SIGNING_KEY = "$KEY"
 END
 fi
 # 有哪些 layer 寫在 bblayers.conf，一行一個。每次都先拿掉 meta-learn 再決定要不要加，
 # 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
-# 那兩個每次都要先啟動 bitbake
-sed -i '\,^[^#]*/meta-learn/\?\([ "]\|$\),d' conf/bblayers.conf || exit 2
-[[ $NAME != *-learn && $MACHINE != evb-ast2600 ]] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
+# 那兩個每次都要先啟動 bitbake。learn-board 的範本裡本來就有，不用動
+if [ $MACHINE != learn-board ]; then
+    sed -i '\,^[^#]*/meta-learn/\?\([ "]\|$\),d' conf/bblayers.conf || exit 2
+    [[ $NAME != *-learn && $MACHINE != evb-ast2600 ]] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
+fi
 
 # --- 跑一個指令，邊跑邊記磁碟 ---
 JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid
@@ -195,7 +232,9 @@ START=$SECONDS
 
 if [ -n "$RECIPE" ]; then
     MODIFIED=1
-    run devtool modify "$RECIPE" || give_up "devtool modify 失敗"
+    # -O：照現在這塊板子的設定，把 patch 全部套好。沒有的話，寫了 :learn-board 的 patch 會放在另一個分支，
+    # 拿到的原始碼裡沒有自己的 device tree
+    run devtool modify -O "$RECIPE" || give_up "devtool modify 失敗"
     git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/$PATCH" 2>> "$LOG" || give_up "$PATCH 套不上去"
 fi
 

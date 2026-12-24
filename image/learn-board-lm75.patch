@@ -1,0 +1,15 @@
+把 Learn Board 的溫度感測器交給 kernel 內建的 lm75，不用自己寫的驅動。Step 13 和 14 的驗收拿它當對照。
+scripts/build-image.sh -B -D lm75 會用到，見 docs/step15.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+--- a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+@@ -57,7 +57,7 @@ &i2c8 {
+ 	status = "okay";
+ 
+ 	lm75@4d {
+-		compatible = "poyilee1030,learn-lm75";
++		compatible = "national,lm75";
+ 		reg = <0x4d>;
+ 	};
+ };

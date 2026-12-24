@@ -1,0 +1,18 @@
+把溫度感測器從 Learn Board 的 device tree 拿掉。和 evb-no-lm75.patch 一樣，只是改的是自己的 device tree。
+scripts/build-image.sh -B -D no-lm75 會用到，見 docs/step15.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+--- a/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts
+@@ -55,11 +55,6 @@ eeprom@50 {
+ // 溫度感測器交給自己寫的驅動，見 docs/step14.html
+ &i2c8 {
+ 	status = "okay";
+-
+-	lm75@4d {
+-		compatible = "poyilee1030,learn-lm75";
+-		reg = <0x4d>;
+-	};
+ };
+ 
+ // 只有一個網路孔

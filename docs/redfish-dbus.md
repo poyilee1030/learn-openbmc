@@ -19,6 +19,13 @@
 
 `{id}` 是韌體的編號，每個 image 不同，從 `/redfish/v1/UpdateService/FirmwareInventory` 的清單取得。
 
+## 換一塊板子，有兩格會不同
+
+表上寫的是 Romulus。工具會自己認，所以 `tools/redfish-trace -v` 在 `ast2600-evb` 和 `learn-board` 上也能用：
+
+- **機殼的名稱：** Romulus 是固定的 `chassis`。用 entity-manager 的板子，名稱來自 EEPROM 或 JSON，例如 `QEMU_Board`。工具在 `/redfish/v1/Chassis/chassis` 問到 404 時，改用清單裡的那一個。
+- **給韌體版本的程式：** Romulus 是 `xyz.openbmc_project.Software.BMC.Updater`，`ast2600-evb` 是 `xyz.openbmc_project.Software.Manager`。object path、interface 和 property 都一樣。
+
 ## 不是從 daemon 來的欄位
 
 有些欄位在 D-Bus 上找不到人給，因為 bmcweb 自己就有答案：
