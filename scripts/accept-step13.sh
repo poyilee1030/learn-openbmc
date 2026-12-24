@@ -29,11 +29,14 @@ if [ -z "$INSIDE" ]; then
     done
     command -v curl > /dev/null || { echo "找不到 curl，Ubuntu 用 sudo apt install curl" >&2; exit 2; }
     TABLE=$(mktemp) || exit 2
-    trap 'rm -f "$TABLE"' EXIT
+    OTHER=$(mktemp) || exit 2
+    trap 'rm -f "$TABLE" "$OTHER"' EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    export TABLE
+    export TABLE OTHER
+    # 別的板子的 FRU，第三次開機時用。先做好，做不出來就不用開機
+    "$HERE/../tools/fru" -o "$OTHER" BOARD_PRODUCT_NAME="Other Board" >&2 || exit 2
     QEMU=$1
     BAD= # 哪幾次開機的結束碼不是 0
     boot() { # boot <哪一組檢查> <boot-bmc.sh 的選項和 image...>
@@ -176,9 +179,11 @@ case $INSIDE in
             fi
             sleep 3
         done
+        said="300 秒內沒有回到 Ready"
         [ $back -eq 0 ] && is none
         ok=$?
-        row "重開機之後，手動加的就不見了" "sysfs 是 $DEVICE" $ok
+        [ $back -ne 0 ] || said="sysfs 是 $DEVICE"
+        row "重開機之後，手動加的就不見了" "$said" $ok
         ;;
     by-itself)
         wait_until is "tmp75 by-hand"
@@ -192,13 +197,10 @@ case $INSIDE in
         is "tmp75 by-hand" && sharpen && feel --step 0.0625 42.3 -10.3
         ok=$?
         row "自己回來的，寫了 update_interval，四層都是 0.0625 度一格" "42.3 和 -10.3 度，讀到 $READ" $ok
-        other=$(mktemp) || exit 2
-        "$HERE/../tools/fru" -o "$other" BOARD_PRODUCT_NAME="Other Board" || exit 2
         TOOK=0
-        [ "$DEVICE" = "tmp75 by-hand" ] && INPUT=$other bmc "cat > $DEVICES/7-0050/eeprom && busctl call xyz.openbmc_project.FruDevice \
+        [ "$DEVICE" = "tmp75 by-hand" ] && INPUT=$OTHER bmc "cat > $DEVICES/7-0050/eeprom && busctl call xyz.openbmc_project.FruDevice \
             /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan" && wait_until is none
         ok=$?
-        rm -f "$other"
         row "換成別的板子，裝置又不見" "等了 $TOOK 秒，sysfs 是 $DEVICE" $ok
         ;;
     tmp105)

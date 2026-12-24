@@ -75,6 +75,9 @@ BUILD=$SOURCE/build/$MACHINE
 for append in "$BUILD"/workspace/appends/*.bbappend; do
     [ ! -e "$append" ] || bad_env "還有用 devtool 改到一半的：$(basename "$append" .bbappend)。先收掉：devtool reset"
 done
+# 有原始碼、沒有 bbappend：可能是你自己留的，不能刪。devtool modify 看到它也不肯做
+[ -z "$RECIPE" ] || [ ! -e "$BUILD/workspace/sources/$RECIPE" ] ||
+    bad_env "$BUILD/workspace/sources/$RECIPE 已經在了。裡面沒有要留的東西的話，刪掉它再跑一次"
 
 # --- 編譯環境 ---
 # setup 會讀沒設定的變數，set -u 之下會直接結束
@@ -135,7 +138,11 @@ trap 'stop 130' INT
 trap 'stop 143' TERM
 MODIFIED=
 cleanup() {
-    [ -z "$MODIFIED" ] || devtool reset "${RESET[@]}" "$RECIPE" >> "$LOG" 2>&1
+    [ -n "$MODIFIED" ] || return
+    devtool reset "${RESET[@]}" "$RECIPE" >> "$LOG" 2>&1
+    # devtool modify 先放好原始碼，最後才寫 bbappend。停在中間的話，reset 不認得它，要自己收。
+    # 開始之前確定過沒有這個目錄，所以是這一次放的
+    compgen -G "$BUILD/workspace/appends/${RECIPE}_*.bbappend" > /dev/null || rm -rf "$BUILD/workspace/sources/${RECIPE:?}"
 }
 trap cleanup EXIT
 

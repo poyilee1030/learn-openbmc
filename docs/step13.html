@@ -70,7 +70,7 @@ td:first-child code{white-space:nowrap}
 <header>
 <span class="badge">Step 13</span>
 <h1>硬體的清單有兩份，寫給不同的人看</h1>
-<p class="lead">I2C 上的晶片不會自己報到。kernel 知道 bus 8 有一顆溫度感測器，是因為有人告訴它，那份清單叫 device tree。這一章把那幾行刪掉，看裝置跟著消失，再用三種方法讓它回來。晶片從頭到尾都沒有動過，變的只有「誰跟 kernel 說了什麼」。</p>
+<p class="lead">I2C 上的晶片不會自己報到。kernel 知道 bus 8 有一顆溫度感測器，是因為有人告訴它，那份清單叫 device tree。這一章把那幾行刪掉，看裝置跟著消失，再用兩種方法讓它回來。晶片從頭到尾都沒有動過，變的只有「誰跟 kernel 說了什麼」。</p>
 <ul class="legend" aria-label="全書的顏色代表誰在做事">
 <li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
 <table>
@@ -79,7 +79,7 @@ td:first-child code{white-space:nowrap}
 <tr><td><a href="#s3">13.3</a></td><td><code>image/evb-no-lm75.patch</code><span class="new">新增</span></td><td>從 device tree 刪掉溫度感測器</td></tr>
 <tr><td><a href="#s6">13.6</a></td><td><code>image/evb-tmp105.patch</code><span class="new">新增</span></td><td>感測器留著，只換掉它的型號</td></tr>
 <tr><td><a href="#s3">13.3</a></td><td><code>scripts/build-image.sh</code></td><td>多一個 <code>-D 名稱</code>：套上面的 patch、編 image、再收乾淨</td></tr>
-<tr><td><a href="#s4">13.4</a>、<a href="#s6">13.6</a></td><td><code>tools/sensor-path</code></td><td>多 <code>--sysfs</code>（只看到 kernel 為止）和 <code>--step</code>（一格幾度）</td></tr>
+<tr><td><a href="#s4">13.4</a>、<a href="#s6">13.6</a></td><td><code>tools/sensor-path</code></td><td>多 <code>--sysfs</code>（只看到 kernel 為止）和 <code style="white-space:nowrap">--step</code>（一格幾度）</td></tr>
 <tr><td><a href="#s8">13.8</a></td><td><code>scripts/accept-step13.sh</code><span class="new">新增</span></td><td>驗收：三個 image 開機四次，看裝置在不在、是誰加的</td></tr>
 <tr><td>—</td><td><code>.github/workflows/step13.yml</code>、<code>step13-build.yml</code>、<code>tests/test_accept_step13.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和驗收腳本自己的檢查</td></tr>
 </tbody></table>
@@ -170,8 +170,8 @@ adt7490 <b class="n">2</b>
 20: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><code>i2cdetect</code> 對每個位址喊一聲。<code>UU</code> 是「有驅動在用，不去打擾」。</span></li>
-<li><b class="n">2</b><span class="warn"><strong>device tree 還寫了一顆 <code>adt7490</code>，QEMU 裡根本沒有。</strong>kernel 照樣建了裝置，沒有 <code>driver</code>，也沒有 <code>hwmon</code>，</span></li>
-<li><b class="n">3</b><span>連一行 log 都沒有。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>device tree 還寫了一顆 <code>adt7490</code>，QEMU 裡根本沒有。</strong>kernel 照樣建了裝置，沒有 <code>driver</code>，也沒有 <code>hwmon</code>。</span></li>
+<li><b class="n">3</b><span>kernel 一行 log 都沒有印。</span></li>
 <li><b class="n">4</b><span>去喊那個位址，沒有人應。</span></li>
 </ol>
 <p>所以 device tree <strong class="kw">是一份說明，不是檢查</strong>。寫了沒有的東西，kernel 相信；有的東西沒寫，它就不知道。後面這一半，下一節開始試。</p>
@@ -266,7 +266,7 @@ i2c-8
 0x0000 <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><strong>bus 還在，裝置沒了。</strong>這就是驗收要的：sysfs 跟著 device tree 變。</span></li>
-<li><b class="n">2</b><span>上一章同一格是 <code>UU</code>，現在是 <code>4d</code>：有人應，而且沒有驅動在用。</span></li>
+<li><b class="n">2</b><span><a href="#s2">13.2</a> 的同一格是 <code>UU</code>，現在是 <code>4d</code>：有人應，而且沒有驅動在用。</span></li>
 <li><b class="n">3</b><span><strong>晶片其實好好的，</strong>直接問第 0 號暫存器，它照樣回答。少的只是 kernel 的那一筆資料。</span></li>
 </ol>
 <h3>手動加回來</h3>

@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   known      空的 EEPROM 也認得                    down      一直連不上
 #   blip       拿掉裝置的那一次剛好斷線，前後都正常
 #   cut        每次問裝置在不在，都只回第一行就斷線  no-bus    整條 bus 8 都不見了
+#   lost       重開機之後就連不上了                  no-fru    產生不出別的板子的 FRU
 #   half       做到一半斷線，之後都連不上            busy      一開始就說環境有問題
 BOARD = r"""#!/usr/bin/env python3
 import json, os, shutil, subprocess, sys
@@ -84,9 +85,12 @@ if "sshpass" in sys.argv[0]:
     if bug == "down" or bug == "half" and int(count.read_text()) > 4:
         sys.exit(255)
     if command == "reboot":
+        (here / "lost").touch()
         if bug != "away":
             boot(json.loads(state.read_text())["kind"], again=True)
         sys.exit(255)  # 連線被重開機切斷
+    if bug == "lost" and (here / "lost").exists():
+        sys.exit(255)
     if bug == "blip" and "delete_device" in command:
         sys.exit(255)
     if bug == "cut" and "else echo" in command:
@@ -207,7 +211,10 @@ class AcceptStep13(unittest.TestCase):
             path.parent.mkdir(exist_ok=True)
             path.write_text(text)
             path.chmod(0o755)
-        shutil.copy(ROOT / "tools/fru", self.dir / "tools")
+        shutil.copy(ROOT / "tools/fru", self.dir / "tools/fru.real")
+        (self.dir / "tools/fru").write_text('#!/bin/sh\n[ "$FAKE_BUG" != no-fru ] || exit 1\n'
+                                            'exec python3 "$0.real" "$@"\n')
+        (self.dir / "tools/fru").chmod(0o755)
         (self.dir / "tmp").mkdir()
         self.images = []
         for kind in ("learn", "no-lm75", "tmp105"):
@@ -264,6 +271,19 @@ class AcceptStep13(unittest.TestCase):
     def test_busy_port(self):
         self.assertEqual(self.accept(bug="busy"), 2)
         self.assertEqual(len((self.dir / "boots").read_text().splitlines()), 1)
+
+    def test_never_comes_back(self):
+        # 沒有回來，就不能說「手動加的還在」：那是重開之前看到的
+        self.assertEqual(self.accept(bug="lost"), 1)
+        row = next(line for line in self.out.splitlines() if "重開機" in line)
+        self.assertIn("300 秒內沒有回到 Ready", row)
+        self.assertNotIn("by-hand", row)
+
+    def test_no_other_board(self):
+        # 環境的問題，而且要在開機之前就說，不要等八分鐘
+        self.assertEqual(self.accept(bug="no-fru"), 2)
+        self.assertFalse((self.dir / "boots").exists())
+        self.assertEqual(list((self.dir / "tmp").iterdir()), [], "暫存檔沒有清掉")
 
     def test_usage(self):
         for args in (("my-qemu",), ("my-qemu", *self.images[:2]), ("-w", "my-qemu", *self.images),

@@ -11,7 +11,8 @@ on:
   push:
     paths:
       - .github/workflows/step13.yml
-      - image/evb-*.patch
+      # 沒有 image/evb-*.patch：開機用的是上面那次編好的 image，改了 patch 也不會變，跑了只是假的通過。
+      # 改 patch 之後要先跑 Step 13 build，再把兩處的編號換掉
       - tools/sensor-path
       - tools/fru
       - scripts/boot-bmc.sh

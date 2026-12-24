@@ -68,7 +68,9 @@ echo "$*" >> "$FAKE_DIR/devtool.args"
 case $1 in
     modify)
         [ ! -e "workspace/sources/$2" ] || exit 1
-        [ -z "$FAKE_MODIFY" ] || exit 1
+        [ "$FAKE_MODIFY" != fail ] || exit 1
+        # 真的是先放好原始碼，最後才寫 bbappend。停在兩個中間的話，reset 會說沒有這個 recipe
+        [ "$FAKE_MODIFY" != half ] || { mkdir -p "workspace/sources/$2"; exit 1; }
         # 它自己會先跑 bitbake，所以被擋下來時也是它先說
         [ "$FAKE_BITBAKE" != userns ] || { echo "ERROR: User namespaces are not usable by BitBake"; exit 1; }
         mkdir -p "workspace/sources/$2" workspace/appends
@@ -84,6 +86,7 @@ case $1 in
     reset)
         # 沒有 -r 的話，原始碼只是搬到 attic，不會刪掉。kernel 的一份有好幾 GB
         name=${*: -1}
+        [ -e "workspace/appends/${name}_git.bbappend" ] || exit 1
         [ "$2" = -r ] || { mkdir -p workspace/attic && cp -r "workspace/sources/$name" workspace/attic/; }
         rm -rf "workspace/sources/$name" "workspace/appends/${name}_git.bbappend" ;;
 esac
@@ -404,6 +407,24 @@ class BuildImage(unittest.TestCase):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
         self.assertIn("devtool modify", self.err)
         self.assertEqual(self.log("bitbake.args"), "")
+
+    def test_devtool_stops_halfway(self):
+        # 原始碼放好了，bbappend 還沒寫。留著的話，下一次 devtool modify 會說已經有了，之後每次都失敗
+        for args in (("-H",), ("-D", "no-lm75")):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_script(*args, self.work, FAKE_MODIFY="half"), 1)
+                self.assertEqual(self.run_script(*args, self.work), 0, self.err)
+
+    def test_your_own_source_is_not_deleted(self):
+        # 只有原始碼、沒有 bbappend：不是這支腳本放的，不能刪，也不能等 devtool 說看不懂的話
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        mine = self.work / "openbmc/build/evb-ast2600/workspace/sources/linux-aspeed/mine"
+        mine.parent.mkdir(parents=True)
+        mine.touch()
+        self.assertEqual(self.run_script("-D", "no-lm75", self.work), 2)
+        self.assertIn("sources/linux-aspeed", self.err)
+        self.assertTrue(mine.exists())
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
 
     def test_patch_does_not_apply(self):
         (self.repo / "image/hello.patch").write_text(PATCH.replace(" two", " 2"))
