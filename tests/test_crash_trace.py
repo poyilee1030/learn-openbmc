@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -192,42 +193,81 @@ class CrashTrace(unittest.TestCase):
                 self.assertEqual(self.trace("-d", self.tar, path), 2)
                 self.assertNotIn("Traceback", self.err)
 
-    def bmc(self, *dumps):
-        """假的 BMC：dump 的目錄是真的，指令真的由 sh 執行"""
+    def bmc(self, *dumps, last="", loose=None):
+        """假的 BMC：目錄是真的，指令真的由 sh 執行。last 是 journal 記得的最後一個 core，loose 是還沒收進 dump 的"""
         (self.tmp / "bin").mkdir()
         store = self.tmp / "dumps"
         store.mkdir()
+        (self.tmp / "coredump").mkdir()
+        if loose:
+            shutil.copy(loose, self.tmp / "coredump" / last)
         for number, dump in enumerate(dumps, 1):
             (store / str(number)).mkdir()
             path = store / str(number) / f"obmcdump_{number}_{1766600000 + number}.tar.xz"
             shutil.move(dump, path)
             os.utime(path, (1766600000 + number,) * 2)
-        ssh = self.tmp / "bin/sshpass"
-        ssh.write_text(f"""#!/bin/sh
+        fakes = {"sshpass": f"""#!/bin/sh
 [ "$FAKE_DOWN" != 1 ] || {{ echo "Connection refused" >&2; exit 255; }}
 for last; do :; done
-sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g')"
-""")
-        ssh.chmod(0o755)
+case "$FAKE_HALF$last" in 1cat*) [ -e {self.tmp}/half ] || {{ touch {self.tmp}/half; exec head -c 2000 {store}/1/*; }} ;; esac
+sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g; s|/var/lib/systemd/coredump/|{self.tmp}/coredump/|g')"
+""",
+                 "journalctl": f"""#!/bin/sh
+case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
+[ -z "{last}" ] || echo "/var/lib/systemd/coredump/{last}"
+"""}
+        for name, text in fakes.items():
+            (self.tmp / "bin" / name).write_text(text)
+            (self.tmp / "bin" / name).chmod(0o755)
         return {"PATH": f"{self.tmp}/bin:{os.environ['PATH']}"}
 
-    def test_takes_the_newest_core_from_the_bmc(self):
-        # 最新的那一份不一定是當掉的。手動收的 dump 裡沒有 core
-        older = self.dump(self.cores["abort"])
-        older = older.rename(self.tmp / "1")
-        newer = self.dump(self.cores["segv"]).rename(self.tmp / "2")
-        user = self.dump(None).rename(self.tmp / "3")
-        env = self.bmc(older, newer, user)
+    def dumps(self):
+        """依序：以前當掉的、剛剛當掉的、不是當掉才收的"""
+        return (self.dump(self.cores["abort"], "core.sensor-daemon.0.123.44.600.zst").rename(self.tmp / "1"),
+                self.dump(self.cores["segv"]).rename(self.tmp / "2"), self.dump(None).rename(self.tmp / "3"))
+
+    def test_takes_the_last_crash_from_the_bmc(self):
+        # 最新的那一份 dump 不一定是當掉的，手動收的也在同一個地方。journal 記得最後當掉的是哪一個
+        env = self.bmc(*self.dumps(), last="core.sensor-daemon.0.123.45.678.zst")
         self.assertEqual(self.trace("-d", self.tar, **env), 0, self.out + self.err)
         self.assertIn("SIGSEGV", self.out)
         kept = self.tar.parent / "obmcdump_2_1766600002.tar.xz"
         self.assertIn(str(kept), self.out)
         self.assertTrue(kept.exists(), "BMC 關掉就沒有了，要留一份")
         kept.unlink()
+        self.assertEqual(list(self.tar.parent.glob("obmcdump_*")), [], "看過不要的不用留")
 
-    def test_bmc_has_no_core(self):
-        self.assertEqual(self.trace("-d", self.tar, "-w", "1", **self.bmc()), 2)
+    def test_does_not_take_an_older_crash_while_the_bmc_is_still_collecting(self):
+        env = self.bmc(self.dumps()[0], last="core.sensor-daemon.0.123.45.678.zst")
+        self.assertEqual(self.trace("-d", self.tar, "-w", "1", **env), 2, self.out)
+        self.assertIn("core.sensor-daemon.0.123.45.678.zst", self.err)
+
+    def test_dump_that_is_still_being_written(self):
+        # BMC 正在寫的時候剛好拿到，只有前半。下一次就完整了
+        env = self.bmc(self.dumps()[1], last="core.sensor-daemon.0.123.45.678.zst")
+        self.assertEqual(self.trace("-d", self.tar, "-w", "20", FAKE_HALF="1", **env), 0, self.out + self.err)
+        self.assertTrue((self.tmp / "half").exists())
+        (self.tar.parent / "obmcdump_1_1766600001.tar.xz").unlink()
+
+    def test_after_a_reboot_the_journal_is_gone(self):
+        self.assertEqual(self.trace("-d", self.tar, **self.bmc(*self.dumps())), 0, self.out + self.err)
+        self.assertIn("SIGSEGV", self.out)
+        (self.tar.parent / "obmcdump_2_1766600002.tar.xz").unlink()
+
+    def test_core_that_was_not_collected(self):
+        # 太大的放不進 dump，BMC 會把它留在原來的地方
+        name = "core.sensor-daemon.0.123.45.678.zst"
+        packed = self.tmp / "packed"
+        run("zstd", "-q", self.cores["segv"], "-o", packed)
+        self.assertEqual(self.trace("-d", self.tar, "-w", "1", **self.bmc(last=name, loose=packed)), 0, self.out + self.err)
+        self.assertIn("SIGSEGV", self.out)
+        (self.tar.parent / name).unlink()
+
+    def test_nothing_ever_crashed(self):
+        started = time.monotonic()
+        self.assertEqual(self.trace("-d", self.tar, **self.bmc()), 2)
         self.assertIn("沒有", self.err)
+        self.assertLess(time.monotonic() - started, 30, "沒有東西好等的")
 
     def test_bmc_does_not_answer(self):
         self.assertEqual(self.trace("-d", self.tar, "-w", "1", FAKE_DOWN="1", **self.bmc()), 2)

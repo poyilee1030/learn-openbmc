@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """從 BMC 的 core dump 找出程式當在哪一個檔案、哪一行。
 
-    tools/crash-trace -d learn-board.debug.tar.zst            從開著的 BMC 拿最新的一份
+    tools/crash-trace -d learn-board.debug.tar.zst            從開著的 BMC 拿最後一次當掉的
     tools/crash-trace -d learn-board.debug.tar.zst DUMP       看手上的。可以是 obmcdump_*.tar.xz，或裡面的 core
     tools/crash-trace -i -d learn-board.debug.tar.zst DUMP    不印結果，開一個設定好的 gdb
 
 -d 是 scripts/build-image.sh -g 留下的除錯資訊，第一次會解開在旁邊，約需要 1 GB。解開的目錄也可以直接給。
 它要和 BMC 上的 image 是同一次編的。不是的話，gdb 照樣印得出檔名和行號，只是不對，所以會先比 build ID。
-從 BMC 拿的 dump 會留一份在 -d 的旁邊。剛當掉的話 BMC 還在收，最多等 -w 秒，預設 90。
+從 BMC 拿的 dump 會留一份在 -d 的旁邊。剛當掉的話 BMC 還在收，約要半分鐘，最多等 -w 秒，預設 90。
 
 要先裝 gdb-multiarch、zstd，從 BMC 拿的話還有 sshpass。環境變數 GDB 可以換一個 gdb，BMC_PASSWORD 是 root 的密碼。
 
@@ -15,6 +15,7 @@
 """
 import argparse
 import json
+import lzma
 import os
 import shlex
 import shutil
@@ -27,6 +28,8 @@ import tempfile
 import time
 from pathlib import Path
 
+# 當掉時，systemd-coredump 先把 core 放在 CORES。phosphor-debug-collector 看到了，就把它搬進 DUMPS 底下的一份 dump
+CORES = "/var/lib/systemd/coredump"
 DUMPS = "/var/lib/phosphor-debug-collector/dumps"
 
 # core 是一個 ELF 檔案。NOTE 那幾段記著當掉時的狀況，編號來自 elf.h
@@ -168,17 +171,20 @@ def bmc(command):
 
 
 def core_in(path):
-    """dump 裡的 core 叫什麼。沒有就是 None"""
+    """dump 裡的 core 叫什麼。沒有是空字串，壞掉或還沒寫完是 None"""
     try:
         with tarfile.open(path) as tar:
-            return next((name for name in tar.getnames() if Path(name).name.startswith("core.")), None)
-    except (tarfile.TarError, EOFError, OSError):
+            return next((name for name in tar.getnames() if Path(name).name.startswith("core.")), "")
+    except (tarfile.TarError, EOFError, OSError, lzma.LZMAError):
         return None
 
 
-def newest_dump(keep, wait):
-    """從 BMC 拿最新的、裡面有 core 的那一份，留在 keep"""
-    until = time.monotonic() + wait
+def last_crash(keep, wait):
+    """從 BMC 拿最後一次當掉的，留在 keep"""
+    # systemd-coredump 每收到一個，就在 journal 記下檔名，用這個編號找得到（coredumpctl 也是這樣做的）。重開機之後就沒有了
+    said = bmc("journalctl -n 1 -o cat --output-fields=COREDUMP_FILENAME MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1")
+    wanted = Path(said.decode().strip()).name
+    until = time.monotonic() + (wait if wanted else 0)
     seen = set()
     while True:
         for path in bmc(f"ls -t {DUMPS}/*/obmcdump_* 2> /dev/null").decode().split():
@@ -186,13 +192,23 @@ def newest_dump(keep, wait):
                 continue
             local = keep / Path(path).name
             local.write_bytes(bmc(f"cat {shlex.quote(path)}"))
-            if core_in(local):
+            name = core_in(local)
+            if name and (not wanted or Path(name).name == wanted):
                 return local
-            local.unlink()  # 沒有 core，或還沒收完
-            seen.add(path)
+            local.unlink()
+            if name is not None:
+                seen.add(path)
         if time.monotonic() >= until:
-            raise Problem(f"BMC 的 {DUMPS} 裡沒有帶著 core 的。只有當掉才會有，正常結束的不會")
+            break
         time.sleep(3)
+    if not wanted:
+        raise Problem("BMC 上沒有 core。只有當掉才會留下，正常結束的不會")
+    # dump 有大小限制，core 太大的話放不進去，會留在原來的地方
+    data = bmc(f"cat {CORES}/{shlex.quote(wanted)} 2> /dev/null")
+    if not data:
+        raise Problem(f"等了 {wait} 秒，BMC 還沒收好 {wanted}，過一會再試")
+    (keep / wanted).write_bytes(data)
+    return keep / wanted
 
 
 def plain_core(path, directory):
@@ -201,8 +217,8 @@ def plain_core(path, directory):
         raise Problem(f"找不到 {path}")
     if tarfile.is_tarfile(path):
         name = core_in(path)
-        if name is None:
-            raise Problem(f"{path} 裡沒有 core")
+        if not name:
+            raise Problem(f"{path} 裡沒有 core" if name == "" else f"{path} 不完整")
         inside = directory / "inside"
         with tarfile.open(path) as tar, open(inside, "wb") as out:
             shutil.copyfileobj(tar.extractfile(name), out)
@@ -275,7 +291,7 @@ def main():
     parser.add_argument("dump", nargs="?", type=Path)
     args = parser.parse_args()
     root = debug_directory(args.debug)
-    dump = args.dump or newest_dump(root.parent, args.wait)
+    dump = args.dump or last_crash(root.parent, args.wait)
 
     with tempfile.TemporaryDirectory() as directory:
         path = plain_core(dump, Path(directory))
