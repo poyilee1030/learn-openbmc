@@ -1,0 +1,16 @@
+name: demo14 quick
+on:
+  push:
+    branches: [step-14-demo]
+    paths: [.github/workflows/demo14-quick.yml, demo/quick.sh]
+permissions: {}
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: bash demo/quick.sh 2>&1

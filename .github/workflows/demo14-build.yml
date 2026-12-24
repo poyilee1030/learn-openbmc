@@ -1,4 +1,4 @@
-name: Step 14 build
+name: demo14 build
 
 # 編兩個 evb-ast2600 的 image：evb-learn 用 kernel 內建的 lm75，evb-learn-lm75 用自己寫的驅動。這裡只編，不開機。
 # 兩個都裝了自己的驅動，只差在 device tree 寫的型號。這個分支第一次編要一個多小時，因為快取只有同一個分支和 main 看得到。
@@ -10,12 +10,12 @@ on:
   push:
     branches-ignore: [main]
     paths:
-      - .github/workflows/step14-build.yml
+      - .github/workflows/demo14-build.yml
 
 permissions: {}
 
 concurrency:
-  group: step14-build-${{ github.ref }}
+  group: demo14-build-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:
@@ -73,6 +73,10 @@ jobs:
           key: sstate-evb-${{ steps.evb.outcome == 'success' && 'learn' || 'partial' }}-${{ github.run_id }}
       - name: With our driver in the device tree
         run: timeout --signal=INT --kill-after=10m 80m scripts/build-image.sh -D learn-lm75 ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The name trap
+        run: timeout --signal=INT --kill-after=10m 40m scripts/build-image.sh -D trap ~/bb
+      - name: Edit the driver
+        run: scripts/build-image.sh -E ~/bb; bash demo/iterate.sh 2>&1
       - name: Logs and disk
         if: always()
         run: tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/downloads
@@ -81,9 +85,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evb-driver
+          name: evb-demo
           path: |
             /home/runner/bb/evb-*.static.mtd
             /home/runner/bb/evb-*.txt
             /home/runner/bb/evb-*.log
+            /home/runner/out/*
           retention-days: 90

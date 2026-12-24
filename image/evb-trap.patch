@@ -1,0 +1,15 @@
+故意取名 lm75，看會被誰拿走。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+index 38f8d7c..0000000 100644
+--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+@@ -259,7 +259,7 @@ &i2c8 {
+ 	status = "okay";
+ 
+ 	lm75@4d {
+-		compatible = "national,lm75";
++		compatible = "poyilee1030,lm75";
+ 		reg = <0x4d>;
+ 	};
+ };
