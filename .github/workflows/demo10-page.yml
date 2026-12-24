@@ -9,14 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [page, extra, readme]}}
+    strategy: {fail-fast: false, matrix: {what: [page, final-jenkins, final-ubuntu]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
       - uses: actions/checkout@v5
         with: {ref: step-10, path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: evb-learn, run-id: "51463262582", github-token: "${{ github.token }}", path: image}
+        with: {name: evb-learn, run-id: "51468398636", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
@@ -24,9 +24,12 @@ jobs:
           M=~/openbmc-lab/build/evb-learn.static.mtd; cat ~/openbmc-lab/build/evb-learn.txt; grep -m1 'model name' /proc/cpuinfo
           case ${{ matrix.what }} in
             page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            final-*) sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 curl > /dev/null; Q=/usr/bin/qemu-system-arm; git log --oneline -1
+                   if [ ${{ matrix.what }} = final-jenkins ]; then wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=./qemu-system-arm; fi
+                   scripts/accept-step10.sh $Q $M; r=$?; echo "@@EXIT $r"; cp ~/demo/demo/gap.sh .; scripts/boot-bmc.sh -M ast2600-evb -e none -q $Q $M -- bash gap.sh; exit $r ;;
             readme) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null
                    sed -n '/^## Step 10/,/^## Step 11/p' ROADMAP.md | sed -n '/^```bash/,/^```/p' | grep -v '^```' > /tmp/r.sh; cat /tmp/r.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
             extra) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null; cp -r ~/demo/demo .
                    scripts/boot-bmc.sh -M ast2600-evb -e none $M -- bash demo/k.sh ;;
           esac
-# 1798071155
+# 1798072623
