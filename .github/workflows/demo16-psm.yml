@@ -23,3 +23,4 @@ jobs:
           scripts/boot-bmc.sh -M ast2600-evb -q $Q ~/openbmc-lab/build/learn-board.static.mtd -- bash ../demo/v/psm.sh 2>&1 | sed 's/^/@V /'
 # 2
 # 3
+# 4
