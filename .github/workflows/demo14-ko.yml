@@ -1,0 +1,44 @@
+name: demo14 ko
+on:
+  push:
+    branches: [step-14-demo]
+    paths: [.github/workflows/demo14-ko.yml]
+permissions: {}
+jobs:
+  trap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: all}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 device-tree-compiler u-boot-tools > /dev/null
+          python3 demo/trap.py all/evb-learn-lm75.static.mtd trap.static.mtd
+          scripts/boot-bmc.sh -M ast2600-evb trap.static.mtd -- bash demo/x2.sh 2>&1
+  devtool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+          sed "s|@OPENBMC@|$HOME/openbmc-lab/build/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          W=~/openbmc-lab/build; mkdir -p $W
+          gh run download 51375131914 -n sstate -D ~/step06 && tar -C $W -xf ~/step06/sstate.tar --skip-old-files; rm -rf ~/step06
+          sed 's/run bitbake obmc-phosphor-image/run bitbake learn-lm75/' -i scripts/build-image.sh
+          scripts/build-image.sh -E $W || tail -20 $W/*.log
+          ls -d $W/openbmc/build/*/tmp/deploy/ipk/*/*learn*
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo; mkdir -p ~/out
+          (time bash demo/oe.sh) 2>&1 < /dev/null | sed 's/^/@V /'
+          cp /tmp/learn-lm75.ko ~/out/; modinfo /tmp/learn-lm75.ko; ls -la /tmp/learn-lm75.ko
+      - uses: actions/upload-artifact@v4
+        with: {name: edited, path: /home/runner/out/*}
