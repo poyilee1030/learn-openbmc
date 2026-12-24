@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # FAKE_BUG 是「第幾次:哪裡不對」，第幾次是 all 就每一次都是：
 #   no-kernel   console 少了 kernel 那一行       late-systemd  systemd 的前兩行沒有出現
 #   login       說的登入提示晚 1.5 秒           early-ready   說 Ready 的時候，BMC 其實還沒到
-#   late-ready  Ready 之後 22 秒才問到          no-boot       沒開起來
+#   late-ready  Ready 之後 32 秒才問到          no-boot       沒開起來
 #   leftover    都做完了，QEMU 卻關不掉
 #   busy-port   環境有問題                    still-slow    第二次開機沒有比較快
 #   lucky       第一次開機就比第二次還快
@@ -58,7 +58,7 @@ os.environ |= {"BMC_CONSOLE": str(here / "console"), "FAKE_START": str(start), "
 print("QEMU: QEMU emulator version 0.0.0 (fake)")
 print("SHA-256: 0")
 print("login:", 56.9 if bug == "login" else 55.4, "秒")
-print("Ready:", {"early-ready": 60.0, "late-ready": 90.0, "lucky": 58.0}.get(bug, 69.8), "秒")
+print("Ready:", {"early-ready": 60.0, "late-ready": 100.0, "lucky": 58.0}.get(bug, 69.8), "秒")
 print("multi-user: 51.6 秒", flush=True)
 failed = subprocess.run(sys.argv[sys.argv.index("--") + 1:]).returncode
 sys.exit(1 if failed or bug == "leftover" else 0)

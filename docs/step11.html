@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><span class="off">Step 12 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><a href="step12.html">Step 12 →</a></nav>
 
 <header>
 <span class="badge">Step 11</span>
@@ -502,7 +502,7 @@ t 0</pre></div>
 <details><summary>這一頁還問了別的服務。我們的 callback 先回來，回應會先送出去嗎？</summary><p>不會。別的 callback 也各握著一份。要等全部放手，才會合併、送出。</p></details>
 <details><summary>想讓 Redfish 也能把次數歸零，要改哪些地方？</summary><p>歸零是一個動作，不是改欄位的值。Redfish 用 <code>Actions</code> 表示，要多登記一個 <code>POST</code> 的網址，在 handler 裡呼叫 D-Bus 的 <code>Reset</code>，還要決定哪一種使用者可以做。說明書也要多寫一段。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><span class="off">Step 12 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><a href="step12.html">Step 12 →</a></nav>
 </div>
 </body>
 </html>
