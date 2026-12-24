@@ -24,6 +24,7 @@ shift
 #   FAKE_DIFFER  這個欄位說成「不同」       FAKE_BLIND  停掉這個 daemon 也說全部相符
 #   FAKE_EMPTY   什麼都沒印，但是說成功       FAKE_ID     -v 說 bmcweb 問的是哪個韌體
 #   FAKE_UPDATER  韌體歸哪個 daemon 管（別的板子是 Software.Manager）
+# $FAKE_DIR/once 是只有第一次說「不同」的欄位
 # $FAKE_DIR/late 是剛啟動、還沒把資料放上 D-Bus 的 daemon，問第三次才好
 TRACE = r"""#!/bin/bash
 [ "$BMC_PASSWORD" = 0penBmc ] || exit 2
@@ -40,6 +41,7 @@ read -r late times 2> /dev/null < "$FAKE_DIR/late"
 if [ -n "$late" ]; then
     if [ "$times" -gt 1 ]; then echo "$late $((times - 1))" > "$FAKE_DIR/late"; else rm "$FAKE_DIR/late"; fi
 fi
+[ ! -e "$FAKE_DIR/once" ] || { FAKE_DIFFER=$(cat "$FAKE_DIR/once"); rm "$FAKE_DIR/once"; }
 code=0
 while read -r field unit; do
     word=相符
@@ -137,11 +139,13 @@ class AcceptStep04(unittest.TestCase):
             path.chmod(0o755)
         shutil.copy(ROOT / "scripts/accept-step04.sh", self.dir / "scripts")
 
-    def accept(self, *args, late="", **env):
-        for name in ("stopped", "policy", "late", "timeouts"):
+    def accept(self, *args, late="", once="", **env):
+        for name in ("stopped", "policy", "late", "once", "timeouts"):
             (self.dir / name).unlink(missing_ok=True)
         if late:
             (self.dir / "late").write_text(late)
+        if once:
+            (self.dir / "once").write_text(once)
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir),
                "FAKE_SIGNALS": "TransitioningToOn TransitioningToOff Off", "FAKE_SOURCE": SOURCE, **env}
         done = subprocess.run([self.dir / "scripts/accept-step04.sh", *(args or ("-s", "0", "qemu", "image"))],
@@ -173,6 +177,10 @@ class AcceptStep04(unittest.TestCase):
         self.assertEqual(self.accept(late="State.Chassis@0 2"), 0, self.out + self.err)
         self.assertEqual(self.accept(late="State.Chassis@0 1000"), 1)
         self.assertRegex(self.out, r"\| 追蹤表 \|.*❌")
+
+    def test_a_difference_is_not_asked_again(self):
+        # 等的是「問不到」。值不同就是不對，再問一次變對了也不算
+        self.rejected("追蹤表", once="Chassis.PowerState")
 
     def test_one_field_differs(self):
         self.assertEqual(self.accept(FAKE_DIFFER="Chassis.PowerState"), 1)
