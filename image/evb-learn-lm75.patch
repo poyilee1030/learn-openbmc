@@ -1,0 +1,16 @@
+把那顆溫度感測器交給自己寫的驅動 learn-lm75，不給 kernel 內建的 lm75。晶片和位址都沒有變。
+scripts/build-image.sh -D learn-lm75 會用到，見 docs/step14.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+index 38f8d7c..0000000 100644
+--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+@@ -259,7 +259,7 @@ &i2c8 {
+ 	status = "okay";
+ 
+ 	lm75@4d {
+-		compatible = "national,lm75";
++		compatible = "poyilee1030,learn-lm75";
+ 		reg = <0x4d>;
+ 	};
+ };
