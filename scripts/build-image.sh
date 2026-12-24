@@ -232,7 +232,9 @@ START=$SECONDS
 
 if [ -n "$RECIPE" ]; then
     MODIFIED=1
-    run devtool modify "$RECIPE" || give_up "devtool modify 失敗"
+    # -O：照現在這塊板子的設定，把 patch 全部套好。沒有的話，寫了 :learn-board 的 patch 會放在另一個分支，
+    # 拿到的原始碼裡沒有自己的 device tree
+    run devtool modify -O "$RECIPE" || give_up "devtool modify 失敗"
     git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/$PATCH" 2>> "$LOG" || give_up "$PATCH 套不上去"
 fi
 

@@ -80,6 +80,7 @@ DEVTOOL = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/devtool.args"
 case $1 in
     modify)
+        [ "$2" != -O ] || { all=1; shift; }
         [ ! -e "workspace/sources/$2" ] || exit 1
         [ "$FAKE_MODIFY" != fail ] || exit 1
         # 真的是先放好原始碼，最後才寫 bbappend。停在兩個中間的話，reset 會說沒有這個 recipe
@@ -91,8 +92,9 @@ case $1 in
         cd "workspace/sources/$2" && git init -q || exit 1
         if [ "$2" = linux-aspeed ]; then
             mkdir -p arch/arm/boot/dts/aspeed
-            # 自己的 machine，device tree 是 layer 裡的 patch 加進去的
-            [ "${OLDPWD##*/}" != learn-board ] ||
+            # 自己的 machine，device tree 是 layer 裡的 patch 加進去的。那個 patch 寫了 :learn-board，
+            # 真的 devtool 看到這種，會另開一個分支放它，拿出來的是沒有套的。給 -O 才會照現在的設定全部套好
+            [ "${OLDPWD##*/}" != learn-board ] || [ -z "$all" ] ||
                 git apply --include='*.dts' "$OLDPWD"/../../meta-learn-openbmc/meta-learn-board/recipes-kernel/linux/linux-aspeed/*.patch || exit 1
             printf '\n&i2c8 {\n\tstatus = "okay";\n\n\tlm75@4d {\n\t\tcompatible = "national,lm75";\n%s' \
                 $'\t\treg = <0x4d>;\n\t};\n};\n\n&i2c9 {\n' > arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
@@ -392,7 +394,7 @@ class BuildImage(unittest.TestCase):
                 self.assertEqual((self.work / f"evb-{name}.txt").read_text(), self.out)
                 self.assertIn("SIGNING_KEY", self.log("auto.conf"))
         self.assertEqual(self.log("devtool.args").splitlines(),
-                         ["modify linux-aspeed", "reset -r linux-aspeed"] * 2)
+                         ["modify -O linux-aspeed", "reset -r linux-aspeed"] * 2)
         self.assertFalse((self.work / "openbmc/build/evb-ast2600/workspace/attic").exists())
 
     def test_device_tree_does_not_stay(self):
@@ -486,7 +488,7 @@ class BuildImage(unittest.TestCase):
                 self.assertEqual("reg = <0x4d>;" in image, there is not None)
                 self.assertIn(there or "&i2c8", image)
         self.assertEqual(self.log("devtool.args").splitlines(),
-                         ["modify linux-aspeed", "reset -r linux-aspeed"] * 3)
+                         ["modify -O linux-aspeed", "reset -r linux-aspeed"] * 3)
 
     def test_board_device_tree_that_is_not_there(self):
         # 兩塊板子可以選的不一樣，要說對的那一份
