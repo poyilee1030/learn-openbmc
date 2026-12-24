@@ -50,9 +50,10 @@ case $FAKE_BITBAKE in
         while true; do sleep 0.1; done ;;
 esac
 machine=${PWD##*/}
+DTS=arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
 out=tmp/deploy/images/$machine
 mkdir -p $out
-inputs=$(cat ../../version workspace/sources/*/main.cpp 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
+inputs=$(cat ../../version workspace/sources/*/main.cpp workspace/sources/*/$DTS 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
 # 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
 if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
     echo "$inputs" > $out/obmc-phosphor-image-$machine.static.mtd
@@ -67,13 +68,27 @@ echo "$*" >> "$FAKE_DIR/devtool.args"
 case $1 in
     modify)
         [ ! -e "workspace/sources/$2" ] || exit 1
-        [ -z "$FAKE_MODIFY" ] || exit 1
+        [ "$FAKE_MODIFY" != fail ] || exit 1
+        # 真的是先放好原始碼，最後才寫 bbappend。停在兩個中間的話，reset 會說沒有這個 recipe
+        [ "$FAKE_MODIFY" != half ] || { mkdir -p "workspace/sources/$2"; exit 1; }
         # 它自己會先跑 bitbake，所以被擋下來時也是它先說
         [ "$FAKE_BITBAKE" != userns ] || { echo "ERROR: User namespaces are not usable by BitBake"; exit 1; }
         mkdir -p "workspace/sources/$2" workspace/appends
         touch "workspace/appends/$2_git.bbappend"
-        cd "workspace/sources/$2" && git init -q && printf 'one\ntwo\nthree\n' > main.cpp ;;
-    reset) rm -rf "workspace/sources/$2" "workspace/appends/$2_git.bbappend" ;;
+        cd "workspace/sources/$2" && git init -q || exit 1
+        if [ "$2" = linux-aspeed ]; then
+            mkdir -p arch/arm/boot/dts/aspeed
+            printf '\n&i2c8 {\n\tstatus = "okay";\n\n\tlm75@4d {\n\t\tcompatible = "national,lm75";\n%s' \
+                $'\t\treg = <0x4d>;\n\t};\n};\n\n&i2c9 {\n' > arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+        else
+            printf 'one\ntwo\nthree\n' > main.cpp
+        fi ;;
+    reset)
+        # 沒有 -r 的話，原始碼只是搬到 attic，不會刪掉。kernel 的一份有好幾 GB
+        name=${*: -1}
+        [ -e "workspace/appends/${name}_git.bbappend" ] || exit 1
+        [ "$2" = -r ] || { mkdir -p workspace/attic && cp -r "workspace/sources/$name" workspace/attic/; }
+        rm -rf "workspace/sources/$name" "workspace/appends/${name}_git.bbappend" ;;
 esac
 """
 
@@ -105,6 +120,8 @@ class BuildImage(unittest.TestCase):
         (repo / "meta-learn/conf/layer.conf").write_text("")
         shutil.copy(ROOT / "scripts/build-image.sh", repo / "scripts")
         (repo / "image/hello.patch").write_text(PATCH)
+        for patch in (ROOT / "image").glob("evb-*.patch"):  # 用真的，順便看套不套得上去
+            shutil.copy(patch, repo / "image")
         self.repo = repo
         self.script = repo / "scripts/build-image.sh"
         self.upstream = self.dir / "upstream"
@@ -343,10 +360,71 @@ class BuildImage(unittest.TestCase):
             self.assertNotIn(word, self.log("auto.conf"))
         self.assertTrue((self.work / "evb-learn.static.mtd").exists())
 
+    def test_device_tree(self):
+        # 兩個 patch 各編一次。內容要是改過的 device tree，meta-learn 和簽章也都要在
+        for name, there in (("no-lm75", None), ("tmp105", 'compatible = "ti,tmp105";')):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_script("-D", name, self.work), 0, self.err)
+                image = (self.work / f"evb-{name}.static.mtd").read_text()
+                self.assertIn('&i2c8 {\n\tstatus = "okay";\n', image)
+                self.assertNotIn("national,lm75", image)
+                self.assertEqual("reg = <0x4d>;" in image, there is not None)
+                self.assertIn(there or "&i2c9", image)
+                self.assertIn(f"{self.repo}/meta-learn", image)
+                self.assertEqual((self.work / f"evb-{name}.txt").read_text(), self.out)
+                self.assertIn("SIGNING_KEY", self.log("auto.conf"))
+        self.assertEqual(self.log("devtool.args").splitlines(),
+                         ["modify linux-aspeed", "reset -r linux-aspeed"] * 2)
+        self.assertFalse((self.work / "openbmc/build/evb-ast2600/workspace/attic").exists())
+
+    def test_device_tree_does_not_stay(self):
+        # 編完要收掉。留著的話，下一次編 evb-learn 也會是改過的
+        self.assertEqual(self.run_script("-D", "no-lm75", self.work), 0, self.err)
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        self.assertEqual((self.work / "evb-learn.static.mtd").read_text(), f"pinned\n{self.repo}/meta-learn\n")
+        self.assertTrue((self.work / "evb-no-lm75.static.mtd").exists())
+        self.assertEqual(self.run_script("-D", "tmp105", self.work, FAKE_BITBAKE="fail"), 1)
+        self.assertIn("reset -r linux-aspeed", self.log("devtool.args").splitlines()[-1])
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+
+    def test_device_tree_that_is_not_there(self):
+        # 名稱打錯時，要說有哪些可以選，而且什麼都還沒開始做
+        for name in ("lm75", "", "../hello", "learn"):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_script("-D", name, self.work), 2)
+                self.assertIn("no-lm75", self.err)
+                self.assertIn("tmp105", self.err)
+                self.assertFalse(self.work.exists())
+
+    def test_device_tree_patch_does_not_apply(self):
+        patch = self.repo / "image/evb-no-lm75.patch"
+        patch.write_text(patch.read_text().replace("national,lm75", "national,lm76"))
+        self.assertEqual(self.run_script("-D", "no-lm75", self.work), 1)
+        self.assertIn("evb-no-lm75.patch", self.err)
+        self.assertEqual(self.log("bitbake.args"), "")
+
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)
         self.assertIn("devtool modify", self.err)
         self.assertEqual(self.log("bitbake.args"), "")
+
+    def test_devtool_stops_halfway(self):
+        # 原始碼放好了，bbappend 還沒寫。留著的話，下一次 devtool modify 會說已經有了，之後每次都失敗
+        for args in (("-H",), ("-D", "no-lm75")):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_script(*args, self.work, FAKE_MODIFY="half"), 1)
+                self.assertEqual(self.run_script(*args, self.work), 0, self.err)
+
+    def test_your_own_source_is_not_deleted(self):
+        # 只有原始碼、沒有 bbappend：不是這支腳本放的，不能刪，也不能等 devtool 說看不懂的話
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
+        mine = self.work / "openbmc/build/evb-ast2600/workspace/sources/linux-aspeed/mine"
+        mine.parent.mkdir(parents=True)
+        mine.touch()
+        self.assertEqual(self.run_script("-D", "no-lm75", self.work), 2)
+        self.assertIn("sources/linux-aspeed", self.err)
+        self.assertTrue(mine.exists())
+        self.assertEqual(self.run_script("-E", self.work), 0, self.err)
 
     def test_patch_does_not_apply(self):
         (self.repo / "image/hello.patch").write_text(PATCH.replace(" two", " 2"))
@@ -425,7 +503,8 @@ exec {shutil.which("git")} "$@"
 
     def test_usage(self):
         for args in ((), ("-x", self.work), (self.work, "extra"), ("-H", "-L", self.work), ("-L", "-H", self.work),
-                     ("-E", "-H", self.work), ("-L", "-E", self.work)):
+                     ("-E", "-H", self.work), ("-L", "-E", self.work), ("-D",), ("-D", "no-lm75"),
+                     ("-E", "-D", "no-lm75", self.work), ("-D", "no-lm75", "-E", self.work)):
             self.assertEqual(self.run_script(*args), 2, args)
             self.assertIn("build-image.sh", self.err)
 
@@ -440,6 +519,18 @@ class RealFiles(unittest.TestCase):
     def test_patch_prints_hello_world(self):
         added = [line for line in (ROOT / "image/hello.patch").read_text().splitlines() if line.startswith("+")]
         self.assertTrue(any("Hello World" in line for line in added))
+
+    def changes(self, name):
+        lines = (ROOT / f"image/evb-{name}.patch").read_text().splitlines()
+        self.assertEqual([line for line in lines if line.startswith("+++")],
+                         ["+++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts"])
+        return ["".join(line.split()) for line in lines if re.match(r"[-+](?![-+])", line)]
+
+    def test_device_tree_patches(self):
+        # 一個只刪掉整個節點，一個只換型號。多動到別的，兩個 image 的差別就說不清楚了
+        self.assertEqual(self.changes("no-lm75"),
+                         ["-", "-lm75@4d{", '-compatible="national,lm75";', "-reg=<0x4d>;", "-};"])
+        self.assertEqual(self.changes("tmp105"), ['-compatible="national,lm75";', '+compatible="ti,tmp105";'])
 
 
 if __name__ == "__main__":

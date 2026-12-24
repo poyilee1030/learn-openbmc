@@ -533,14 +533,32 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 **內容**
 
-- [ ] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點
-- [ ] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來
-- [ ] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
+- [x] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點：[`scripts/build-image.sh -D no-lm75`](scripts/build-image.sh)，patch 是 [`image/evb-no-lm75.patch`](image/evb-no-lm75.patch)
+- [x] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來。驗收時不用動檔案：Step 10 之後，EEPROM 留空（`-e none`），entity-manager 就不認得這塊板子，效果一樣
+- [x] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
+- [x] 把型號換成 12 bit 的 `ti,tmp105`，看溫度是不是變成 0.0625 度一格（後續清單的項目）：`scripts/build-image.sh -D tmp105`。只換型號還不夠，要再寫一次 `update_interval`
 
 **驗收標準**
 
-- [ ] 量測端是 sysfs：`/sys/bus/i2c/devices/8-004d` 隨 device tree 消失和出現
-- [ ] 說得出 device tree 和 entity-manager 都在描述硬體，各自該放什麼
+- [x] 量測端是 sysfs：`/sys/bus/i2c/devices/8-004d` 隨 device tree 消失和出現
+- [x] 說得出 device tree 和 entity-manager 都在描述硬體，各自該放什麼：教學頁的 13.7
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/build-image.sh -D no-lm75 ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb -e none ~/openbmc-lab/build/evb-no-lm75.static.mtd -- bash
+```
+
+在那個 shell 裡，`8-004d` 已經不見了，但晶片還會回答：
+
+```bash
+BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1"
+$BMC ls /sys/bus/i2c/devices
+$BMC i2cdetect -y 8
+```
+
+**結果：** 刪掉節點，`8-004d` 就不見；手動或由 dbus-sensors 加回來的，沒有 `of_node`，看得出不是 device tree 說的。兩種 QEMU 都一樣。換成 12 bit 的型號，溫度還是 0.5 度一格，是 kernel 驅動的 bug，繞過之後是 0.0625 度。數據在 [docs/baseline.md](docs/baseline.md#step-13改-device-tree)，教學頁是 [docs/step13.html](docs/step13.html)。
 
 ---
 
@@ -707,7 +725,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 13 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 14 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -777,6 +795,10 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 | 2026-12-24 | 每一段的時間從外面量，不用 BMC 的 log | SPL 和 U-Boot 印的字沒有時間，kernel 的時鐘從它醒來才開始走，而且在這個 QEMU 裡走得比外面慢 |
 | 2026-12-24 | 「和 Step 8 相符」定為同一次開機裡，各段加起來和 `boot-bmc.sh` 看到登入提示的時間差 1 秒以內 | Step 8 的秒數就是 `boot-bmc.sh` 量的，但秒數跟著 CPU 走，GitHub 每次給的機器不同，直接比兩次會時好時壞。碰到同一種 CPU 時另外比過，也相符 |
 | 2026-12-24 | `systemd-analyze` 在電腦上執行，不裝進 image | 多裝一支程式就要重編 image，之前量的基準值也不能再比 |
+| 2026-12-24 | 移走 Step 8 的 JSON，改成 EEPROM 留空（`-e none`） | 效果一樣，entity-manager 不認得板子就不會用它。不用改 image，也不用在 BMC 上搬檔案，那裡的 `mv` 還會失敗（`Invalid argument`） |
+| 2026-12-24 | 練習用的 device tree patch 放在 `image/`，用 `-D 名稱` 才套，不放進 `meta-learn` | 它們故意把別人的板子寫錯。放進 layer 的話，`evb-learn` 會跟著變，前幾步的驗收就不對了 |
+| 2026-12-24 | 不自己改 lm75 驅動，驗收分成「只換型號」和「寫過 `update_interval`」 | 原本定的標準是換了型號就變成 0.0625 度一格，量了才知道驅動有 bug。這一步要改的是 device tree，kernel 的修正上游已經有了，列在後續清單 |
+| 2026-12-24 | 驗收也檢查「只換型號，還是 0.5 度一格」 | 教學頁寫了這個 bug。kernel 拿到修正時會紅，才知道文件過時 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -808,18 +830,20 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
-- [ ] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）
+- [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 只換型號不會。kernel 認得 `ti,tmp105` 是 12 bit，驅動卻沒有把設定寫進晶片，42.3 度還是讀到 42。再寫一次 `update_interval` 就變成 42.25，四層都一樣。這是驅動的 bug，見下面那一項
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [ ] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現）
-- [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要約四十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
+- [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要四十到七十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
 - [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
+- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 要和內建的 lm75 比，會碰到它；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
+- [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
 - [ ] 之後在 BMC 上計時的驗收，如果用的是 `ast2600-evb`，要記得換算，或改成在電腦上計時（Step 12 發現時鐘差 1.2 倍）

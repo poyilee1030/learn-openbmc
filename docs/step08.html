@@ -282,7 +282,7 @@ Redfish  -10.5 度  0.36 秒</pre></div>
 <tr><td>kernel 用哪一支驅動</td><td>device tree 寫的。這塊板子的 device tree 在 bus 8 寫了 <code>national,lm75</code>，開機時就綁好了，解析度 9 個 bit</td></tr>
 <tr><td>JSON 的 <code>Type</code></td><td>告訴 dbus-sensors「這是你管的」。裝置還不在時，它才會用這個型別請 kernel 建一個。這裡裝置已經在了，所以 <code>TMP75</code> 沒有影響到驅動</td></tr>
 </tbody></table>
-<p>真的 TMP75 可以給 12 個 bit，也就是 0.0625 度一格。要用到它的精度，得改 device tree，不是改 JSON。那是 Step 13。</p>
+<p>真的 TMP75 可以給 12 個 bit，也就是 0.0625 度一格。要用到它的精度，得改 device tree，不是改 JSON。那是 <a href="step13.html">Step 13</a>。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">Redfish 的溫度和你量的差 0.3 度，你會從哪裡查？</p>
 <p>從最靠近硬體的地方往上比，找第一個不一樣的。先看 sysfs 的 <code>temp1_input</code>，再看 D-Bus 的 <code>Value</code>，最後看 Redfish。我實際碰到的是設 42.3 度，三層都是 42：差在 kernel，因為 device tree 寫的是 LM75，驅動只取 9 個 bit，一格 0.5 度，而且往下捨去。所以那不是哪一層算錯，是感測器的解析度。要更細就得換 compatible，讓驅動用 12 個 bit。</p></div>

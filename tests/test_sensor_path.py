@@ -27,7 +27,8 @@ SENSOR = "/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp"
 
 # 假的感測器，QEMU、BMC、Redfish 都問它。照真的做：
 #   QEMU 的 tmp105.c   存成 1/256 度，除法往 0 捨去
-#   kernel 的 lm75.c   只看最高的 9 個 bit，也就是 0.5 度一格，往下捨去
+#   kernel 的 lm75.c   照型號決定看最高的幾個 bit，往下捨去，再換成千分之一度，又往下捨去一次。
+#                      LM75 是 9 個 bit，0.5 度一格；TMP75 和 TMP105 是 12 個，0.0625 度一格
 # scene.json 的 delay 是每一層晚幾秒才看到新的值，broken 是「哪一層 → 怎麼壞」
 BOARD = r'''
 import json, os, time
@@ -44,7 +45,8 @@ def raw(millidegrees):
 def degrees(layer):
     s = scene()
     seen = s["new"] if time.time() - s["at"] >= s["delay"].get(layer, 0) else s["old"]
-    return (seen >> 7) * 0.5
+    bits = s["bits"]
+    return ((seen >> (16 - bits)) * 1000 >> (bits - 8)) / 1000
 '''
 
 # 假的 sshpass：一直開著，讀到一行就回一行
@@ -72,7 +74,7 @@ for _ in sys.stdin:
     elif broken == "nan":
         print("d nan", flush=True)
     elif layer == "sysfs":
-        print(int(value * 1000), flush=True)
+        print(round(value * 1000), flush=True)
     else:
         print(f"d {value:g}", flush=True)
 '''
@@ -166,7 +168,7 @@ class SensorPath(unittest.TestCase):
         (self.dir / "bin").mkdir()
         (self.dir / "bin/sshpass").write_text(SSHPASS)
         (self.dir / "bin/sshpass").chmod(0o755)
-        self.scene = {"old": 0, "new": 0, "at": 0, "ready": 0, "delay": {}, "broken": {}}
+        self.scene = {"old": 0, "new": 0, "at": 0, "ready": 0, "bits": 9, "delay": {}, "broken": {}}
         self.change()
         self.qemu = Qemu(self)
         self.addCleanup(self.qemu.listener.close)
@@ -235,6 +237,41 @@ class SensorPath(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.ask(value), 0, self.out + self.err)
                 self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
+
+    def test_other_step(self):
+        # 12 bit 的型號。一格是 0.0625 度，但 sysfs 只到千分之一度，所以 42.0625 會讀到 42.062
+        self.change(bits=12)
+        for value, step, seen in ((42.3, "42.25", 42.25), (42.1, "42.0625", 42.062), (-10.3, "-10.3125", -10.313),
+                                  (127.99, "127.9375", 127.937),
+                                  # QEMU 只說到千分之一度，剛好在格子上的 42.9375 會說成 42.937，不能因此少算一格
+                                  (42.94, "42.9375", 42.937), (-42.94, "-42.9375", -42.938)):
+            with self.subTest(value=value):
+                self.assertEqual(self.ask("--step", 0.0625, value), 0, self.out + self.err)
+                self.assertIn(f"每一層都該是 {step} 度", self.out)
+                self.assertNotIn("和改之前相同", self.out)  # 42.25 到 42.0625 不到 0.5 度，也是有變
+                self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
+        self.assertEqual(self.ask("--step", 0.0625), 0, self.out + self.err)  # 只讀的時候也一樣
+        self.assertEqual(self.ask("--step", 0.0625, -42.94), 0, self.out + self.err)
+        self.assertIn("和改之前相同", self.out)
+
+    def test_only_the_kernel(self):
+        # entity-manager 不認得板子的時候，D-Bus 和 Redfish 上本來就沒有，不能因此算問不到
+        self.change(broken={"dbus": "gone", "redfish": "gone"})
+        self.assertEqual(self.ask("--sysfs", 42.3), 0, self.out + self.err)
+        self.assertRegex(self.out, r"(?m)^sysfs +42 度 +[\d.]+ 秒$")
+        self.assertNotIn("Redfish", self.out)
+        self.change(new=raw(23500))  # noqa: F821
+        self.assertEqual(self.ask("--sysfs"), 0, self.out + self.err)
+        self.change(broken={"sysfs": 0.5})
+        self.assertEqual(self.ask("--sysfs"), 1)
+
+    def test_wrong_step(self):
+        # 說錯一格多大，就要說不同，兩個方向都是
+        self.assertEqual(self.ask("-t", 1, "--step", 0.0625, 42.3), 1)
+        self.assertEqual(self.out.count("不同，該是 42.25 度"), 3)
+        self.change(bits=12)
+        self.assertEqual(self.ask("-t", 1, 42.3), 1)
+        self.assertEqual(self.out.count("不同，該是 42 度"), 3)
 
     def test_shows_what_qemu_really_stored(self):
         self.assertEqual(self.ask(42.3), 0, self.err)
@@ -371,7 +408,7 @@ class SensorPath(unittest.TestCase):
         self.assertIn("Traceback", self.err)
 
     def test_usage(self):
-        for args in (["hot"], ["nan"], ["inf"], ["-t", "0"], ["--wat"]):
+        for args in (["hot"], ["nan"], ["inf"], ["-t", "0"], ["--step", "0"], ["--step", "0.3"], ["--wat"]):
             with self.subTest(args=args):
                 self.assertEqual(self.ask(*args), 2)
         self.assertEqual(self.scene["new"], 0)

@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 13：改 device tree</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+.cmd.oe::before{content:"在編譯環境的終端機裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><span class="off">Step 14 →</span></nav>
+
+<header>
+<span class="badge">Step 13</span>
+<h1>硬體的清單有兩份，寫給不同的人看</h1>
+<p class="lead">I2C 上的晶片不會自己報到。kernel 知道 bus 8 有一顆溫度感測器，是因為有人告訴它，那份清單叫 device tree。這一章把那幾行刪掉，看裝置跟著消失，再用兩種方法讓它回來。晶片從頭到尾都沒有動過，變的只有「誰跟 kernel 說了什麼」。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s3">13.3</a></td><td><code>image/evb-no-lm75.patch</code><span class="new">新增</span></td><td>從 device tree 刪掉溫度感測器</td></tr>
+<tr><td><a href="#s6">13.6</a></td><td><code>image/evb-tmp105.patch</code><span class="new">新增</span></td><td>感測器留著，只換掉它的型號</td></tr>
+<tr><td><a href="#s3">13.3</a></td><td><code>scripts/build-image.sh</code></td><td>多一個 <code>-D 名稱</code>：套上面的 patch、編 image、再收乾淨</td></tr>
+<tr><td><a href="#s4">13.4</a>、<a href="#s6">13.6</a></td><td><code>tools/sensor-path</code></td><td>多 <code>--sysfs</code>（只看到 kernel 為止）和 <code style="white-space:nowrap">--step</code>（一格幾度）</td></tr>
+<tr><td><a href="#s8">13.8</a></td><td><code>scripts/accept-step13.sh</code><span class="new">新增</span></td><td>驗收：三個 image 開機四次，看裝置在不在、是誰加的</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step13.yml</code>、<code>step13-build.yml</code>、<code>tests/test_accept_step13.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和驗收腳本自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>device tree 告訴 kernel「有什麼、在哪裡、什麼型號」，entity-manager 告訴 OpenBMC「這是哪塊板子、感測器叫什麼、幾度要警告」。<br>
+<strong>誰和誰互動：</strong>U-Boot 把 device tree 交給 kernel，kernel 照著建裝置、找驅動；dbus-sensors 再拿 entity-manager 的清單，去找對應的裝置。<br>
+<strong>這一步不做：</strong>不寫驅動，那是 Step 14。也不替自己的板子從頭寫一份 device tree，那是 Step 15。</div>
+</header>
+
+<h2 id="s1">13.1 一顆晶片，兩份清單</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 400" role="img" aria-label="兩條路都通到 kernel 的裝置 8-004d。上面那條：dts 編成 dtb，和 kernel 一起包進 FIT，U-Boot 交給 kernel，開機時就建好裝置。下面那條：entity-manager 的 JSON，由 dbus-sensors 讀到，kernel 還沒有這個裝置的話，它寫 new_device 請 kernel 加。裝置建好之後，lm75 驅動照型號去讀 QEMU 裡的晶片">
+<defs><marker id="m1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="26" font-weight="700">第一份：寫給 kernel，編 image 時就定了</text>
+<a href="#s3"><rect x="16" y="40" width="150" height="76" rx="10" class="s-box b-pc"/><text class="s-lbl" x="91" y="68" text-anchor="middle" font-weight="700">.dts → .dtb</text><text class="s-sm" x="91" y="90" text-anchor="middle">lm75@4d 那幾行，</text><text class="s-sm" x="91" y="106" text-anchor="middle">由 dtc 編譯</text></a>
+<rect x="212" y="40" width="150" height="76" rx="10" class="s-box b-linux"/><text class="s-lbl" x="287" y="68" text-anchor="middle" font-weight="700">U-Boot</text><text class="s-sm" x="287" y="90" text-anchor="middle">從 flash 拿出 kernel</text><text class="s-sm" x="287" y="106" text-anchor="middle">和 dtb，一起交棒</text>
+<rect x="408" y="40" width="190" height="76" rx="10" class="s-box b-linux"/><text class="s-lbl" x="503" y="68" text-anchor="middle" font-weight="700">kernel 開機</text><text class="s-sm" x="503" y="90" text-anchor="middle">bus 8 一登記好，</text><text class="s-sm" x="503" y="106" text-anchor="middle">就照清單建裝置</text>
+<text class="s-lbl" x="16" y="262" font-weight="700">第二份：寫給 OpenBMC，認出板子之後才算數</text>
+<a href="#s5"><rect x="16" y="276" width="150" height="76" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="91" y="304" text-anchor="middle" font-weight="700">JSON</text><text class="s-sm" x="91" y="326" text-anchor="middle">名稱、門檻，</text><text class="s-sm" x="91" y="342" text-anchor="middle">也有 bus 和位址</text></a>
+<rect x="212" y="276" width="150" height="76" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="287" y="304" text-anchor="middle" font-weight="700">entity-manager</text><text class="s-sm" x="287" y="326" text-anchor="middle">看 EEPROM 認出</text><text class="s-sm" x="287" y="342" text-anchor="middle">是哪一塊板子</text>
+<rect x="408" y="276" width="190" height="76" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="503" y="304" text-anchor="middle" font-weight="700">dbus-sensors</text><text class="s-sm" x="503" y="326" text-anchor="middle">device tree 加的就用現成的，</text><text class="s-sm" x="503" y="342" text-anchor="middle">不在就請 kernel 加一個</text>
+<a href="#s2"><rect x="660" y="140" width="224" height="96" rx="10" class="s-box b-ok"/><text class="s-lbl" x="772" y="170" text-anchor="middle" font-weight="700">kernel 的裝置 8-004d</text><text class="s-sm" x="772" y="192" text-anchor="middle">型號決定用哪支驅動。</text><text class="s-sm" x="772" y="210" text-anchor="middle">全部的溫度都從這裡讀</text></a>
+<rect x="660" y="300" width="224" height="66" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="772" y="328" text-anchor="middle" font-weight="700">晶片，位址 0x4d</text><text class="s-sm" x="772" y="350" text-anchor="middle">一直都在，不會自己報到</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="168" y1="78" x2="208" y2="78" marker-end="url(#m1)"/><line x1="364" y1="78" x2="404" y2="78" marker-end="url(#m1)"/><path d="M600,78 H772 V134" marker-end="url(#m1)"/><line x1="168" y1="314" x2="208" y2="314" marker-end="url(#m1)"/><line x1="364" y1="314" x2="404" y2="314" marker-end="url(#m1)"/><path d="M503,274 V190 H654" marker-end="url(#m1)"/><line x1="772" y1="238" x2="772" y2="294" marker-end="url(#m1)"/></g>
+<text class="s-key" x="520" y="180">new_device</text>
+</svg>
+<figcaption>圖 13.1 — 兩份清單都會讓 kernel 多一個裝置，但時間、理由和效果都不同。這一章一次只留一條路，看各自做了什麼。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>device tree</td><td>一棵樹，寫著板子上有哪些硬體、接在哪裡。kernel 開機時拿到它，不用把板子的樣子寫死在程式裡</td><td>這塊板子的是 <code>aspeed-ast2600-evb.dts</code></td></tr>
+<tr><td><code>.dts</code>、<code>.dtsi</code>、<code>.dtb</code></td><td>前兩個是文字：板子自己的，和同一種晶片共用的。<code>dtc</code> 把它們編成二進位的 <code>.dtb</code></td><td>AST2600 有 16 條 I2C bus，寫在共用的 <code>aspeed-g6.dtsi</code>；bus 8 接了什麼，寫在板子的那一份</td></tr>
+<tr><td>node、property</td><td>樹上的一個東西，和它的一個欄位</td><td><code>lm75@4d</code> 是 node，<code>@</code> 後面是位址</td></tr>
+<tr><td><code>compatible</code></td><td>「廠商,型號」。kernel 拿它去找驅動</td><td><code>national,lm75</code>。改這一個字，就換成另一支驅動或另一組設定，見 <a href="#s6">13.6</a></td></tr>
+<tr><td><code>of_node</code></td><td>sysfs 裡的連結，從裝置指回它在 device tree 的位置。<code>of</code> 是 Open Firmware，device tree 最早的來源</td><td>有這個連結，就是 device tree 加的</td></tr>
+<tr><td><code>new_device</code></td><td>每條 I2C bus 都有的檔案。寫進型號和位址，kernel 就當作那裡有一顆</td><td>自己手動加，和 dbus-sensors 加，用的都是它</td></tr>
+<tr><td>綁定（bind）</td><td>kernel 替一個裝置找到驅動，把它交給那支驅動管</td><td>裝置在，不代表綁定成功，見下一節</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">13.2 kernel 怎麼知道那裡有一顆感測器</h2>
+<h3>先跑一次：從裝置走回 device tree</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51519377500">這一章用的那次執行</a>，下載最下面的 <code>evb-dts</code>，解壓縮到 <code>~/openbmc-lab/build/</code>。這一章的三個 image 都在裡面。</li>
+<li><strong>自己編：</strong>這一節用 Step 8 之後的 <code>evb-learn</code> 就好，另外兩個在 <a href="#s3">13.3</a> 編。</li>
+</ul>
+<p>在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- bash</pre></div>
+<p>等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "cd /sys/bus/i2c/devices; $*" &lt; /dev/null; }
+bmc 'ls -d 8-*; cat 8-004d/name; for l in driver of_node; do readlink -f 8-004d/$l; done'
+bmc 'cd 8-004d/of_node; for f in *; do echo "$f: $(hexdump -ve "1/1 \"%02x \"" $f)"; done; strings compatible'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>8-004d
+lm75 <b class="n">1</b>
+/sys/bus/i2c/drivers/lm75 <b class="n">2</b>
+/sys/firmware/devicetree/base/ahb/apb/bus@1e78a000/i2c@480/lm75@4d <b class="n">3</b>
+compatible: 6e 61 74 69 6f 6e 61 6c 2c 6c 6d 37 35 00
+name: 6c 6d 37 35 00
+reg: 00 00 00 4d <b class="n">4</b>
+national,lm75 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>bus 8、位址 0x4d 的裝置。它的名稱是 <code>lm75</code>，從 <code>compatible</code> 去掉廠商得來的。</span></li>
+<li><b class="n">2</b><span>綁定到 <code>lm75</code> 這支驅動。它編在 kernel 裡面，不是另外載入的模組。</span></li>
+<li><b class="n">3</b><span><strong>這個裝置是 device tree 說的。</strong>從樹根往下：SoC 的匯流排、位址 0x480 的 I2C 控制器（就是 bus 8）、<code>lm75@4d</code>。</span></li>
+<li><b class="n">4</b><span><code>reg</code> 是 32 bit 的 <code>0x4d</code>，高位在前。kernel 用這個數字，不是用名稱裡的 <code>@4d</code>。</span></li>
+<li><b class="n">5</b><span><code>compatible</code> 是文字，結尾有一個 0。上面那一行就是它的每一個 byte。</span></li>
+</ol>
+<h3>I2C 為什麼不能自己找</h3>
+<p>PCI 和 USB 的裝置會說自己是誰。I2C 只有位址：喊 <code>0x4d</code>，有人應，但應的是溫度感測器還是別的，看不出來。所以 kernel <a href="https://docs.kernel.org/i2c/instantiating-devices.html">不會自己去掃</a>，要有人先說。</p>
+<div class="cmd in"><pre>bmc i2cdetect -y 8 | sed -n '1p;6p'
+bmc 'ls 7-002e; cat 7-002e/name; dmesg | grep -c 7-002e'
+bmc i2cdetect -y 7 | sed -n '1p;4p'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+40: -- -- -- -- -- -- -- -- -- -- -- -- -- UU -- -- <b class="n">1</b>
+modalias
+name
+of_node
+power
+subsystem
+uevent
+waiting_for_supplier
+adt7490 <b class="n">2</b>
+0 <b class="n">3</b>
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+20: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>i2cdetect</code> 對每個位址喊一聲。<code>UU</code> 是「有驅動在用，不去打擾」。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>device tree 還寫了一顆 <code>adt7490</code>，QEMU 裡根本沒有。</strong>kernel 照樣建了裝置，沒有 <code>driver</code>，也沒有 <code>hwmon</code>。</span></li>
+<li><b class="n">3</b><span>kernel 一行 log 都沒有印。</span></li>
+<li><b class="n">4</b><span>去喊那個位址，沒有人應。</span></li>
+</ol>
+<p>所以 device tree <strong class="kw">是一份說明，不是檢查</strong>。寫了沒有的東西，kernel 相信；有的東西沒寫，它就不知道。後面這一半，下一節開始試。</p>
+
+<h2 id="s3">13.3 把它從 device tree 拿掉</h2>
+<h3>先跑一次：編兩個改過的 image</h3>
+<p>下載過 <code>evb-dts</code> 的話跳過這一塊。要自己編的話，先離開剛才的 shell，在 repo 的根目錄執行。kernel 每次都要從頭編，在 GitHub 的機器上一個 12 到 18 分鐘：</p>
+<div class="cmd"><pre>scripts/build-image.sh -D no-lm75 ~/openbmc-lab/build
+scripts/build-image.sh -D tmp105 ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">第一個最後的輸出（GitHub 的機器）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 7763 64-Core Processor，4 核心
+時間: 12 分鐘
+磁碟: 最多比開始前多用了 0 GB
+沿用的快取: 524 項，總共需要 554 項
+image: ~/openbmc-lab/build/evb-no-lm75.static.mtd
+SHA-256: 213277026940fb2ad574c494b3ca14885938b066f16b9dd689c4298d16bb09b9</pre></div>
+<p>套上去的修改只有這幾行，前面的 <code>-</code> 代表刪掉：</p>
+<figure class="code"><div class="cap"><code>image/evb-no-lm75.patch:6–17</code> — 整個節點拿掉，bus 8 自己還是開著的</div><pre data-src="image/evb-no-lm75.patch" data-a="6" data-b="17"><span class="l" data-n="6">--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="7">+++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts</span><span class="l" data-n="8">@&#64; -257,11 +257,6 @&#64; eeprom@50 {</span><span class="l" data-n="9"> </span><span class="l" data-n="10"> &amp;i2c8 {</span><span class="l" data-n="11"> 	status = "okay";</span><span class="l" data-n="12">-</span><span class="l hl" data-n="13">-	lm75@4d {</span><span class="l" data-n="14">-		compatible = "national,lm75";</span><span class="l" data-n="15">-		reg = &lt;0x4d&gt;;</span><span class="l" data-n="16">-	};</span><span class="l" data-n="17"> };</span></pre></figure>
+<h3>自己動手做一次</h3>
+<p>腳本做的事不多，device tree 又常常要改了再試，值得自己走一遍。另外開一個終端機，從編譯環境開始：</p>
+<div class="cmd oe"><pre>cd ~/openbmc-lab/build/openbmc
+. ./setup evb-ast2600
+devtool modify linux-aspeed
+F=workspace/sources/linux-aspeed/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+grep -n -A 3 'lm75@4d' $F
+sed -i '/lm75@4d {/,/};/d' $F
+git -C workspace/sources/linux-aspeed diff
+devtool build linux-aspeed 2&gt;&amp;1 | grep 'Tasks Summary'</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略 devtool 和 bitbake 的進度）</span><pre>261:	lm75@4d {
+262-		compatible = "national,lm75";
+263-		reg = &lt;0x4d&gt;;
+264-	};
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+index 38f8d7c03d16..98f06fd0c8ea 100644
+--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+@&#64; -258,10 +258,6 @&#64; eeprom@50 {
+ &amp;i2c8 {
+ 	status = "okay";
+
+-	lm75@4d {
+-		compatible = "national,lm75";
+-		reg = &lt;0x4d&gt;;
+-	};
+ };
+
+ &amp;i2c9 {
+NOTE: Tasks Summary: Attempted 929 tasks of which 905 didn't need to be rerun and all succeeded.</pre></div>
+<div class="cmd oe"><pre>sudo apt install device-tree-compiler
+dtc -q -I dtb -O dts tmp/deploy/images/evb-ast2600/aspeed-ast2600-evb.dtb | sed -n '/i2c@480 {/,/};/p'
+devtool reset -r linux-aspeed</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>				i2c@480 {
+					#address-cells = &lt;0x01&gt;;
+					#size-cells = &lt;0x00&gt;;
+					reg = &lt;0x480 0x80&gt;;
+					compatible = "aspeed,ast2600-i2c-bus";
+					clocks = &lt;0x02 0x35&gt;;
+					resets = &lt;0x02 0x22&gt;;
+					interrupts = &lt;0x00 0x76 0x04&gt;;
+					bus-frequency = &lt;0x186a0&gt;;
+					pinctrl-names = "default";
+					pinctrl-0 = &lt;0x39&gt;;
+					status = "okay";
+				};</pre></div>
+<p><code>dtc</code> 反過來也能用，把二進位的還原成文字。bus 8 還是 <code>okay</code>，底下已經沒有東西。<code>.dtb</code> 從 42,039 byte 變成 41,979，少了 60。在 GitHub 的機器上，拿出原始碼 78 秒，第一次編 kernel 6 分鐘，<strong class="kw">之後只改 device tree 再編，27 秒</strong>。</p>
+<table class="nw">
+<thead><tr><th>指令</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><code>devtool modify</code></td><td>把 kernel 的原始碼拿出來放在 <code>workspace/sources/</code>，之後 bitbake 就用這一份</td></tr>
+<tr><td><code>devtool build</code></td><td>只編這一個 recipe。第二次之後只重編改到的，改 device tree 就只跑一次 <code>dtc</code></td></tr>
+<tr><td><code>devtool reset -r</code></td><td>還回去。<code>-r</code> 是連原始碼一起刪，不加的話會搬到 <code>workspace/attic</code> 留著，一份有 1.7 GB</td></tr>
+<tr><td><code>devtool finish</code></td><td>這次沒用到。要留下修改時用它，會做成 patch 放進指定的 layer</td></tr>
+</tbody></table>
+<div class="box"><h4>兩個 image 差在哪裡</h4>
+<p>拆開 <code>evb-learn</code> 和 <code>evb-no-lm75</code> 來比，根目錄、U-Boot、initramfs 每個 byte 都相同。<code>.dtb</code> 差的就是那個節點。<strong>kernel 的程式也差了 71 byte</strong>，追下去是編譯時間、build ID，和內建的 cpio 裡的檔案時間：用 <code>devtool</code> 的時候，原始碼被當成改過的，它就填現在的時間。設定檔完全相同，所以不是別的地方也變了。</p></div>
+
+<h2 id="s4">13.4 晶片還在，kernel 卻不知道</h2>
+<h3>先跑一次：沒有人說，就沒有裝置</h3>
+<p>這次多一個 <code>-e none</code>：EEPROM 留空，entity-manager 就認不得這塊板子（<a href="step10.html">Step 10</a>），Step 8 的 JSON 等於不在。不這樣做的話，會有人偷偷幫忙，下一節就會看到。回到 repo 的根目錄：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb -e none ~/openbmc-lab/build/evb-no-lm75.static.mtd -- bash</pre></div>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "cd /sys/bus/i2c/devices; $*" &lt; /dev/null; }
+bmc 'ls -d i2c-8 8-004d'
+bmc i2cdetect -y 8 | sed -n '1p;6p'
+bmc i2cget -y 8 0x4d 0 w</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ls: 8-004d: No such file or directory <b class="n">1</b>
+i2c-8
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+40: -- -- -- -- -- -- -- -- -- -- -- -- -- 4d -- -- <b class="n">2</b>
+0x0000 <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>bus 還在，裝置沒了。</strong>這就是驗收要的：sysfs 跟著 device tree 變。</span></li>
+<li><b class="n">2</b><span><a href="#s2">13.2</a> 的同一格是 <code>UU</code>，現在是 <code>4d</code>：有人應，而且沒有驅動在用。</span></li>
+<li><b class="n">3</b><span><strong>晶片其實好好的，</strong>直接問第 0 號暫存器，它照樣回答。少的只是 kernel 的那一筆資料。</span></li>
+</ol>
+<h3>手動加回來</h3>
+<div class="cmd in"><pre>bmc 'echo lm75 0x4d &gt; i2c-8/new_device; ls -d 8-004d; ls 8-004d; dmesg | tail -n 2'
+tools/sensor-path --sysfs 42.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>8-004d
+driver <b class="n">1</b>
+hwmon
+modalias
+name
+power
+subsystem
+uevent
+[   65.949420] lm75 8-004d: hwmon0: sensor 'lm75'
+[   65.952986] i2c i2c-8: new_device: Instantiated device lm75 at 0x4d <b class="n">2</b>
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度
+sysfs    42 度  0.03 秒 <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>裝置回來了，驅動馬上綁定，<code>hwmon</code> 也有了。<strong class="kw">但是沒有 <code>of_node</code></strong>：它不是從 device tree 來的。</span></li>
+<li><b class="n">2</b><span>只要型號和位址。寫成 <code>national,lm75</code> 也收，但大小寫要對，下一塊會看到。</span></li>
+<li><b class="n">3</b><span>溫度讀得到，和 Step 8 一樣 0.5 度一格。</span></li>
+</ol>
+<p>兩種做法讀到的溫度一樣，差別在後面：</p>
+<div class="cmd in"><pre>bmc 'echo 0x4d &gt; i2c-8/delete_device; ls -d 8-004d'
+bmc 'echo LM75 0x4d &gt; i2c-8/new_device; ls 8-004d; echo 0x4d &gt; i2c-8/delete_device'
+bmc 'echo lm75 0x4d &gt; i2c-8/new_device'
+bmc reboot
+sleep 30
+until bmc obmcutil state 2&gt; /dev/null | grep -q BMCState.Ready; do sleep 5; done
+bmc 'ls -d 8-004d'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ls: 8-004d: No such file or directory <b class="n">1</b>
+modalias <b class="n">2</b>
+name
+power
+subsystem
+uevent
+ls: 8-004d: No such file or directory <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>手動加的，用 <code>delete_device</code> 就拿得掉。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>型號打成大寫，也收。</strong>裝置建好了，但沒有驅動認得，所以沒有 <code>driver</code> 和 <code>hwmon</code>，也沒有錯誤訊息。</span></li>
+<li><b class="n">3</b><span>再加一次，重開機，又不見了。</span></li>
+</ol>
+<table>
+<thead><tr><th>比什麼</th><th>寫在 device tree</th><th>寫進 <code>new_device</code></th></tr></thead>
+<tbody>
+<tr><td>什麼時候有</td><td>bus 一登記好就有，開機約 2.6 秒</td><td>有人寫的時候，要等到有 shell 或服務</td></tr>
+<tr><td>重開機之後</td><td>還在</td><td class="warn">不見</td></tr>
+<tr><td><code>delete_device</code></td><td>不收，<code>No such file or directory</code></td><td>收</td></tr>
+<tr><td>型號怎麼寫</td><td><code>national,lm75</code></td><td><code>lm75</code> 就好</td></tr>
+<tr><td>能附帶別的資料嗎</td><td>可以：中斷腳位、電源、時脈都能寫</td><td>不行，只有型號和位址</td></tr>
+<tr><td>改了要重編嗎</td><td>要，而且要更新韌體</td><td>不用</td></tr>
+<tr><td>適合</td><td>焊在板子上、每一塊都有的</td><td>臨時試，或程式確定有插才加</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">板子上多焊了一顆 I2C 的溫度感測器，<code>sensors</code> 看不到，你怎麼查？</p>
+<p>從下往上，一次分成一半。先用 <code>i2cdetect</code> 看位址有沒有人應：沒有就是硬體、上拉電阻或 bus 沒開。有人應，看 <code>/sys/bus/i2c/devices/</code> 有沒有那個裝置：沒有就是沒人告訴 kernel，去看 device tree。裝置在，看裡面有沒有 <code>driver</code>：沒有的話，是型號打錯、驅動沒編進去，或驅動讀不到晶片。急著驗證時，我會先寫 <code>new_device</code> 試，確定晶片和驅動都對，再改 device tree，因為那要重編 kernel。</p></div>
+
+<h2 id="s5">13.5 沒寫在 device tree，它卻自己回來</h2>
+<h3>先跑一次：同一個 image，只差 EEPROM</h3>
+<p>離開剛才的 shell。同一個檔案，這次不加 <code>-e none</code>，EEPROM 裡是這塊板子的身分：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-no-lm75.static.mtd -- bash</pre></div>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "cd /sys/bus/i2c/devices; $*" &lt; /dev/null; }
+until bmc 'ls 8-004d' 2&gt; /dev/null; do sleep 1; done
+bmc 'cat 8-004d/name; ls i2c-8/of_node | grep -c lm75; dmesg | grep "i2c-8:"'
+tools/sensor-path 42.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>driver <b class="n">1</b>
+hwmon
+modalias
+name
+power
+subsystem
+uevent
+tmp75 <b class="n">2</b>
+0 <b class="n">3</b>
+[   69.155850] i2c i2c-8: new_device: Instantiated device tmp75 at 0x4d <b class="n">4</b>
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度
+sysfs    42 度  0.07 秒
+D-Bus    42 度  0.28 秒
+Redfish  42 度  0.48 秒 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>沒有人動手，裝置卻在。</strong>沒有 <code>of_node</code>，所以不是 device tree。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>型號變成 <code>tmp75</code>。</strong>這個字來自 Step 8 的 JSON：<code>"Type": "TMP75"</code>。</span></li>
+<li><b class="n">3</b><span>device tree 裡確實沒有。</span></li>
+<li><b class="n">4</b><span>kernel 記下是有人寫了 <code>new_device</code>。那個人是 dbus-sensors。</span></li>
+<li><b class="n">5</b><span>四層都讀得到，和 device tree 有寫的時候一樣。TMP75 是 12 bit 的晶片，讀到的卻還是 42，不是 42.25，<a href="#s6">13.6</a> 會找出原因。</span></li>
+</ol>
+<p>dbus-sensors 拿到 entity-manager 的清單後，<a href="https://github.com/openbmc/dbus-sensors/blob/9cbe163e7f5a52295173a3094a12fdb791bfd87b/src/DeviceMgmt.hpp">先看</a> <code>8-004d</code> 在不在、有沒有 <code>of_node</code>：</p>
+<ul>
+<li><strong>device tree 加的：</strong>用現成的，不管型號對不對。所以 Step 8 的 <code>TMP75</code> 一直沒有作用。</li>
+<li><strong>別人用 <code>new_device</code> 加的：</strong>拿掉，照 JSON 的型號重新加一次。它怕是自己上次當掉時留下來的。</li>
+<li><strong>不在：</strong>直接加。</li>
+</ul>
+<h3>板子換了，它也會拿走</h3>
+<div class="cmd in"><pre>tools/fru -o /tmp/other.bin BOARD_PRODUCT_NAME='Other Board'
+$BMC 'cat &gt; /sys/bus/i2c/devices/7-0050/eeprom' &lt; /tmp/other.bin
+bmc busctl call xyz.openbmc_project.FruDevice /xyz/openbmc_project/FruDevice \
+  xyz.openbmc_project.FruDeviceManager ReScan
+sleep 20
+bmc 'ls -d 8-004d; dmesg | grep "i2c-8:" | tail -n 1'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>ls: 8-004d: No such file or directory
+[   75.673880] i2c i2c-8: delete_device: Deleting device tmp75 at 0x4d</pre></div>
+<p>EEPROM 裡換一個名稱，kernel 的裝置就跟著不見。拿 <code>evb-learn</code> 做同樣的事，Redfish 的感測器會不見，<code>8-004d</code> 卻還在，因為那不是 dbus-sensors 加的。把兩份清單各有、沒有，排成四格：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="四格表。device tree 有寫、板子認得：裝置是 lm75，Redfish 看得到。device tree 有寫、板子不認得：裝置還在，Redfish 看不到。device tree 沒寫、板子認得：dbus-sensors 加的 tmp75，Redfish 看得到。兩邊都沒有：沒有裝置">
+<text class="s-lbl" x="365" y="26" text-anchor="middle" font-weight="700">entity-manager 認得板子</text><text class="s-lbl" x="715" y="26" text-anchor="middle" font-weight="700">不認得</text>
+<text class="s-lbl" x="16" y="98" font-weight="700">device tree</text><text class="s-lbl" x="16" y="118" font-weight="700">有寫</text><text class="s-lbl" x="16" y="238" font-weight="700">device tree</text><text class="s-lbl" x="16" y="258" font-weight="700">沒寫</text>
+<rect x="200" y="42" width="330" height="128" rx="10" class="s-box b-linux"/><text class="s-lbl" x="365" y="72" text-anchor="middle" font-weight="700">8-004d 是 lm75</text><text class="s-sm" x="365" y="96" text-anchor="middle">開機時就由 device tree 建好</text><text class="s-sm" x="365" y="116" text-anchor="middle">Redfish 看得到</text><text class="s-key" x="365" y="148" text-anchor="middle">evb-learn，Step 8 之後一直是這樣</text>
+<rect x="550" y="42" width="330" height="128" rx="10" class="s-box b-linux"/><text class="s-lbl" x="715" y="72" text-anchor="middle" font-weight="700">8-004d 是 lm75</text><text class="s-sm" x="715" y="96" text-anchor="middle">kernel 不管板子叫什麼名稱</text><text class="s-sm" x="715" y="116" text-anchor="middle">Redfish 沒有這顆感測器</text><text class="s-key" x="715" y="148" text-anchor="middle">evb-learn 加 -e none</text>
+<rect x="200" y="186" width="330" height="128" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="365" y="216" text-anchor="middle" font-weight="700">8-004d 是 tmp75</text><text class="s-sm" x="365" y="240" text-anchor="middle">dbus-sensors 照 JSON 加的</text><text class="s-sm" x="365" y="260" text-anchor="middle">Redfish 看得到</text><text class="s-key" x="365" y="292" text-anchor="middle">evb-no-lm75</text>
+<rect x="550" y="186" width="330" height="128" rx="10" class="s-box b-bad" stroke-dasharray="6 5"/><text class="s-lbl" x="715" y="216" text-anchor="middle" font-weight="700">沒有 8-004d</text><text class="s-sm" x="715" y="240" text-anchor="middle">沒有人告訴 kernel</text><text class="s-sm" x="715" y="260" text-anchor="middle">晶片還在，i2cget 問得到</text><text class="s-key" x="715" y="292" text-anchor="middle">evb-no-lm75 加 -e none</text>
+</svg>
+<figcaption>圖 13.2 — 左右決定 Redfish 看不看得到，上下決定裝置是誰加的、什麼型號。左下那一格最容易看錯：device tree 刪掉了，裝置卻還在。</figcaption>
+</figure>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">device tree 和 entity-manager 都在描述硬體，為什麼要兩份？</p>
+<p>讀的人不同，時間也不同。device tree 給 kernel，編 image 時就定了，開機前就要知道：有哪些控制器、接在哪裡、用哪支驅動。entity-manager 給 OpenBMC 的服務，開機後看 EEPROM 才決定：這是哪塊板子、感測器叫什麼、幾度要警告。焊死的放 device tree，插上去才有的放 entity-manager。兩邊都寫同一顆時，device tree 先到，JSON 裡的型號就沒有作用，我實際看過：JSON 寫 TMP75，kernel 裡的裝置還是 <code>lm75</code>。</p></div>
+
+<h2 id="s6">13.6 型號說 12 bit，晶片卻還是 9 bit</h2>
+<h3>先跑一次：只換掉 device tree 裡的一個字</h3>
+<p>Step 8 留下一個問題：溫度為什麼一次跳 0.5 度？QEMU 模擬的晶片其實是 TMP105，可以量到 12 個 bit，一格 0.0625 度，device tree 卻說它是 LM75。第三個 image 只改這一行：</p>
+<figure class="code"><div class="cap"><code>image/evb-tmp105.patch:13–14</code> — 節點還在，只換型號</div><pre data-src="image/evb-tmp105.patch" data-a="13" data-b="14"><span class="l" data-n="13">-		compatible = "national,lm75";</span><span class="l hl" data-n="14">+		compatible = "ti,tmp105";</span></pre></figure>
+<p>離開剛才的 shell，用它開機：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-tmp105.static.mtd -- bash</pre></div>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "cd /sys/bus/i2c/devices; $*" &lt; /dev/null; }
+bmc 'cat 8-004d/name; strings 8-004d/of_node/compatible; cat 8-004d/hwmon/hwmon*/update_interval'
+tools/sensor-path 42.3
+bmc i2cget -f -y 8 0x4d 1</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>tmp105
+ti,tmp105 <b class="n">1</b>
+220 <b class="n">2</b>
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度
+sysfs    42 度  0.05 秒 <b class="n">3</b>
+D-Bus    42 度  0.26 秒
+Redfish  42 度  0.24 秒
+0x00 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>型號換了，而且來自 device tree。</span></li>
+<li><b class="n">2</b><span>kernel 以為晶片 220 毫秒量一次。那是 12 bit 要的時間，9 bit 只要 28 毫秒。</span></li>
+<li><b class="n">3</b><span class="warn"><strong>讀到的還是 42，不是 42.25。</strong></span></li>
+<li><b class="n">4</b><span>直接問晶片的設定暫存器：<code>0x00</code>。第 5、6 個 bit 是 0，代表 9 bit。<strong>kernel 以為設好了，晶片沒有收到。</strong></span></li>
+</ol>
+<h3>再設一次，它就變細了</h3>
+<div class="cmd in"><pre>bmc 'cd 8-004d/hwmon/hwmon*; echo 220 &gt; update_interval; i2cget -f -y 8 0x4d 1'
+tools/sensor-path --step 0.0625 42.3 -10.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>0x60 <b class="n">1</b>
+設成 42.3 度，每一層都該是 42.25 度（和改之前相同，看不出幾秒）
+QEMU     42.296 度
+sysfs    42.25 度 <b class="n">2</b>
+D-Bus    42.25 度
+Redfish  42.25 度
+設成 -10.3 度，每一層都該是 -10.3125 度
+QEMU     -10.296 度
+sysfs    -10.313 度  0.07 秒 <b class="n">3</b>
+D-Bus    -10.313 度  0.26 秒
+Redfish  -10.313 度  0.20 秒</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>寫的值和剛才讀到的一樣，都是 220，但是這次暫存器變成 <code>0x60</code>，兩個 bit 都是 1。</span></li>
+<li><b class="n">2</b><span class="good"><strong>42.3 度讀到 42.25，四層都是。</strong>一格是 1/16 度。</span></li>
+<li><b class="n">3</b><span>零下一樣往下捨去。sysfs 只寫到千分之一度，所以 -10.3125 印成 -10.313。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 300" role="img" aria-label="42.3 度在晶片裡是 16 個 bit。設成 9 bit，晶片只交出左邊 9 個，是 42 度；設成 12 bit，交出左邊 12 個，是 42.25 度">
+<text class="s-lbl" x="16" y="30" font-weight="700">QEMU 存的 42.3 度，單位是 1/256 度</text>
+<rect x="130" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="148" y="97" text-anchor="middle">0</text><text class="s-sm" x="148" y="62" text-anchor="middle">±</text>
+<rect x="172" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="190" y="97" text-anchor="middle">0</text><text class="s-sm" x="190" y="62" text-anchor="middle">64</text>
+<rect x="214" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="232" y="97" text-anchor="middle">1</text><text class="s-sm" x="232" y="62" text-anchor="middle">32</text>
+<rect x="256" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="274" y="97" text-anchor="middle">0</text><text class="s-sm" x="274" y="62" text-anchor="middle">16</text>
+<rect x="298" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="316" y="97" text-anchor="middle">1</text><text class="s-sm" x="316" y="62" text-anchor="middle">8</text>
+<rect x="340" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="358" y="97" text-anchor="middle">0</text><text class="s-sm" x="358" y="62" text-anchor="middle">4</text>
+<rect x="382" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="400" y="97" text-anchor="middle">1</text><text class="s-sm" x="400" y="62" text-anchor="middle">2</text>
+<rect x="424" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="442" y="97" text-anchor="middle">0</text><text class="s-sm" x="442" y="62" text-anchor="middle">1</text>
+<rect x="466" y="72" width="36" height="40" rx="6" class="s-box b-ok"/><text class="s-mono" x="484" y="97" text-anchor="middle">0</text><text class="s-sm" x="484" y="62" text-anchor="middle">1/2</text>
+<rect x="508" y="72" width="36" height="40" rx="6" class="s-box b-linux"/><text class="s-mono" x="526" y="97" text-anchor="middle">1</text><text class="s-sm" x="526" y="62" text-anchor="middle">1/4</text>
+<rect x="550" y="72" width="36" height="40" rx="6" class="s-box b-linux"/><text class="s-mono" x="568" y="97" text-anchor="middle">0</text><text class="s-sm" x="568" y="62" text-anchor="middle">1/8</text>
+<rect x="592" y="72" width="36" height="40" rx="6" class="s-box b-linux"/><text class="s-mono" x="610" y="97" text-anchor="middle">0</text><text class="s-sm" x="610" y="62" text-anchor="middle">1/16</text>
+<rect x="634" y="72" width="36" height="40" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="652" y="97" text-anchor="middle">1</text><text class="s-sm" x="652" y="62" text-anchor="middle">1/32</text>
+<rect x="676" y="72" width="36" height="40" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="694" y="97" text-anchor="middle">1</text><text class="s-sm" x="694" y="62" text-anchor="middle">1/64</text>
+<rect x="718" y="72" width="36" height="40" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="736" y="97" text-anchor="middle">0</text><text class="s-sm" x="736" y="62" text-anchor="middle">1/128</text>
+<rect x="760" y="72" width="36" height="40" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="778" y="97" text-anchor="middle">0</text><text class="s-sm" x="778" y="62" text-anchor="middle">1/256</text>
+<text class="s-sm" x="16" y="62">代表幾度</text><text class="s-sm" x="16" y="97">0 號暫存器</text>
+<path d="M130,136 V148 H502 V136" fill="none" stroke="#9be15d" stroke-width="2"/><text class="s-lbl" x="130" y="172">暫存器是 0x00，9 bit</text><text class="s-key" x="502" y="172" text-anchor="end">42 度</text>
+<path d="M130,206 V218 H628 V206" fill="none" stroke="#5fd6b5" stroke-width="2"/><text class="s-lbl" x="130" y="242">暫存器是 0x60，12 bit</text><text class="s-key" x="628" y="242" text-anchor="end">42.25 度</text>
+<text class="s-sm" x="640" y="172">右邊的不是四捨五入，</text><text class="s-sm" x="640" y="190">是直接填 0，所以一定往下</text>
+</svg>
+<figcaption>圖 13.3 — 晶片量到的是同一個溫度，交出幾個 bit，看它自己的設定暫存器。型號寫對，只是讓驅動知道該怎麼設。</figcaption>
+</figure>
+<h3>為什麼第一次沒有設進去</h3>
+<p>30 種型號共用 <code>lm75</code> 這一支驅動，<a href="https://github.com/openbmc/linux/blob/5127917e2a7c75128496fc1f19809501e6854527/drivers/hwmon/lm75.c">裡面有一張表</a>。<code>tmp105</code> 那一列寫著：把第 7 個 bit 清成 0，把第 5、6 個設成 1。綁定時，驅動拿這兩個值呼叫下面這個函式。<code>-</code> 是這版 kernel 的寫法，<code>+</code> 是上游後來改的：</p>
+<div class="out"><span class="cap">drivers/hwmon/lm75.c，lm75_write_config()</span><pre> 	return regmap_update_bits(data-&gt;regmap, LM75_REG_CONF,
+-				  clr_mask | LM75_SHUTDOWN, set_mask);
++				  clr_mask | set_mask | LM75_SHUTDOWN, set_mask);</pre></div>
+<p><code>regmap_update_bits()</code> 的第三個參數是 mask，說「准你改哪幾個 bit」，第四個是要改成什麼。<strong class="kw">要設成 1 的 bit 沒有放進 mask，就會被略過，也不會回報錯誤。</strong>寫 <code>update_interval</code> 走的是同一個函式，但那一次的 mask 剛好就是第 5、6 個 bit，所以設得進去。</p>
+<p>這個 bug 是 2024 年 12 月<a href="https://github.com/torvalds/linux/commit/6da24a25f766">整理程式</a>時帶進來的，2026 年 5 月<a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=05aaac8746c5">修好</a>。6.18 的穩定版到 6.18.71 都還沒有，OpenBMC 用的 <code>dev-6.18</code> 也沒有（2026-12-24 查的）。這一章不改 kernel 的程式，只用 <code>update_interval</code> 繞過去，修正列在 ROADMAP 的後續清單。</p>
+<h3>這個設定留得住嗎</h3>
+<table class="nw">
+<thead><tr><th>寫完 220 之後</th><th>device tree 加的</th><th>dbus-sensors 加的</th></tr></thead>
+<tbody>
+<tr><td>重新啟動 <code>hwmontempsensor</code></td><td class="good">還是 <code>0x60</code></td><td class="warn">變回 <code>0x00</code>，因為它把裝置拿掉重加</td></tr>
+<tr><td>解除綁定，再綁定一次</td><td class="warn">變回 <code>0x00</code></td><td class="warn">變回 <code>0x00</code></td></tr>
+</tbody></table>
+<p>所以手動寫只適合拿來確認原因。真的要用，得把修正放進 kernel。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">溫度讀得到，但數字一次跳 0.5 度，可能是什麼原因？</p>
+<p>先看是哪一層開始跳的：sysfs 就已經是 0.5 度一格，就和 D-Bus、Redfish 無關。再看 <code>name</code>，型號寫錯的話，驅動會當成 9 bit 的晶片。型號對了還是一樣，就不要再問 kernel，用 <code>i2cget</code> 直接讀晶片的設定暫存器。我碰過的就是這樣：型號改成 TMP105，暫存器還是 <code>0x00</code>，最後發現驅動呼叫 <code>regmap_update_bits()</code> 時，mask 少了要設成 1 的 bit。上游已經修了，只是還沒進我們用的版本。最後要記得，12 bit 是解析度，不是準確度，誤差要看 datasheet。</p></div>
+
+<h2 id="s7">13.7 哪些該寫在哪一份</h2>
+<p>這一章試過的，加上上游文件的說法，可以整理成一張表：</p>
+<table>
+<thead><tr><th>要寫的東西</th><th>寫在哪裡</th><th>為什麼</th></tr></thead>
+<tbody>
+<tr><td>SoC 的控制器開不開、腳位怎麼用、時脈</td><td>device tree</td><td>kernel 開機就要用，那時還沒有任何服務</td></tr>
+<tr><td>flash 怎麼切</td><td>device tree</td><td>要先知道根目錄在哪裡，才有辦法讀 JSON</td></tr>
+<tr><td>I2C bus、上面的 mux</td><td>device tree</td><td>bus 的編號由它決定，JSON 的 <code>"Bus": 8</code> 靠的就是這個</td></tr>
+<tr><td>焊在主機板上的晶片</td><td>device tree</td><td>每一塊都有，不用認。JSON 裡再寫一次是為了名稱和門檻</td></tr>
+<tr><td>插上去的卡、可以換的電源，上面的感測器</td><td>entity-manager</td><td>編 image 時不知道會不會插、插哪一槽。上游的<a href="https://github.com/openbmc/entity-manager/blob/bf230e1/docs/my_first_sensors.md">教學</a>就是這樣分：mux 在 device tree，卡片上的感測器在 JSON</td></tr>
+<tr><td>名稱、警告門檻、屬於哪一塊板子</td><td>entity-manager</td><td>kernel 用不到，而且同一顆晶片在不同板子上門檻不同</td></tr>
+<tr><td>風扇要轉多快這類策略</td><td>entity-manager</td><td>device tree 只描述硬體長什麼樣子，不寫要怎麼用它</td></tr>
+</tbody></table>
+<p>分不清楚時問一句：<strong class="kw">沒有它，kernel 開得了機、找得到驅動嗎？</strong>不行的放 device tree。只有看的人在乎的，放 entity-manager。</p>
+<div class="box"><h4>改 kernel 的 device tree，要送去哪裡</h4>
+<p>OpenBMC 的 kernel 走 <a href="https://github.com/openbmc/docs/blob/master/kernel-development.md">upstream first</a>：先送 Linux 上游，再搬回 OpenBMC 的 kernel，最好一個自己的 patch 都不留。那份文件把 <code>dts</code> 列為例外：趕著讓新板子開機時，可以先收在 OpenBMC 的 kernel。這一章的兩個 patch 是練習用的，把別人的板子改錯了，所以只放在 <code>image/</code>，哪裡都不送。</p></div>
+
+<h2 id="s8">13.8 驗收</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>先離開前面的 shell。它自己開機四次，約十分鐘：</p>
+<div class="cmd"><pre>B=~/openbmc-lab/build
+scripts/accept-step13.sh qemu-system-arm $B/evb-learn.static.mtd \
+  $B/evb-no-lm75.static.mtd $B/evb-tmp105.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| device tree 有寫，裝置就在
+      | sysfs 是 lm75 national,lm75；
+      entity-manager 不認得板子，Redfish 回 404
+      | ✅ |
+| device tree 加的，用 delete_device 拿不掉 | sysfs 還是 lm75 national,lm75 | ✅ |
+| device tree 沒寫，就沒有裝置 | sysfs 是 none，device tree 裡是 none | ✅ |
+| 晶片其實還在 | 直接問 0x4d，回 0x0000；旁邊的 0x4e 沒有人回答 | ✅ |
+| 手動加回來，kernel 就有了 | sysfs 是 lm75 by-hand，42.3 度讀到 42 | ✅ |
+| 手動加的，拿得掉 | sysfs 是 none | ✅ |
+| 型號寫成 tmp105，還是 0.5 度一格 | sysfs 是 tmp105 by-hand，42.3 度讀到 42 | ✅ |
+| 手動加的，寫了 update_interval 就是 0.0625 度一格 | 42.3 度讀到 42.25 | ✅ |
+| 重開機之後，手動加的就不見了 | sysfs 是 none | ✅ |
+| 認得板子的話，裝置自己回來 | 等了 5.1 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | ✅ |
+| 自己回來的，寫了 update_interval，四層都是 0.0625 度一格 | 42.3 和 -10.3 度，讀到 42.25、-10.313 | ✅ |
+| 換成別的板子，裝置又不見 | 等了 2.8 秒，sysfs 是 none | ✅ |
+| device tree 裡的型號換了，kernel 跟著換，還是 0.5 度一格
+      | sysfs 是 tmp105 ti,tmp105，42.3 度讀到 42
+      | ✅ |
+| device tree 加的，寫了 update_interval，四層都是 0.0625 度一格
+      | 42.3 和 -10.3 度，讀到 42.25、-10.313
+      | ✅ |
+| 每一次開機都順利 | 4 次都到了 Ready，沒有服務失敗 | ✅ |</pre></div>
+<ul>
+<li><strong>「沒有」和「問不到」分開算。</strong>每次都先確定 bus 8 還在、指令有做完，才能說裝置不在。斷線不會變成通過。</li>
+<li><strong>前兩次開機，EEPROM 是空的。</strong>不然 dbus-sensors 會把裝置加回來，看起來像 device tree 沒有改到。</li>
+<li><strong>溫度用 42.3 和 -10.3 度。</strong>42 度在 0.5 度和 0.0625 度的格子上都有，變細了也看不出來。</li>
+<li><strong>「還是 0.5 度一格」的那兩列，是在等 bug 修好。</strong>哪一天換了新的 kernel，它們變成 ❌，就知道這一章的 13.6 過時了。</li>
+<li><strong>重開機要看得到證據。</strong>先在 <code>/run</code> 放一個檔案，它不見了才算重開過。</li>
+</ul>
+
+<h2 id="s9">13.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>裝置在，就以為驅動有在用</h4><dl><dt>症狀</dt><dd><code>8-004d</code> 在，卻沒有 <code>temp1_input</code></dd><dt>後果</dt><dd>一直查溫度為什麼讀不到，其實沒有驅動綁定</dd><dt>正解</dt><dd>看裡面有沒有 <code>driver</code> 這個連結</dd></dl></section>
+<section><h4>改了 device tree，裝置還在</h4><dl><dt>症狀</dt><dd>刪掉節點，開機後 <code>8-004d</code> 照樣出現</dd><dt>後果</dt><dd>以為沒編到，重編好幾次</dd><dt>正解</dt><dd>看有沒有 <code>of_node</code>。沒有的話，是 dbus-sensors 照 JSON 加的</dd></dl></section>
+<section><h4>在 <code>new_device</code> 寫 <code>LM75</code></h4><dl><dt>症狀</dt><dd>指令成功，裝置也在，卻沒有 <code>hwmon</code></dd><dt>後果</dt><dd>沒有錯誤訊息，很容易以為是晶片壞了</dd><dt>正解</dt><dd>型號全部小寫。JSON 的 <code>Type</code> 才是大寫，dbus-sensors 會自己換</dd></dl></section>
+<section><h4>相信 kernel 說的設定</h4><dl><dt>症狀</dt><dd><code>update_interval</code> 說 220，溫度卻一次跳 0.5 度</dd><dt>後果</dt><dd>那是驅動記在自己這邊的數字，不是從晶片讀的</dd><dt>正解</dt><dd>用 <code>i2cget -f</code> 直接讀暫存器。只讀沒關係，不要在驅動用的時候寫</dd></dl></section>
+<section><h4>在 <code>reg</code> 寫 8 bit 的位址</h4><dl><dt>症狀</dt><dd>datasheet 寫 <code>0x9a</code>，照抄之後讀不到</dd><dt>後果</dt><dd>去問了另一個位址</dd><dt>正解</dt><dd>有些 datasheet 把讀寫的那個 bit 也算進去。Linux 用 7 bit 的：<code>0x9a &gt;&gt; 1 = 0x4d</code></dd></dl></section>
+<section><h4>只改名稱的 <code>@4d</code>，沒改 <code>reg</code></h4><dl><dt>症狀</dt><dd>裝置還是在舊的位址</dd><dt>後果</dt><dd>kernel 只看 <code>reg</code>，<code>dtc</code> 會警告兩個對不上</dd><dt>正解</dt><dd>兩個一起改，編譯時的警告不要略過</dd></dl></section>
+<section><h4><code>devtool modify</code> 之後忘了收</h4><dl><dt>症狀</dt><dd>下一次編出來的 image 還是改過的 kernel</dd><dt>後果</dt><dd>以為在測原本的，其實不是</dd><dt>正解</dt><dd>先看 <code>devtool status</code>。<code>build-image.sh</code> 看到沒收的會停下來</dd></dl></section>
+</div>
+
+<h2 id="s10">13.10 小結與下一步</h2>
+<ul>
+<li>I2C 的裝置不會自己報到。kernel 知道的，都是有人說的：device tree、<code>new_device</code>，或替你寫 <code>new_device</code> 的 dbus-sensors。</li>
+<li>有沒有 <code>of_node</code>，就分得出是誰說的。</li>
+<li>說的人給的型號決定用哪支驅動、哪一組設定。kernel 不會去確認型號對不對，設定有沒有進到晶片，也要自己去看。</li>
+<li>兩份清單都寫了同一顆時，device tree 先到。</li>
+</ul>
+<p><strong>目前的限制：</strong>只在 QEMU 上試過，它的晶片不用時間量溫度，也不會出錯。改 device tree 每次都要重編、重燒：這個 kernel 沒有開 overlay，不能在開機後疊一份上去。感測器用的還是 kernel 內建的 <code>lm75</code>，下一章換成自己寫的。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把 device tree 裡的位址改成 <code>0x4e</code>，JSON 沒改，開機後會看到什麼？</summary><p>兩個裝置。device tree 的 <code>8-004e</code> 會建好，但那裡沒有晶片，驅動綁定不了。JSON 說的是 0x4d，kernel 沒有，dbus-sensors 就自己加一個 <code>8-004d</code>，溫度從那裡來。</p></details>
+<details><summary>Step 8 把 JSON 的 <code>Type</code> 改成別的感測器，溫度照樣讀得到。這一章的哪個 image 會讓它真的有差？</summary><p><code>evb-no-lm75</code>。device tree 沒有寫，dbus-sensors 才會自己加，那時用的就是 JSON 的型號。</p></details>
+<details><summary><code>delete_device</code> 說 <code>No such file or directory</code>，但 <code>8-004d</code> 明明在。為什麼？</summary><p>它只看從 <code>new_device</code> 加進來的名單。device tree 加的不在上面，所以說找不到。</p></details>
+<details><summary>一張插在 PCIe 槽的卡上有感測器，卡可能插在四個槽的任何一個。device tree 該寫什麼？</summary><p>寫到槽為止：bus、mux 和四個分支。卡片上的感測器交給 entity-manager，它看到卡片的 EEPROM 才知道插在哪一槽，再由 dbus-sensors 加。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><span class="off">Step 14 →</span></nav>
+</div>
+</body>
+</html>

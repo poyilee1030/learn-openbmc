@@ -1,15 +1,17 @@
 #!/bin/bash
 # 從原始碼編出 Romulus 或 evb-ast2600 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
 #
-#   scripts/build-image.sh [-H | -L | -E] 目錄
+#   scripts/build-image.sh [-H | -L | -E | -D 名稱] 目錄
 #
 #   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
 #   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
 #   -L     加上這個 repo 的 meta-learn，多了開機計數器。下次沒有 -L 時會把它拿掉
 #   -E     換成 evb-ast2600，一樣加上 meta-learn，多了 Step 8 的感測器設定
+#   -D 名稱   和 -E 一樣，但先用 devtool 把 image/evb-名稱.patch 套進 kernel 的 device tree，編完就收掉。
+#          no-lm75 拿掉溫度感測器，tmp105 換掉它的型號。每次都要重編整個 kernel
 #
 # 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd，
-# -E 的是 evb-learn.static.mtd。evb-ast2600 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
+# -E 的是 evb-learn.static.mtd，-D 的是 evb-名稱.static.mtd。evb-ast2600 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
 # 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
 # 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
 #
@@ -18,25 +20,33 @@
 # 結束碼：0 = 編好了，1 = 沒編成，2 = 用法或環境有問題，130、143 = 被 INT、TERM 中斷
 set -u
 
-RECIPE=phosphor-state-manager
 NAME=romulus
 MACHINE=romulus
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts HLE opt; do
-    [ $NAME = romulus ] || usage # 這幾個選項只能選一個
+REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+IMAGE_DIR=$REPO/image
+# 要先改原始碼的，才有下面這三個：改哪個 recipe、套哪個 patch、收掉時多給 devtool 什麼選項
+RECIPE=
+PATCH=
+RESET=()
+while getopts HLED: opt; do
+    [ "$NAME" = romulus ] || usage # 這幾個選項只能選一個
     case $opt in
-        H) NAME=romulus-hello ;;
+        H) NAME=romulus-hello RECIPE=phosphor-state-manager PATCH=hello.patch ;;
         L) NAME=romulus-learn ;;
         E) NAME=evb-learn MACHINE=evb-ast2600 ;;
+        # -r：連原始碼一起刪。不加的話 devtool 會搬去 attic 留著，kernel 的一份有好幾 GB
+        D) NAME=evb-$OPTARG MACHINE=evb-ast2600 RECIPE=linux-aspeed PATCH=evb-$OPTARG.patch RESET=(-r) ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
 [ $# -eq 1 ] || usage
-REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 2
-IMAGE_DIR=$REPO/image
+if [ -n "$PATCH" ] && [ ! -r "$IMAGE_DIR/$PATCH" ]; then
+    bad_env "沒有 ${PATCH%.patch} 這一種。-D 可以選的有：$(cd "$IMAGE_DIR" && printf '%s\n' evb-*.patch | sed 's/^evb-//; s/\.patch$//' | xargs)"
+fi
 COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2
 # bitbake 的設定檔要絕對路徑
 mkdir -p "$1" || bad_env "建不出目錄：$1"
@@ -65,6 +75,9 @@ BUILD=$SOURCE/build/$MACHINE
 for append in "$BUILD"/workspace/appends/*.bbappend; do
     [ ! -e "$append" ] || bad_env "還有用 devtool 改到一半的：$(basename "$append" .bbappend)。先收掉：devtool reset"
 done
+# 有原始碼、沒有 bbappend：可能是你自己留的，不能刪。devtool modify 看到它也不肯做
+[ -z "$RECIPE" ] || [ ! -e "$BUILD/workspace/sources/$RECIPE" ] ||
+    bad_env "$BUILD/workspace/sources/$RECIPE 已經在了。裡面沒有要留的東西的話，刪掉它再跑一次"
 
 # --- 編譯環境 ---
 # setup 會讀沒設定的變數，set -u 之下會直接結束
@@ -108,7 +121,7 @@ fi
 # 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
 # 那兩個每次都要先啟動 bitbake
 sed -i '\,^[^#]*/meta-learn/\?\([ "]\|$\),d' conf/bblayers.conf || exit 2
-[[ $NAME != *-learn ]] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
+[[ $NAME != *-learn && $MACHINE != evb-ast2600 ]] || echo "BBLAYERS += \"$REPO/meta-learn\"" >> conf/bblayers.conf || exit 2
 
 # --- 跑一個指令，邊跑邊記磁碟 ---
 JOB= # 空的是沒有在跑，starting 是正要開始，不然是它的 pid
@@ -123,9 +136,13 @@ stop() { # stop <結束碼>：請正在跑的停下來。bitbake 收到 INT 會�
 }
 trap 'stop 130' INT
 trap 'stop 143' TERM
-HELLO=
+MODIFIED=
 cleanup() {
-    [ -z "$HELLO" ] || devtool reset $RECIPE >> "$LOG" 2>&1
+    [ -n "$MODIFIED" ] || return
+    devtool reset "${RESET[@]}" "$RECIPE" >> "$LOG" 2>&1
+    # devtool modify 先放好原始碼，最後才寫 bbappend。停在中間的話，reset 不認得它，要自己收。
+    # 開始之前確定過沒有這個目錄，所以是這一次放的
+    compgen -G "$BUILD/workspace/appends/${RECIPE}_*.bbappend" > /dev/null || rm -rf "$BUILD/workspace/sources/${RECIPE:?}"
 }
 trap cleanup EXIT
 
@@ -176,10 +193,10 @@ rm -f "$WORK/$NAME.static.mtd" "$WORK/$NAME.txt" # 舊的不能留著，不然�
 : > "$LOG"
 START=$SECONDS
 
-if [ $NAME = romulus-hello ]; then
-    HELLO=1
-    run devtool modify $RECIPE || give_up "devtool modify 失敗"
-    git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/hello.patch" 2>> "$LOG" || give_up "hello.patch 套不上去"
+if [ -n "$RECIPE" ]; then
+    MODIFIED=1
+    run devtool modify "$RECIPE" || give_up "devtool modify 失敗"
+    git -C "workspace/sources/$RECIPE" apply "$IMAGE_DIR/$PATCH" 2>> "$LOG" || give_up "$PATCH 套不上去"
 fi
 
 OUTPUT=$BUILD/tmp/deploy/images/$MACHINE/obmc-phosphor-image-$MACHINE.static.mtd

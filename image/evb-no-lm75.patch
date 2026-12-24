@@ -1,0 +1,19 @@
+把 I2C bus 8 上的溫度感測器從 device tree 拿掉。晶片還在板子上，只是 kernel 不知道有它。
+scripts/build-image.sh -D no-lm75 會用到，見 docs/step13.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+index 38f8d7c..af5256b 100644
+--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+@@ -257,11 +257,6 @@ eeprom@50 {
+ 
+ &i2c8 {
+ 	status = "okay";
+-
+-	lm75@4d {
+-		compatible = "national,lm75";
+-		reg = <0x4d>;
+-	};
+ };
+ 
+ &i2c9 {

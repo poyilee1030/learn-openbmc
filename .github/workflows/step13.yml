@@ -1,0 +1,76 @@
+name: Step 13
+
+# 工具和腳本自己的檢查，約兩分鐘；驗收用 Step 13 build 編好的三個 image 開機，約十分鐘。這裡不編 image。
+# 只在手動觸發，或相關檔案改動時才跑。在 main 上只有手動觸發才開機。
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 有 evb-dts 的那一次執行，網址最後的數字
+        default: "51519377500"
+  push:
+    paths:
+      - .github/workflows/step13.yml
+      # 沒有 image/evb-*.patch：開機用的是上面那次編好的 image，改了 patch 也不會變，跑了只是假的通過。
+      # 改 patch 之後要先跑 Step 13 build，再把兩處的編號換掉
+      - tools/sensor-path
+      - tools/fru
+      - scripts/boot-bmc.sh
+      - scripts/accept-step13.sh
+      - tests/test_bmc_status.py
+      - tests/test_boot_bmc.py
+      - tests/test_sensor_path.py
+      - tests/test_accept_step13.py
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/boot-bmc.sh scripts/accept-step13.sh
+      - run: python3 tests/test_sensor_path.py
+      - run: python3 tests/test_accept_step13.py
+      - run: python3 tests/test_boot_bmc.py
+
+  accept:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # 要拿別次執行的 artifact
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with:
+          name: evb-dts
+          # 過期之後到 Step 13 build 再編一次，手動觸發時填那次的編號
+          run-id: ${{ inputs.run || '51519377500' }}
+          github-token: ${{ github.token }}
+          path: images
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          sed -n 's/^model name.*: /CPU: /p' /proc/cpuinfo | head -1
+          set -o pipefail
+          scripts/accept-step13.sh "$Q" images/evb-{learn,no-lm75,tmp105}.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"
