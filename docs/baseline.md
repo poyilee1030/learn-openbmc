@@ -951,3 +951,83 @@ Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bu
 | `WriteFru` 會先檢查，所以寫得進去的一定讀得出來 | 它不看開頭的 checksum。驗收腳本第一版寫「不收」，跑了才知道 |
 | 測試裡手算的標準答案不會錯 | 第一版的長度多算了兩個 8 byte，日期也換算錯，和工具不同時才發現。兩邊各自算，才抓得到 |
 | 重新掃一次之後，感測器馬上就在 | fru-device 等 1 秒才掃，內容有變的話，先拿掉舊的物件，再放新的。太快看，會看到還沒變的樣子 |
+
+## Step 11：在 bmcweb 加一個欄位
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 10 相同。bmcweb 是 `7a92009`，sdbusplus 是 `69b33d9` |
+| machine | `romulus`。`evb-ast2600` 也套同一個 patch，用來重跑 Step 8 到 10 |
+| 欄位 | `Managers/bmc` 的 `Oem.poyilee1030_github_io`，有 `@odata.type` 和 `BootCount` |
+| `romulus-learn` | SHA-256 `〔ROM〕` |
+| `evb-learn` | SHA-256 `〔EVB〕` |
+
+兩個都留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕)，到 〔到期〕。Step 7 的 `romulus-learn`（`91ca63b0…`）和 Step 10 的 `evb-learn`（`0257f5ed…`）沒有這個欄位，要和這一步比，就用這裡的。沒有 `meta-learn` 的 Romulus 沒變，SHA-256 還是 Step 6 的 `23a6b7fc…`。
+
+有快取時，`-L` 重編一次 4 分鐘，bmcweb 和打包重做，其他沿用。〔evb 編多久〕
+
+### 驗收
+
+`scripts/accept-step11.sh` 在兩種 QEMU 上各跑一次（同一個執行頁面）：
+
+〔驗收表〕
+
+〔重跑〕
+
+- **容差：** 沒有。次數要一模一樣，而且要是整數。停掉前後，除了 `DateTime` 和我們的那一塊，整頁一個字都不能變。
+- **比 ROADMAP 多驗的：** ROADMAP 只要求加 1、停掉仍回 200、Step 4 全過。欄位的說明書、停掉時整塊不見、啟動回來、歸零之後是 0，是這裡加的。
+
+單元測試用 `scripts/test-bmcweb.sh` 編，[在 GitHub 上](https://github.com/poyilee1030/learn-openbmc/actions/runs/51482383314)第一次 5.5 分鐘。故意把 patch 改錯七種（不寫欄位、錯誤回 500、錯誤當成 0、留下空殼、只讀 32 位元、0 當成沒有、型別名稱寫錯），[七種都抓到](https://github.com/poyilee1030/learn-openbmc/actions/runs/51481047149)。
+
+### 多問這一次，慢了多少
+
+`Managers/bmc` 現在問 D-Bus 11 次，Step 4 是 10 次。同一台 BMC 上輪流量，有欄位和停掉計數器各 60 次（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51483057683)，Ubuntu QEMU 8.2.2，Xeon 6975P-C）：
+
+| | 最快 | 中位數 | 最慢 |
+| --- | --- | --- | --- |
+| 有欄位 | 0.206 秒 | 0.235 秒 | 0.483 秒 |
+| 計數器停掉 | 0.193 秒 | 0.230 秒 | 0.334 秒 |
+
+中位數差 5 ms，比同一種做法每次之間的差別還小，分不出是不是真的變慢。
+
+### 計數器出事時，Redfish 會怎樣
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 停掉 | 200，0.25 秒，整塊不見，其他欄位不變 |
+| 卡住（`kill -STOP`） | 200，但要 **25.3 秒**，整塊不見。同時問 `Systems/system` 只要 0.37 秒 |
+| 讓它繼續跑 | 馬上恢復 |
+| 歸零 | `BootCount` 是 `0`，欄位還在 |
+| 別的程式搶走 D-Bus 名稱，說 999 | **Redfish 照樣顯示 999**，`systemctl is-active boot-counter` 還是 `active`。搶的人走了就恢復 |
+
+25 秒是 D-Bus 預設的時限。這一頁問的其他服務卡住也是一樣，所以沒有替這個欄位另外設。
+
+### 其他行為
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 沒有登入就問 | 401 |
+| 用 `PATCH` 改 `BootCount` | 400，`PropertyUnknown` |
+| 內容沒變時帶 `If-None-Match` | `Chassis/chassis`、`Systems/system`、`eth0` 回 304，`Managers/bmc` 永遠回 200。上游的問題，記在 ROADMAP 的 Step 18 |
+| 主 handler 發生錯誤，底下又有 `Oem` 的子 handler | 內容有 `error`，狀態碼卻是 200。只在單元測試裡看到，也記在 Step 18 |
+| 看自己的 schema 的 `PublicationUri` | bmcweb 自己填 `redfish.dmtf.org` 底下的網址，那裡沒有這一份。要看 `Uri` |
+
+### 還沒量
+
+- 在自己的筆電上編、測和驗收。
+- 用 DMTF 的 Redfish Service Validator 檢查 schema。
+- 真的有 callback 用 `&` 時，bmcweb 本身會怎樣。教學頁用小程式和 ASan 看，沒有改壞 bmcweb 放進 image。
+- bmcweb 換版本之後，patch 還套不套得上。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 加在現成的 `Oem.OpenBmc` 底下最省事 | 規格要每個組織用自己的網域當名稱，上游也說自己改過的 schema 要換名稱。所以另外開一塊 |
+| 讀不到就不寫欄位，整頁就不受影響 | 內容不受影響，時間會。計數器卡住時，整頁等 25 秒。第一版的 commit 訊息寫錯了，自審才發現 |
+| 回 200 就代表那一頁沒事 | 有子 handler 的頁面，bmcweb 合併時沒有搬狀態碼。所以驗收比的是整頁的內容 |
+| `test-bmcweb.sh` 每次重套 patch 最乾淨 | 會蓋掉你正在改的程式。改成有改過就照改過的測，meta-learn 那邊也變了才停下來 |

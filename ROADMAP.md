@@ -488,7 +488,7 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 
 輸出的 `Oem` 底下會多一塊 `poyilee1030_github_io`，裡面有 `BootCount`。
 
-**結果：** 〔結果〕
+**結果：** 兩種 QEMU 都全部符合。停掉計數器時整塊不見，其他欄位一個字都沒變；它卡住的話，內容一樣完整，但要等 25 秒。數據在 [docs/baseline.md](docs/baseline.md#step-11在-bmcweb-加一個欄位)，教學頁是 [docs/step11.html](docs/step11.html)。
 
 ---
 
