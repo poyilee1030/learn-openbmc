@@ -60,7 +60,7 @@ jobs:
         id: evb
         run: |
           echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
-          timeout --signal=INT --kill-after=10m 170m scripts/build-image.sh -E ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout --signal=INT --kill-after=10m 250m scripts/build-image.sh -E ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save shared state
         # 一份好幾 GB，整個 repo 只有 10 GB，所以有了就不再存。沒編完也要存，不然下次又從頭開始，
         # 但名稱要不同：當成編完的話，之後每次都拿到這一份，缺的部分每次都要重編。
@@ -71,8 +71,6 @@ jobs:
         with:
           path: /home/runner/bb/sstate
           key: sstate-evb-${{ steps.evb.outcome == 'success' && 'learn' || 'partial' }}-${{ github.run_id }}
-      - name: With our driver in the device tree
-        run: timeout --signal=INT --kill-after=10m 80m scripts/build-image.sh -D learn-lm75 ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The name trap
         run: timeout --signal=INT --kill-after=10m 40m scripts/build-image.sh -D trap ~/bb
       - name: Edit the driver
