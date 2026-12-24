@@ -1,0 +1,34 @@
+name: page13
+on:
+  push:
+    branches: [step-13-demo]
+    paths: [.github/workflows/demo13-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, accept, readme]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: "step-13", path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-dts, run-id: "51519377500", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          grep -m1 'model name' /proc/cpuinfo
+          case ${{ matrix.what }} in
+            page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            accept) sudo apt-get install -y -qq qemu-system-arm sshpass > /dev/null; bash ~/demo/v/accept.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            readme) sudo apt-get install -y -qq qemu-system-arm sshpass > /dev/null
+                   sed -n '/^## 把感測器從 device tree 拿掉/,$p' README.md | sed -n '/^```bash/,/^```/p' | grep -v '^```' | grep -v build-image > /tmp/r.sh
+                   sed -n '/^## Step 13/,/^## Step 14/p' ROADMAP.md | sed -n '/^```bash/,/^```/p' | grep -v '^```' | grep -v build-image > /tmp/m.sh
+                   sed -n '2,$p' /tmp/m.sh > /tmp/in.sh; echo "$(sed -n 1p /tmp/m.sh) /tmp/in.sh" >> /tmp/r.sh
+                   cat /tmp/r.sh /tmp/in.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
+          esac
+# 1798096898

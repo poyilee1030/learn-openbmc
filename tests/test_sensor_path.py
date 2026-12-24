@@ -242,11 +242,17 @@ class SensorPath(unittest.TestCase):
         # 12 bit 的型號。一格是 0.0625 度，但 sysfs 只到千分之一度，所以 42.0625 會讀到 42.062
         self.change(bits=12)
         for value, step, seen in ((42.3, "42.25", 42.25), (42.1, "42.0625", 42.062), (-10.3, "-10.3125", -10.313),
-                                  (127.99, "127.9375", 127.937)):
+                                  (127.99, "127.9375", 127.937),
+                                  # QEMU 只說到千分之一度，剛好在格子上的 42.9375 會說成 42.937，不能因此少算一格
+                                  (42.94, "42.9375", 42.937), (-42.94, "-42.9375", -42.938)):
             with self.subTest(value=value):
                 self.assertEqual(self.ask("--step", 0.0625, value), 0, self.out + self.err)
                 self.assertIn(f"每一層都該是 {step} 度", self.out)
+                self.assertNotIn("和改之前相同", self.out)  # 42.25 到 42.0625 不到 0.5 度，也是有變
                 self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
+        self.assertEqual(self.ask("--step", 0.0625), 0, self.out + self.err)  # 只讀的時候也一樣
+        self.assertEqual(self.ask("--step", 0.0625, -42.94), 0, self.out + self.err)
+        self.assertIn("和改之前相同", self.out)
 
     def test_only_the_kernel(self):
         # entity-manager 不認得板子的時候，D-Bus 和 Redfish 上本來就沒有，不能因此算問不到

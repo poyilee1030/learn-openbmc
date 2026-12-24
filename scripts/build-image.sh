@@ -44,8 +44,7 @@ while getopts HLED: opt; do
 done
 shift $((OPTIND - 1))
 [ $# -eq 1 ] || usage
-# 名稱裡有 / 的話，可能指到別的目錄去
-if [ -n "$PATCH" ] && [[ $PATCH = */* || ! -r $IMAGE_DIR/$PATCH ]]; then
+if [ -n "$PATCH" ] && [ ! -r "$IMAGE_DIR/$PATCH" ]; then
     bad_env "沒有 ${PATCH%.patch} 這一種。-D 可以選的有：$(cd "$IMAGE_DIR" && printf '%s\n' evb-*.patch | sed 's/^evb-//; s/\.patch$//' | xargs)"
 fi
 COMMIT=$(cat "$IMAGE_DIR/openbmc.commit") || exit 2

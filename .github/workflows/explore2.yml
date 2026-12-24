@@ -1,0 +1,33 @@
+name: explore2
+on:
+  push:
+    branches: [step-13-demo]
+    paths: [.github/workflows/explore2.yml]
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu], what: [b, c, t, diff, time]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 device-tree-compiler squashfs-tools > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with: {name: evb-dts, run-id: "51519377500", github-token: "${{ github.token }}", path: images}
+      - shell: bash {0}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          boot() { scripts/boot-bmc.sh -M ast2600-evb -q $Q "$@"; }
+          case ${{ matrix.what }} in
+            b) boot images/evb-no-lm75.static.mtd -- bash demo/b.sh ;;
+            c) boot -e none images/evb-no-lm75.static.mtd -- bash demo/c.sh ;;
+            t) boot images/evb-tmp105.static.mtd -- bash demo/t.sh ;;
+            diff) python3 demo/diff.py; ls -la /tmp; for n in learn no-lm75 tmp105; do dtc -q -I dtb -O dts -o /tmp/$n.dts $(ls /tmp/$n-*fdt*); done; diff /tmp/learn.dts /tmp/no-lm75.dts; diff /tmp/learn.dts /tmp/tmp105.dts; cat images/*.txt
+                  for n in learn no-lm75 tmp105; do unsquashfs -q -n -d /tmp/r-$n -o $((0xa00000)) images/evb-$n.static.mtd > /dev/null 2>&1; done; diff -rq --no-dereference /tmp/r-learn /tmp/r-no-lm75 | head -30 ;;
+            time) for r in 1 2 3; do for n in learn no-lm75 tmp105; do echo "== $n"; boot images/evb-$n.static.mtd -- tools/boot-timeline; done; done ;;
+          esac
