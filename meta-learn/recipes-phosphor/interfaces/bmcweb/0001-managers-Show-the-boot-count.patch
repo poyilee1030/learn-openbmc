@@ -1,0 +1,323 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 01:16:22 +0000
+Subject: [PATCH] managers: Show the boot count
+
+The boot counter of learn-openbmc keeps how many times the BMC has
+booted on D-Bus. Show it on /redfish/v1/Managers/bmc:
+
+  "Oem": {
+    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 3
+    }
+  }
+
+The object is left out when the count can't be read, for example because
+the counter is not running. The rest of the page does not depend on it.
+
+It is not under Oem.OpenBmc: docs/OEM_SCHEMAS.md asks for another
+namespace when a system ships a schema that upstream does not have.
+
+Upstream-Status: Inappropriate [oem specific]
+---
+ redfish-core/lib/boot_counter.hpp             | 57 +++++++++++++
+ redfish-core/schema/oem/meson.build           |  1 +
+ .../schema/oem/poyilee1030/meson.build        |  9 +++
+ ...ilee1030_github_io_BootCounter.v1_0_0.json | 37 +++++++++
+ .../poyilee1030_github_io_BootCounter_v1.xml  | 33 ++++++++
+ redfish-core/src/redfish.cpp                  |  2 +
+ test/meson.build                              |  1 +
+ test/redfish-core/lib/boot_counter_test.cpp   | 80 +++++++++++++++++++
+ 8 files changed, 220 insertions(+)
+ create mode 100644 redfish-core/lib/boot_counter.hpp
+ create mode 100644 redfish-core/schema/oem/poyilee1030/meson.build
+ create mode 100644 redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter.v1_0_0.json
+ create mode 100644 redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter_v1.xml
+ create mode 100644 test/redfish-core/lib/boot_counter_test.cpp
+
+diff --git a/redfish-core/lib/boot_counter.hpp b/redfish-core/lib/boot_counter.hpp
+new file mode 100644
+index 00000000..3304b17a
+--- /dev/null
++++ b/redfish-core/lib/boot_counter.hpp
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: Apache-2.0
++// SPDX-FileCopyrightText: Copyright OpenBMC Authors
++#pragma once
++
++#include "async_resp.hpp"
++#include "dbus_utility.hpp"
++#include "logging.hpp"
++#include "redfish.hpp"
++#include "sub_request.hpp"
++#include "verb.hpp"
++
++#include <boost/system/error_code.hpp>
++
++#include <cstdint>
++#include <functional>
++#include <memory>
++#include <string>
++
++namespace redfish
++{
++
++inline void afterGetBootCount(
++    const std::shared_ptr<bmcweb::AsyncResp>& asyncResp,
++    const boost::system::error_code& ec, uint64_t bootCount)
++{
++    if (ec)
++    {
++        // The counter is an extra. Leave the whole object out: no error, and
++        // no default that looks like a real count.
++        BMCWEB_LOG_WARNING("Can't read the boot count: {}", ec);
++        return;
++    }
++
++    asyncResp->res.jsonValue["@odata.type"] =
++        "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter";
++    asyncResp->res.jsonValue["BootCount"] = bootCount;
++}
++
++inline void handleGetManagerBootCounter(
++    const SubRequest& /*req*/,
++    const std::shared_ptr<bmcweb::AsyncResp>& asyncResp,
++    const std::string& /*managerId*/)
++{
++    dbus::utility::getProperty<uint64_t>(
++        "io.github.poyilee1030.BootCounter",
++        "/io/github/poyilee1030/boot_counter",
++        "io.github.poyilee1030.BootCounter", "Count",
++        std::bind_front(afterGetBootCount, asyncResp));
++}
++
++inline void requestRoutesBootCounter(RedfishService& service)
++{
++    REDFISH_SUB_ROUTE<"/redfish/v1/Managers/<str>/#/Oem/poyilee1030_github_io">(
++        service, HttpVerb::Get)(handleGetManagerBootCounter);
++}
++
++} // namespace redfish
+diff --git a/redfish-core/schema/oem/meson.build b/redfish-core/schema/oem/meson.build
+index 12bd9750..edaedda6 100644
+--- a/redfish-core/schema/oem/meson.build
++++ b/redfish-core/schema/oem/meson.build
+@@ -1 +1,2 @@
+ subdir('openbmc')
++subdir('poyilee1030')
+diff --git a/redfish-core/schema/oem/poyilee1030/meson.build b/redfish-core/schema/oem/poyilee1030/meson.build
+new file mode 100644
+index 00000000..b14dadcc
+--- /dev/null
++++ b/redfish-core/schema/oem/poyilee1030/meson.build
+@@ -0,0 +1,9 @@
++install_data(
++    'poyilee1030_github_io_BootCounter_v1.xml',
++    install_dir: 'share/www/redfish/v1/schema',
++)
++
++install_data(
++    'poyilee1030_github_io_BootCounter.v1_0_0.json',
++    install_dir: 'share/www/redfish/v1/JsonSchemas',
++)
+diff --git a/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter.v1_0_0.json b/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter.v1_0_0.json
+new file mode 100644
+index 00000000..ac4f61fd
+--- /dev/null
++++ b/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter.v1_0_0.json
+@@ -0,0 +1,37 @@
++{
++    "$id": "https://github.com/poyilee1030/learn-openbmc/poyilee1030_github_io_BootCounter.v1_0_0.json",
++    "$schema": "http://redfish.dmtf.org/schemas/v1/redfish-schema-v1.json",
++    "definitions": {
++        "BootCounter": {
++            "additionalProperties": false,
++            "description": "How many times this manager has booted.",
++            "longDescription": "This object shall describe how many times this manager has booted. It shall be absent if the count is not known.",
++            "patternProperties": {
++                "^([a-zA-Z_][a-zA-Z0-9_]*)?@(odata|Redfish|Message)\\.[a-zA-Z_][a-zA-Z0-9_]*$": {
++                    "description": "This property shall specify a valid odata or Redfish property.",
++                    "type": [
++                        "array",
++                        "boolean",
++                        "integer",
++                        "number",
++                        "null",
++                        "object",
++                        "string"
++                    ]
++                }
++            },
++            "properties": {
++                "BootCount": {
++                    "description": "The number of boots, including the current one.",
++                    "longDescription": "This property shall contain the number of boots since the count was last reset, including the current boot. Restarting a service shall not change it.",
++                    "minimum": 0,
++                    "readonly": true,
++                    "type": "integer"
++                }
++            },
++            "type": "object"
++        }
++    },
++    "owningEntity": "poyilee1030.github.io",
++    "title": "#poyilee1030_github_io_BootCounter.v1_0_0"
++}
+diff --git a/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter_v1.xml b/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter_v1.xml
+new file mode 100644
+index 00000000..5c045b5e
+--- /dev/null
++++ b/redfish-core/schema/oem/poyilee1030/poyilee1030_github_io_BootCounter_v1.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
++  <edmx:Reference Uri="http://docs.oasis-open.org/odata/odata/v4.0/errata03/csd01/complete/vocabularies/Org.OData.Core.V1.xml">
++    <edmx:Include Namespace="Org.OData.Core.V1" Alias="OData"/>
++  </edmx:Reference>
++  <edmx:Reference Uri="http://redfish.dmtf.org/schemas/v1/RedfishExtensions_v1.xml">
++    <edmx:Include Namespace="Validation.v1_0_0" Alias="Validation"/>
++    <edmx:Include Namespace="RedfishExtensions.v1_0_0" Alias="Redfish"/>
++  </edmx:Reference>
++  <edmx:Reference Uri="http://redfish.dmtf.org/schemas/v1/Resource_v1.xml">
++    <edmx:Include Namespace="Resource"/>
++    <edmx:Include Namespace="Resource.v1_0_0"/>
++  </edmx:Reference>
++  <edmx:DataServices>
++    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="poyilee1030_github_io_BootCounter">
++      <Annotation Term="Redfish.OwningEntity" String="poyilee1030.github.io"/>
++    </Schema>
++    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="poyilee1030_github_io_BootCounter.v1_0_0">
++      <Annotation Term="Redfish.OwningEntity" String="poyilee1030.github.io"/>
++      <ComplexType Name="BootCounter" BaseType="Resource.OemObject">
++        <Annotation Term="OData.AdditionalProperties" Bool="false"/>
++        <Annotation Term="OData.Description" String="How many times this manager has booted."/>
++        <Annotation Term="OData.LongDescription" String="This object shall describe how many times this manager has booted. It shall be absent if the count is not known."/>
++        <Property Name="BootCount" Type="Edm.Int64" Nullable="false">
++          <Annotation Term="OData.Permissions" EnumMember="OData.Permission/Read"/>
++          <Annotation Term="OData.Description" String="The number of boots, including the current one."/>
++          <Annotation Term="OData.LongDescription" String="This property shall contain the number of boots since the count was last reset, including the current boot. Restarting a service shall not change it."/>
++          <Annotation Term="Validation.Minimum" Int="0"/>
++        </Property>
++      </ComplexType>
++    </Schema>
++  </edmx:DataServices>
++</edmx:Edmx>
+diff --git a/redfish-core/src/redfish.cpp b/redfish-core/src/redfish.cpp
+index 6cfeea48..65ea31da 100644
+--- a/redfish-core/src/redfish.cpp
++++ b/redfish-core/src/redfish.cpp
+@@ -9,6 +9,7 @@
+ #include "app.hpp"
+ #include "assembly.hpp"
+ #include "bios.hpp"
++#include "boot_counter.hpp"
+ #include "cable.hpp"
+ #include "certificate_service.hpp"
+ #include "chassis.hpp"
+@@ -243,6 +244,7 @@ RedfishService::RedfishService(App& app)
+     requestRoutesRedfish(app);
+ 
+     requestRoutesOpenBmcManager(*this);
++    requestRoutesBootCounter(*this);
+ 
+     validate();
+ }
+diff --git a/test/meson.build b/test/meson.build
+index 58023d9a..01c2358c 100644
+--- a/test/meson.build
++++ b/test/meson.build
+@@ -58,6 +58,7 @@ srcfiles_unittest = files(
+     'redfish-core/include/utils/telemetry_utils_test.cpp',
+     'redfish-core/include/utils/time_utils_test.cpp',
+     'redfish-core/lib/account_service_test.cpp',
++    'redfish-core/lib/boot_counter_test.cpp',
+     'redfish-core/lib/cable_test.cpp',
+     'redfish-core/lib/chassis_test.cpp',
+     'redfish-core/lib/ethernet_test.cpp',
+diff --git a/test/redfish-core/lib/boot_counter_test.cpp b/test/redfish-core/lib/boot_counter_test.cpp
+new file mode 100644
+index 00000000..4f0cdd19
+--- /dev/null
++++ b/test/redfish-core/lib/boot_counter_test.cpp
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: Apache-2.0
++// SPDX-FileCopyrightText: Copyright OpenBMC Authors
++#include "async_resp.hpp"
++#include "boot_counter.hpp"
++#include "http_response.hpp"
++
++#include <boost/asio/error.hpp>
++#include <boost/beast/http/status.hpp>
++#include <boost/system/error_code.hpp>
++#include <nlohmann/json.hpp>
++
++#include <cstdint>
++#include <functional>
++#include <limits>
++#include <memory>
++#include <optional>
++
++#include <gtest/gtest.h>
++
++namespace redfish
++{
++namespace
++{
++
++TEST(BootCounter, CountIsShown)
++{
++    for (uint64_t count :
++         {uint64_t{0}, uint64_t{3}, std::numeric_limits<uint64_t>::max()})
++    {
++        auto asyncResp = std::make_shared<bmcweb::AsyncResp>();
++
++        afterGetBootCount(asyncResp, {}, count);
++
++        nlohmann::json::object_t expected;
++        expected["@odata.type"] =
++            "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter";
++        expected["BootCount"] = count;
++        EXPECT_EQ(asyncResp->res.jsonValue, nlohmann::json(expected));
++        EXPECT_EQ(asyncResp->res.result(), boost::beast::http::status::ok);
++    }
++}
++
++TEST(BootCounter, NothingIsLeftWhenTheDaemonDoesNotAnswer)
++{
++    auto asyncResp = std::make_shared<bmcweb::AsyncResp>();
++
++    afterGetBootCount(asyncResp, boost::asio::error::host_unreachable, 0);
++
++    // Not even an empty object: an empty sub-response is not merged at all
++    EXPECT_TRUE(asyncResp->res.jsonValue.empty());
++    EXPECT_EQ(asyncResp->res.result(), boost::beast::http::status::ok);
++}
++
++TEST(BootCounter, ResponseIsNotSentBeforeTheAnswer)
++{
++    std::optional<nlohmann::json> sent;
++    auto asyncResp = std::make_shared<bmcweb::AsyncResp>();
++    asyncResp->res.setCompleteRequestHandler([&sent](crow::Response& res) {
++        sent = res.jsonValue;
++    });
++
++    // What handleGetManagerBootCounter() hands to getProperty()
++    std::function<void(const boost::system::error_code&, const uint64_t&)>
++        callback = std::bind_front(afterGetBootCount, asyncResp);
++
++    // The handler has returned. The callback holds the last reference now
++    asyncResp.reset();
++    EXPECT_FALSE(sent.has_value());
++
++    callback({}, 3);
++    EXPECT_FALSE(sent.has_value());
++
++    // sd-bus is done with the callback: ~AsyncResp() sends the response
++    callback = nullptr;
++    ASSERT_TRUE(sent.has_value());
++    EXPECT_EQ((*sent)["BootCount"], 3);
++}
++
++} // namespace
++} // namespace redfish
