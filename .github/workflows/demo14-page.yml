@@ -17,6 +17,8 @@ jobs:
         with: {ref: "step-14", path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
         with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: image}
+      - uses: actions/download-artifact@v4
+        with: {name: edited, run-id: "51618516139", github-token: "${{ github.token }}", path: /tmp}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
@@ -31,4 +33,4 @@ jobs:
                    sed -n '2,$p' /tmp/m.sh > /tmp/in.sh; echo "$(sed -n 1p /tmp/m.sh) /tmp/in.sh" >> /tmp/r.sh
                    cat /tmp/r.sh /tmp/in.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
           esac
-# 1798127402
+# 1798128875

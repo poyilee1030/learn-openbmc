@@ -8,13 +8,13 @@ tools/sensor-path 42.3 -10.3
 echo "@@EXIT $?"
 echo '@@BLOCK 5'
 bmc 'zcat /proc/config.gz | grep -E "MODULES=|MODULE_UNLOAD=|SENSORS_LM75="'
-bmc 'ls /usr/lib/udev/rules.d | grep ^80; find /usr/lib/modules -name "*.ko"; ls /boot'
+bmc 'ls /usr/lib/udev/rules.d | grep ^80; find /usr/lib/modules -name "*.ko"; ls /boot | wc -l'
 bmc 'dmesg | grep learn'
 echo "@@EXIT $?"
 echo '@@BLOCK 6'
 bmc 'rmmod learn_lm75; ls 8-004d'
 sleep 2
-curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp | grep '"Reading"'
+curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp | grep -m 1 '"Reading"'
 bmc 'i2cset -y 8 0x4d 1 1; modprobe learn-lm75; i2cget -f -y 8 0x4d 1; cat 8-004d/hwmon/hwmon*/temp1_input'
 bmc 'systemctl restart xyz.openbmc_project.hwmontempsensor'
 tools/sensor-path 61.5
