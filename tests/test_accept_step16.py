@@ -28,9 +28,10 @@ FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-
 #   again     修好的也當掉                          stale     修好的把舊的次數寫回去
 #   nosave    之後可以寫入了，也不補存               other     修好的那次開機，有別的程式當掉
 #   hostlog   它的 log 沒有說原因                  hostcheck 沒有核對過它的除錯資訊
-#   full      第一次的 core 太大，沒有存到，不算錯    never     每次都沒有存到
+#   full      第一次的 core 太大，沒有存到，不算錯。收的時候清單裡還看不到    never     每次都沒有存到
 #   hostleft  stack 的殘留裡沒有丟例外的那一行
 #   asked     問失敗的服務時斷線了                  wrong     修好的檔案對了，D-Bus 上的次數不對
+#   once      再試一次還是不行，就不試了
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
 BOARD = r"""#!/usr/bin/env python3
 import os, shutil, subprocess, sys
@@ -68,6 +69,7 @@ elif tool == "busctl":
         if (crash and bug != "nocrash") or bug == "again":
             write("boot-counter.crashes", 1)
             write("cores", int(read("cores")) + 1)
+            write("collecting", 2 if bug == "full" else 0)
             restart("boot-counter")
         if bug == "stale" and not crash:
             (state / "count").write_text("1 boot-a\n")
@@ -81,7 +83,7 @@ elif tool == "journalctl":
         print("Started Counts how many times this BMC has booted.")
         print("boot-counter.service: Main process exited, code=" + ("exited, status=1/FAILURE" if bug == "exited" else "dumped, status=11/SEGV"))
 elif tool == "coredumpctl":
-    for n in range(int(read("cores"))):
+    for n in range(int(read("cores")) - (read("collecting") != "0")):
         stored = "none" if bug == "never" or (bug == "full" and n == 0) else "missing"
         print(f"Thu 2026-12-24 21:22:0{n} UTC 22{n} 0 0 SIGSEGV {stored} /usr/bin/boot-counter -")
     if bug == "other":
@@ -95,6 +97,10 @@ elif tool == "systemctl":
         if bug == "sick":
             print("xyz.service loaded failed failed Something")
         sys.exit(255 if bug == "asked" and crash else 0)
+    elif words[0] == "list-units":
+        if read("collecting") != "0":
+            write("collecting", int(read("collecting")) - 1)
+            print("systemd-coredump@0-222-0.service loaded active running Process Core Dump")
     elif words[0] == "show":
         service, what = words[1], words[2]
         if what == "ActiveState":
@@ -110,7 +116,8 @@ elif tool == "systemctl":
         write("starts", 1)
         # 存不進去的時候記下來，之後可以寫入了再補存
         if (state / "count.tmp").exists() and bug != "nosave":
-            subprocess.Popen(["/bin/sh", "-c", f"/bin/sleep 0.3; [ -e {state}/count ] || echo '1 boot-a' > {state}/count"],
+            again = "exit" if bug == "once" else "/bin/sleep 0.5"
+            subprocess.Popen(["/bin/sh", "-c", f"/bin/sleep 0.3; [ ! -e {state}/count.tmp ] || {again}; [ -e {state}/count ] || echo '1 boot-a' > {state}/count"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif words[0] == "reset-failed":
         write("failed", 0)
@@ -174,7 +181,7 @@ else:
 
 BAD = ["等著再存的時候呼叫 Reset", "當掉之後，從外面看", "gdb 指到的檔案和行號", "core 檔案去了哪裡", "連續結束兩次之後", "別人的程式當掉",
        "有 bug 的 image"]
-GOOD = ["修好的，同樣的步驟", "存不進去，之後又可以了", "修好的，這次開機", "沒有 bug 的 image"]
+GOOD = ["修好的，同樣的步驟", "再試一次也存不進去，之後又可以了", "修好的，這次開機", "沒有 bug 的 image"]
 RED = {
     "nocrash": [BAD[0]],
     "exited": [BAD[0]],
@@ -201,6 +208,7 @@ RED = {
     "wrong": [GOOD[0]],
     "again": [GOOD[0], GOOD[2]],
     "stale": [GOOD[0]],
+    "once": [GOOD[1]],
     "nosave": [GOOD[1]],
     "other": [GOOD[2]],
     "leftover": [BAD[6], GOOD[3]],
@@ -231,7 +239,7 @@ class Run:
                 path.write_text(BOARD)
                 path.chmod(0o755)
             for tool in ("sleep", "gdb-multiarch", "zstd"):
-                (here / "bin" / tool).write_text("#!/bin/sh\nexec /bin/sleep 0.05\n")
+                (here / "bin" / tool).write_text("#!/bin/sh\n[ \"$*\" != 15 ] || exec /bin/sleep 0.6\nexec /bin/sleep 0.05\n")
                 (here / "bin" / tool).chmod(0o755)
             path = os.environ["PATH"]
             if without:  # 這台電腦可能真的有裝，所以另外做一個沒有它的 /usr/bin

@@ -159,7 +159,6 @@ class CrashTrace(unittest.TestCase):
         data = cls.cores["segv"].read_bytes()
         cls.bare.write_bytes(data[:4] + data[4:].replace(b"\x7fELF", bytes(4)))
         shutil.rmtree(cls.dir / "work")  # 函式庫只剩除錯資訊裡的那一份。這台電腦上的不能拿來用
-        os.utime(cls.root, (0, 0))  # bitbake 把時間都寫成固定的
         cls.tar = cls.dir / "crash.debug.tar.zst"
         run("tar", "--zstd", "-cf", cls.tar, "-C", cls.root, ".")
         shutil.rmtree(cls.root)
@@ -264,10 +263,11 @@ class CrashTrace(unittest.TestCase):
         self.assertEqual(self.trace("-d", bare, self.cores["segv"]), 1, self.out)
         self.assertIn("沒有行號", self.err)
 
-    def test_newer_archive_is_unpacked_again(self):
+    def test_another_archive_is_unpacked_again(self):
         self.assertEqual(self.trace("-d", self.tar, self.cores["segv"]), 0)
         (self.root / "usr/bin/sensor-daemon").write_text("old")
-        os.utime(self.root, (1, 1))
+        # 換成另一份，就算它比較早編
+        os.utime(self.tar, (1, 1))
         self.assertEqual(self.trace("-d", self.tar, self.cores["segv"]), 0, self.err)
 
     def test_not_a_core(self):
@@ -301,7 +301,11 @@ for last; do :; done
 case "$FAKE_HALF$last" in 1cat*) [ -e {self.tmp}/half ] || {{ touch {self.tmp}/half; exec head -c 2000 {store}/1/*; }} ;; esac
 sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g; s|/var/lib/systemd/coredump/|{self.tmp}/coredump/|g; s|/usr/bin/sensor-daemon|{self.tmp}/on-the-bmc|g')"
 """,
+                 "systemctl": f"""#!/bin/sh
+[ ! -e {self.tmp}/collecting ] || {{ rm {self.tmp}/collecting; echo "systemd-coredump@1-2-3.service loaded active running Process Core Dump"; }}
+""",
                  "journalctl": f"""#!/bin/sh
+[ ! -e {self.tmp}/collecting ] || exit # 還在收，沒有新的紀錄
 case "$*" in *"-t systemd-coredump"*) echo "Cannot store coredump of 9 (sensor-daemon): No space left on device"; exit ;; esac
 case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
 [ -z "{last}" ] && [ {lost} = False ] || echo '{json.dumps(entry)}'
@@ -345,6 +349,22 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
         env = self.bmc(self.dumps()[0], last="core.sensor-daemon.0.123.45.678.zst")
         self.assertEqual(self.trace("-d", self.tar, "-w", "1", **env), 2, self.out)
         self.assertIn("core.sensor-daemon.0.123.45.678.zst", self.err)
+
+    def test_keeps_what_an_earlier_run_saved(self):
+        # 新的還在收，BMC 上只有舊的那一份。以前留下來的不能跟著刪掉
+        env = self.bmc(self.dumps()[0], last="core.sensor-daemon.0.123.45.678.zst")
+        kept = self.tar.parent / "obmcdump_1_1766600001.tar.xz"
+        kept.write_text("saved by an earlier run")
+        self.assertEqual(self.trace("-d", self.tar, "-w", "1", **env), 2, self.out)
+        self.assertEqual(kept.read_text(), "saved by an earlier run")
+        kept.unlink()
+        self.assertEqual(list(self.tar.parent.glob("*.part")), [])
+
+    def test_waits_for_the_core_that_is_being_collected(self):
+        env = self.bmc(self.dumps()[1], last="core.sensor-daemon.0.123.45.678.zst")
+        (self.tmp / "collecting").touch()
+        self.assertEqual(self.trace("-d", self.tar, **env), 0, self.out + self.err)
+        (self.tar.parent / "obmcdump_1_1766600001.tar.xz").unlink()
 
     def test_dump_that_is_still_being_written(self):
         # BMC 正在寫的時候剛好拿到，只有前半。下一次就完整了
@@ -391,6 +411,13 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
     def test_missing_gdb(self):
         self.assertEqual(self.trace("-d", self.tar, self.cores["segv"], GDB="no-such-gdb"), 2)
         self.assertIn("gdb-multiarch", self.err)
+
+    def test_gdb_that_fails(self):
+        fake = self.tmp / "gdb"
+        fake.write_text("#!/bin/sh\necho 'Python scripting is not supported' >&2\nexit 1\n")
+        fake.chmod(0o755)
+        self.assertEqual(self.trace("-d", self.tar, self.cores["segv"], GDB=str(fake)), 2)
+        self.assertIn("Python scripting is not supported", self.err)
 
     def test_interactive(self):
         # -i 是開一個設定好的 gdb。標準輸入已經關了，它一開就會結束

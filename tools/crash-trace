@@ -153,7 +153,9 @@ def debug_directory(path):
     if not path.is_file() or not path.name.endswith(".tar.zst"):
         raise Problem(f"-d 要給 .debug.tar.zst，或解開的目錄：{path}")
     where = path.resolve().with_name(path.name.removesuffix(".tar.zst"))
-    if where.is_dir() and where.stat().st_mtime >= path.stat().st_mtime:
+    # 記下是從哪一份解開的。只看新舊的話，換成一份比較早編的就不會重解
+    stamp, state = ".crash-trace", f"{path.stat().st_size} {path.stat().st_mtime_ns}"
+    if (where / stamp).is_file() and (where / stamp).read_text() == state:
         return where
     print(f"第一次用，解開到 {where}", file=sys.stderr)
     shutil.rmtree(where, ignore_errors=True)
@@ -162,7 +164,7 @@ def debug_directory(path):
     part.mkdir()
     # /dev 底下是裝置，不是 root 建不出來，gdb 也用不到
     run("tar", "--zstd", "-xf", str(path), "-C", str(part), "--exclude=./dev", "--no-same-permissions")
-    part.touch()  # 目錄的時間原本是編 image 時寫死的，換成現在，下次才知道是哪一份比較新
+    (part / stamp).write_text(state)
     part.rename(where)
     return where
 
@@ -197,6 +199,10 @@ def core_in(path):
 
 def last_crash(keep, wait):
     """從 BMC 拿最後一次當掉的，留在 keep"""
+    until = time.monotonic() + wait
+    # 還在收的話，journal 裡最後一筆是上一次的
+    while bmc("systemctl list-units --plain --no-legend 'systemd-coredump@*'").strip() and time.monotonic() < until:
+        time.sleep(1)
     # systemd-coredump 每收到一個，就在 journal 記下檔名，用這個編號找得到（coredumpctl 也是這樣做的）。重開機之後就沒有了
     said = bmc("journalctl -q -n 1 -o json --output-fields=COREDUMP_FILENAME,COREDUMP_EXE MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1").strip()
     entry = json.loads(said) if said else {}
@@ -205,18 +211,20 @@ def last_crash(keep, wait):
         # 最常見的原因是放不下：core 會先不壓縮寫進 flash，那裡只有二十幾 MB
         why = bmc("journalctl -q -o cat -t systemd-coredump | grep 'Cannot store' | tail -n 1").decode(errors="replace").strip()
         raise Problem(f"最後當掉的是 {entry.get('COREDUMP_EXE', '不知道哪一支')}，但 BMC 沒有存到它的 core" + (f"：{why}" if why else ""))
-    until = time.monotonic() + (wait if wanted else 0)
+    if not wanted:
+        until = 0
     seen = set()
     while True:
         for path in bmc(f"ls -t {DUMPS}/*/obmcdump_* 2> /dev/null").decode().split():
             if path in seen:
                 continue
-            local = keep / Path(path).name
-            local.write_bytes(bmc(f"cat {shlex.quote(path)}"))
-            name = core_in(local)
+            # 先用別的名稱：不是要找的那一份就刪掉，以前留下來的不能動
+            part = keep / (Path(path).name + ".part")
+            part.write_bytes(bmc(f"cat {shlex.quote(path)}"))
+            name = core_in(part)
             if name and (not wanted or Path(name).name == wanted):
-                return local
-            local.unlink()
+                return part.rename(keep / Path(path).name)
+            part.unlink()
             if name is not None:
                 seen.add(path)
         if time.monotonic() >= until:
@@ -387,6 +395,8 @@ def main():
         said = subprocess.run([*command, "-batch", "-ex", "echo BACKTRACE\\n", "-ex", "bt", "-ex", f"python exec({FRAMES!r})"],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
     lines = said.stdout.partition("BACKTRACE\n")[2].splitlines()  # 前面是 gdb 載入 core 時說的
+    if not any(line.startswith("LEFT ") for line in lines):
+        raise Problem("gdb 沒有做完，它說：\n" + "\n".join(said.stderr.strip().splitlines()[-5:]))
     print("\ngdb 的 backtrace：")
     print("\n".join(line for line in lines if line.startswith("#")))
     frames, left = (json.loads(next((line[len(key):] for line in lines if line.startswith(key)), "[]")) for key in ("FRAMES ", "LEFT "))

@@ -258,15 +258,16 @@ OUTPUT=$BUILD/tmp/deploy/images/$MACHINE/obmc-phosphor-image-$MACHINE.static.mtd
 # 這裡不能先刪掉 OUTPUT。材料沒變時 bitbake 什麼都不做，不會發現檔案不見了，也就不會補回來
 run bitbake obmc-phosphor-image || give_up "bitbake 失敗"
 [ -s "$OUTPUT" ] || give_up "bitbake 說成功，卻找不到 $OUTPUT"
-# 先放在別的名稱，複製到一半被中斷時才不會留下壞的
-if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.static.mtd"; }; then
-    bad_env "複製 image 失敗"
-fi
+# 先放在別的名稱，複製到一半被中斷時才不會留下壞的。除錯資訊先放好，就不會只有 image
 if [ -n "$SYMBOLS" ]; then
     # -L：它是連結，要複製的是它指到的檔案
     if ! { cp -L "${OUTPUT%.static.mtd}-dbg.tar.zst" "$WORK/$NAME.debug.part" && mv "$WORK/$NAME.debug.part" "$WORK/$NAME.debug.tar.zst"; }; then
+        rm -f "$WORK/$NAME.debug.part"
         give_up "沒有編出除錯資訊，或複製失敗"
     fi
+fi
+if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.static.mtd"; }; then
+    bad_env "複製 image 失敗"
 fi
 
 {

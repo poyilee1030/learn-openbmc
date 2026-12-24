@@ -75,7 +75,7 @@ fi
 # 附除錯資訊的那一份，有要求才有。真的 bitbake 也是放一個連結，名稱固定
 if [ "$FAKE_BITBAKE" = ok ] && grep -q '^IMAGE_GEN_DEBUGFS = "1"$' conf/auto.conf; then
     echo "symbols of $inputs" > $out/real
-    ln -sf real $out/obmc-phosphor-image-$machine-dbg.tar.zst
+    [ "$FAKE_SYMBOLS" = none ] || ln -sf real $out/obmc-phosphor-image-$machine-dbg.tar.zst
 fi
 exit 0
 """
@@ -526,6 +526,11 @@ class BuildImage(unittest.TestCase):
                 self.assertFalse(symbols.is_symlink())
                 self.assertIn(str(symbols), self.field("除錯資訊"))
                 self.assertIn('IMAGE_CLASSES += "image-combined-dbg"', self.log("auto.conf"))
+
+    def test_image_without_its_debug_information_is_not_kept(self):
+        self.assertEqual(self.run_script("-g", "-B", self.work, FAKE_SYMBOLS="none"), 1)
+        self.assertIn("除錯資訊", self.err)
+        self.assertEqual([path.name for path in self.work.glob("learn-board.*") if path.suffix != ".log"], [])
 
     def test_debug_information_of_an_older_image_does_not_stay(self):
         # 留著的話，gdb 會拿舊的行號來對新的執行檔

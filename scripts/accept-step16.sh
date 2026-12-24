@@ -34,13 +34,12 @@ bmc() { # 選項的理由見 boot-bmc.sh
 show() { bmc systemctl show "$1" -p "$2" --value; } # show <服務> <哪一項>
 count() { bmc busctl get-property $NAME $OBJECT $NAME Count | sed -n 's/^t //p'; }
 
-# block <之後還要在 BMC 上做什麼>：讓次數存不進去，等服務說好十秒後再試，然後又可以存了。
+# block：讓次數存不進去，等服務說好十秒後再試，然後又可以存了，再呼叫 Reset。
 # 暫存檔的位置放一個目錄，就寫不進去。要連著做完，中間不能超過十秒，所以放在同一次 SSH
 block() {
     bmc "mkdir $STATE/count.tmp && rm $STATE/count && systemctl reset-failed $SERVICE &&
-        systemctl restart $SERVICE && rmdir $STATE/count.tmp $1"
+        systemctl restart $SERVICE && rmdir $STATE/count.tmp && busctl call $NAME $OBJECT $NAME Reset" >&2
 }
-RESET="&& busctl call $NAME $OBJECT $NAME Reset"
 
 restarted() { # restarted <服務>：等它當掉又被 systemd 拉起來，最多一分半鐘
     local i
@@ -51,6 +50,12 @@ restarted() { # restarted <服務>：等它當掉又被 systemd 拉起來，最�
     return 1
 }
 stored() { # stored：最後一次當掉的有沒有存到 core
+    local i
+    # 還在收的話，清單裡最後一個是上一次的。收一個要七到九秒
+    for ((i = 0; i < 20; i++)); do
+        [ -n "$(bmc systemctl list-units --plain --no-legend "'systemd-coredump@*'")" ] || break
+        sleep 3
+    done
     [[ $(bmc coredumpctl list --no-legend --no-pager | tail -n 1) != *" none "* ]]
 }
 trace() { # trace：最後一次當掉的，gdb 怎麼說。放在 $DIR/trace
@@ -68,7 +73,7 @@ with_the_bug() {
     # --- 當掉 ---
     # 壞掉的長度偶爾會讓它配置很多記憶體，core 大到 flash 放不下，那就再來一次
     for tries in 1 2 3; do
-        block "$RESET" >&2 && restarted $SERVICE
+        block && restarted $SERVICE
         code=$?
         stored && break
         echo "第 $tries 次沒有存到 core" >&2
@@ -141,7 +146,7 @@ with_the_bug() {
 without_the_bug() {
     local a b pid code
     # --- 一模一樣的步驟 ---
-    block "$RESET" >&2
+    block
     code=$?
     pid=$(show $SERVICE MainPID)
     sleep 30 # BMC 的時鐘比較慢，它的 10 秒大約是這裡的 12 秒
@@ -152,17 +157,18 @@ without_the_bug() {
     code=$?
     row "修好的，同樣的步驟" "三十秒後是同一個 process，Count 是 $a，次數檔是 ${b%% *}" $code
 
-    # --- 沒有人呼叫 Reset 的話，它要自己補存 ---
-    block "&& ! test -e $STATE/count" >&2
+    # --- 沒有人呼叫 Reset 的話，它要自己補存。十秒後再試的那一次也讓它失敗，要再過二十秒才存得進去 ---
+    bmc "mkdir $STATE/count.tmp && rm $STATE/count && systemctl reset-failed $SERVICE &&
+        systemctl restart $SERVICE && sleep 15 && rmdir $STATE/count.tmp && ! test -e $STATE/count" >&2
     code=$?
-    for _ in {1..15}; do
+    for _ in {1..20}; do
         b=$(bmc "cat $STATE/count 2> /dev/null")
         [ -z "$b" ] || break
         sleep 3
     done
     [ $code -eq 0 ] && [[ $b = "1 "* ]]
     code=$?
-    row "存不進去，之後又可以了" "自己補存，次數檔是 ${b%% *}" $code
+    row "再試一次也存不進去，之後又可以了" "自己補存，次數檔是 ${b%% *}" $code
 
     a=$(bmc 'coredumpctl list --no-legend --no-pager 2> /dev/null | wc -l; systemctl --failed --no-legend --no-pager | wc -l' | xargs)
     [ "$a" = "0 0" ]
