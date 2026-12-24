@@ -7,6 +7,7 @@ import configparser
 import json
 import re
 import subprocess
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -127,10 +128,27 @@ class Evb(unittest.TestCase):
     def test_sensor_is_where_qemu_has_one(self):
         # QEMU 的 hw/arm/aspeed.c 和 kernel 的 aspeed-ast2600-evb.dts 都寫 bus 8、位址 0x4d
         board = json.loads(BOARD.read_text())
-        self.assertEqual(board["Probe"], "TRUE")
         self.assertEqual(len(board["Exposes"]), 1)
         sensor = {key: value for key, value in board["Exposes"][0].items() if key != "Thresholds"}
         self.assertEqual(sensor, {"Address": "0x4d", "Bus": 8, "Name": "QEMU Temp", "Type": "TMP75"})
+
+    def test_probe_is_the_name_in_the_eeprom(self):
+        # Step 10。名稱寫在兩個地方，不同的話，整塊板子連同感測器都不會出現
+        probe = json.loads(BOARD.read_text())["Probe"]
+        # 照 entity-manager 的 docs/probe_grammar.md：介面({'property': '內容'})，內容是 regular expression
+        found = re.fullmatch(r"xyz\.openbmc_project\.FruDevice\(\{'(\w+)': '([^']+)'\}\)", probe)
+        self.assertIsNotNone(found, probe)
+        with tempfile.TemporaryDirectory() as directory:
+            fru = f"{directory}/fru.bin"
+            subprocess.run([ROOT / "tools/fru", "-o", fru], check=True)
+            fields = dict(line.split(maxsplit=1) for line in
+                          subprocess.run([ROOT / "tools/fru", fru], check=True, capture_output=True, text=True).stdout.splitlines())
+        self.assertEqual(found[1], "BOARD_PRODUCT_NAME")
+        name = fields[found[1]]
+        # utils.cpp 用 std::regex_search：只要有一段符合就算。前後沒有 ^ 和 $，名稱比較長的板子也會被認成這一塊
+        self.assertTrue(re.search(found[2], name))
+        for other in (f"{name} 2", f"Not {name}", name[:-1], fields["PRODUCT_PRODUCT_NAME"]):
+            self.assertFalse(re.search(found[2], other), other)
 
     def test_thresholds(self):
         # Step 9。欄位名稱照 dbus-sensors 的 Thresholds.cpp：少了 Value、Severity 或 Direction，

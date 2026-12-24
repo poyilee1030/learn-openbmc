@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 10：FRU 資料</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><span class="off">Step 11 →</span></nav>
+
+<header>
+<span class="badge">Step 10</span>
+<h1>一塊板子怎麼告訴 BMC「我是誰」</h1>
+<p class="lead">到上一章為止，設定檔寫的是「不管什麼板子，都有這顆感測器」。同一份韌體要是裝到別的板子上，就會去讀一顆不存在的感測器。這一章把板子的名稱寫進它自己的 EEPROM，BMC 開機後去讀，名稱對了才用那份設定。寫錯一個 byte 會怎樣，也一個一個試。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">10.2</a></td><td><code>tools/fru</code><span class="new">新增</span></td><td>產生板子的身分資料，也能檢查別人給的有沒有壞</td></tr>
+<tr><td><a href="#s4">10.4</a></td><td><code>…/entity-manager/qemu-ast2600-evb.json</code></td><td>只改一行：<code>Probe</code> 從 <code>TRUE</code> 換成比對名稱</td></tr>
+<tr><td><a href="#s7">10.7</a></td><td><code>scripts/boot-bmc.sh</code></td><td>放一顆重開機後內容還在的 EEPROM，並先寫好這塊板子的身分</td></tr>
+<tr><td><a href="#s8">10.8</a></td><td><code>scripts/accept-step10.sh</code><span class="new">新增</span></td><td>驗收：空的、對的、別的名稱、壞的，最後重開機一次</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step10.yml</code>、<code>step10-build.yml</code>、<code>tests/test_fru.py</code>、<code>test_accept_step10.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和這些程式自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>板子的 EEPROM 裡有一小段固定格式的資料，寫著廠牌、名稱、序號。BMC 靠它決定要用哪一份設定。<br>
+<strong>誰和誰互動：</strong>fru-device 讀 EEPROM，把每個欄位放上 D-Bus。entity-manager 拿設定檔裡的條件去比，符合才把底下的感測器公布出來。<br>
+<strong>這一步不做：</strong>不碰 Redfish 的廠牌和序號欄位，也不處理資料裡放電源規格的那一區。</div>
+</header>
+
+<h2 id="s1">10.1 從 EEPROM 的幾個 byte，到 Redfish 上的一顆感測器</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="tools/fru 產生 256 byte，寫進 I2C bus 7 位址 0x50 的 EEPROM。kernel 的 at24 驅動把它變成檔案。fru-device 讀檔案，把欄位放上 D-Bus。entity-manager 拿 JSON 的 Probe 比對名稱，符合就公布底下的感測器。hwmontempsensor 才去讀溫度，Redfish 才看得到">
+<defs><marker id="h1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<a href="#s2"><rect x="16" y="30" width="190" height="86" rx="10" class="s-box b-pc"/><text class="s-lbl" x="111" y="58" text-anchor="middle" font-weight="700">tools/fru</text><text class="s-sm" x="111" y="80" text-anchor="middle">產生 256 個 byte，</text><text class="s-sm" x="111" y="98" text-anchor="middle">真的板子由工廠來燒</text></a>
+<a href="#s3"><rect x="246" y="30" width="190" height="86" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="341" y="58" text-anchor="middle" font-weight="700">EEPROM</text><text class="s-sm" x="341" y="80" text-anchor="middle">I2C bus 7、位址 0x50，</text><text class="s-sm" x="341" y="98" text-anchor="middle">斷電後內容還在</text></a>
+<a href="#s3"><rect x="476" y="30" width="190" height="86" rx="10" class="s-box b-linux"/><text class="s-lbl" x="571" y="58" text-anchor="middle" font-weight="700">kernel 的 at24 驅動</text><text class="s-sm" x="571" y="80" text-anchor="middle">變成一個檔案</text><text class="s-key" x="571" y="100" text-anchor="middle">7-0050/eeprom</text></a>
+<a href="#s3"><rect x="706" y="30" width="180" height="86" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="796" y="58" text-anchor="middle" font-weight="700">fru-device</text><text class="s-sm" x="796" y="80" text-anchor="middle">看懂格式，每個欄位</text><text class="s-sm" x="796" y="98" text-anchor="middle">一個 D-Bus property</text></a>
+<a href="#s4"><rect x="706" y="206" width="180" height="96" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="796" y="234" text-anchor="middle" font-weight="700">entity-manager</text><text class="s-sm" x="796" y="256" text-anchor="middle">JSON 的 Probe 符合嗎？</text><text class="s-sm" x="796" y="274" text-anchor="middle">符合才公布 Exposes</text><text class="s-sm" x="796" y="292" text-anchor="middle">裡的東西</text></a>
+<rect x="476" y="206" width="190" height="96" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="571" y="244" text-anchor="middle" font-weight="700">hwmontempsensor</text><text class="s-sm" x="571" y="268" text-anchor="middle">有描述，才去讀溫度</text>
+<rect x="246" y="206" width="190" height="96" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="341" y="244" text-anchor="middle" font-weight="700">bmcweb</text><text class="s-sm" x="341" y="268" text-anchor="middle">Redfish 上多一塊板子</text><text class="s-sm" x="341" y="286" text-anchor="middle">和一顆感測器</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="208" y1="73" x2="242" y2="73" marker-end="url(#h1)"/><line x1="438" y1="73" x2="472" y2="73" marker-end="url(#h1)"/><line x1="668" y1="73" x2="702" y2="73" marker-end="url(#h1)"/><line x1="796" y1="118" x2="796" y2="202" marker-end="url(#h1)"/><line x1="704" y1="254" x2="670" y2="254" marker-end="url(#h1)"/><line x1="474" y1="254" x2="440" y2="254" marker-end="url(#h1)"/></g>
+<text class="s-key" x="786" y="166" text-anchor="end">BOARD_PRODUCT_NAME = "QEMU Learn Board"</text>
+<text class="s-sm" x="16" y="246">下面這一排和 Step 8 相同。</text><text class="s-sm" x="16" y="266">這一章換的是：entity-manager</text><text class="s-sm" x="16" y="286">憑什麼決定要用那份設定</text>
+</svg>
+<figcaption>圖 10.1 — 前面任何一站斷掉，後面就全部沒有。感測器的晶片一直都在，少的是「這塊板子上有它」這句話。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>FRU</td><td>Field Replaceable Unit，壞了可以在現場整個換掉的零件：主機板、電源、風扇模組。平常也拿來叫「描述這個零件的那段資料」</td><td>指那段資料。格式由 IPMI 的規格定，見 <a href="#s2">10.2</a></td></tr>
+<tr><td>EEPROM</td><td>斷電後內容還在的小記憶體，幾百 byte 到幾十 KB，用 I2C 讀寫</td><td>QEMU 裡的那一顆，256 byte</td></tr>
+<tr><td>checksum</td><td>檢查用的一個 byte，內容改掉任何一個 byte，它就對不起來</td><td>開頭有一個，後面每一區各有一個</td></tr>
+<tr><td>fru-device</td><td>和 entity-manager 同一個專案的服務，掃過每一條 I2C bus，找有沒有 FRU</td><td>D-Bus 上的名稱是 <code>xyz.openbmc_project.FruDevice</code></td></tr>
+<tr><td><code>Probe</code></td><td>entity-manager 設定檔裡的條件，成立才用這份設定。見 <a href="step08.html">Step 8</a></td><td>從 <code>TRUE</code>（永遠成立）換成比對名稱，見 <a href="#s4">10.4</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">10.2 FRU 資料長什麼樣子</h2>
+<h3>先跑一次：產生一份，再看它的每個 byte</h3>
+<p>這裡還不用開 BMC。在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>mkdir -p ~/openbmc-lab
+tools/fru -o ~/openbmc-lab/board.bin
+od -A d -t x1z -v ~/openbmc-lab/board.bin | head -n 9
+tools/fru ~/openbmc-lab/board.bin</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>0000000 01 00 00 01 09 00 00 f5 01 08 19 e0 9e f8 cd 6c  &gt;...............l&lt; <b class="n">1</b>
+0000016 65 61 72 6e 2d 6f 70 65 6e 62 6d 63 d0 51 45 4d  &gt;earn-openbmc.QEM&lt; <b class="n">2</b>
+0000032 55 20 4c 65 61 72 6e 20 42 6f 61 72 64 c5 42 30  &gt;U Learn Board.B0&lt;
+0000048 30 30 31 cb 4c 45 41 52 4e 2d 42 4f 41 52 44 c0  &gt;001.LEARN-BOARD.&lt;
+0000064 c1 00 00 00 00 00 00 3b 01 08 19 cd 6c 65 61 72  &gt;.......;....lear&lt;
+0000080 6e 2d 6f 70 65 6e 62 6d 63 d1 51 45 4d 55 20 4c  &gt;n-openbmc.QEMU L&lt;
+0000096 65 61 72 6e 20 53 65 72 76 65 72 cc 4c 45 41 52  &gt;earn Server.LEAR&lt;
+0000112 4e 2d 53 45 52 56 45 52 c2 76 31 c5 53 30 30 30  &gt;N-SERVER.v1.S000&lt;
+0000128 31 c0 c0 c1 00 00 00 77 00 00 00 00 00 00 00 00  &gt;1......w........&lt;
+BOARD_MANUFACTURE_DATE  20261224T000000Z <b class="n">3</b>
+BOARD_MANUFACTURER      learn-openbmc
+BOARD_PRODUCT_NAME      QEMU Learn Board
+BOARD_SERIAL_NUMBER     B0001
+BOARD_PART_NUMBER       LEARN-BOARD
+PRODUCT_MANUFACTURER    learn-openbmc
+PRODUCT_PRODUCT_NAME    QEMU Learn Server
+PRODUCT_PART_NUMBER     LEARN-SERVER
+PRODUCT_VERSION         v1
+PRODUCT_SERIAL_NUMBER   S0001</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>最前面 8 個 byte 是目錄：版本 1，後面依序說每一區從哪裡開始。這裡的 <code>01</code> 和 <code>09</code> 是「第 1 個」和「第 9 個 8 byte」，也就是第 8 和第 72 個 byte。</span></li>
+<li><b class="n">2</b><span>右邊看得到文字，每一段前面都多了一個點。那個 byte 不是文字，是長度，下面會說。</span></li>
+<li><b class="n">3</b><span>同一個檔案，用同一支工具讀回來。欄位的名稱和 BMC 放在 D-Bus 上的相同。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 348" role="img" aria-label="FRU 的前 136 個 byte。前 8 個是開頭，最後一個是 checksum。第 8 到 71 是 BOARD，第 72 到 135 是 PRODUCT。每一區先是版本、長度、語言，再來是一個一個欄位，最後是結束記號、補的 0 和 checksum">
+<text class="s-sm" x="50" y="32" text-anchor="end">0</text>
+<text class="s-sm" x="50" y="62" text-anchor="end">16</text>
+<text class="s-sm" x="50" y="92" text-anchor="end">32</text>
+<text class="s-sm" x="50" y="122" text-anchor="end">48</text>
+<text class="s-sm" x="50" y="152" text-anchor="end">64</text>
+<text class="s-sm" x="50" y="182" text-anchor="end">80</text>
+<text class="s-sm" x="50" y="212" text-anchor="end">96</text>
+<text class="s-sm" x="50" y="242" text-anchor="end">112</text>
+<text class="s-sm" x="50" y="272" text-anchor="end">128</text>
+<rect x="61" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="85.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">01</text>
+<rect x="111" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="135.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">00</text>
+<rect x="161" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="185.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">00</text>
+<rect x="211" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="235.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">01</text>
+<rect x="261" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="285.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">09</text>
+<rect x="311" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="335.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">00</text>
+<rect x="361" y="13" width="48" height="28" rx="4" fill="#24406b"/><text x="385.0" y="32" text-anchor="middle" font-size="13.5" fill="#dbe7ff" font-family="JetBrains Mono, monospace">00</text>
+<rect x="411" y="13" width="48" height="28" rx="4" fill="#1f5a48"/><text x="435.0" y="32" text-anchor="middle" font-size="13.5" fill="#c9ffec" font-family="JetBrains Mono, monospace">f5</text>
+<rect x="461" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="485.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">01</text>
+<rect x="511" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="535.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">08</text>
+<rect x="561" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="585.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">19</text>
+<rect x="611" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="635.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">e0</text>
+<rect x="661" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="685.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">9e</text>
+<rect x="711" y="13" width="48" height="28" rx="4" fill="#3b3266"/><text x="735.0" y="32" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">f8</text>
+<rect x="761" y="13" width="48" height="28" rx="4" fill="#6b5514"/><text x="785.0" y="32" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">cd</text>
+<rect x="811" y="13" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="32" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">l</text>
+<rect x="61" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="111" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">a</text>
+<rect x="161" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="211" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="235.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="261" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">-</text>
+<rect x="311" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">o</text>
+<rect x="361" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">p</text>
+<rect x="411" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="461" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="485.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="511" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="535.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">b</text>
+<rect x="561" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">m</text>
+<rect x="611" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="635.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">c</text>
+<rect x="661" y="43" width="48" height="28" rx="4" fill="#6b5514"/><text x="685.0" y="62" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">d0</text>
+<rect x="711" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">Q</text>
+<rect x="761" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="811" y="43" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="62" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">M</text>
+<rect x="61" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">U</text>
+<rect x="111" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">␣</text>
+<rect x="161" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">L</text>
+<rect x="211" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="235.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="261" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">a</text>
+<rect x="311" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="361" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="411" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">␣</text>
+<rect x="461" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="485.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">B</text>
+<rect x="511" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="535.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">o</text>
+<rect x="561" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">a</text>
+<rect x="611" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="635.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="661" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">d</text>
+<rect x="711" y="73" width="48" height="28" rx="4" fill="#6b5514"/><text x="735.0" y="92" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c5</text>
+<rect x="761" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">B</text>
+<rect x="811" y="73" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="92" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="61" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="111" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="161" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">1</text>
+<rect x="211" y="103" width="48" height="28" rx="4" fill="#6b5514"/><text x="235.0" y="122" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">cb</text>
+<rect x="261" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">L</text>
+<rect x="311" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="361" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">A</text>
+<rect x="411" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">R</text>
+<rect x="461" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="485.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">N</text>
+<rect x="511" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="535.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">-</text>
+<rect x="561" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">B</text>
+<rect x="611" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="635.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">O</text>
+<rect x="661" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">A</text>
+<rect x="711" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">R</text>
+<rect x="761" y="103" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="122" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">D</text>
+<rect x="811" y="103" width="48" height="28" rx="4" fill="#6b5514"/><text x="835.0" y="122" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c0</text>
+<rect x="61" y="133" width="48" height="28" rx="4" fill="#6d2334"/><text x="85.0" y="152" text-anchor="middle" font-size="13.5" fill="#ffd3da" font-family="JetBrains Mono, monospace">c1</text>
+<rect x="111" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="135.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="161" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="185.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="211" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="235.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="261" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="285.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="311" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="335.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="361" y="133" width="48" height="28" rx="4" fill="#111a2e"/><text x="385.0" y="152" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="411" y="133" width="48" height="28" rx="4" fill="#1f5a48"/><text x="435.0" y="152" text-anchor="middle" font-size="13.5" fill="#c9ffec" font-family="JetBrains Mono, monospace">3b</text>
+<rect x="461" y="133" width="48" height="28" rx="4" fill="#3b3266"/><text x="485.0" y="152" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">01</text>
+<rect x="511" y="133" width="48" height="28" rx="4" fill="#3b3266"/><text x="535.0" y="152" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">08</text>
+<rect x="561" y="133" width="48" height="28" rx="4" fill="#3b3266"/><text x="585.0" y="152" text-anchor="middle" font-size="13.5" fill="#e6dcff" font-family="JetBrains Mono, monospace">19</text>
+<rect x="611" y="133" width="48" height="28" rx="4" fill="#6b5514"/><text x="635.0" y="152" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">cd</text>
+<rect x="661" y="133" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="152" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">l</text>
+<rect x="711" y="133" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="152" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="761" y="133" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="152" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">a</text>
+<rect x="811" y="133" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="152" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="61" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="111" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">-</text>
+<rect x="161" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">o</text>
+<rect x="211" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="235.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">p</text>
+<rect x="261" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="311" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="361" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">b</text>
+<rect x="411" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">m</text>
+<rect x="461" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="485.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">c</text>
+<rect x="511" y="163" width="48" height="28" rx="4" fill="#6b5514"/><text x="535.0" y="182" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">d1</text>
+<rect x="561" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">Q</text>
+<rect x="611" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="635.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="661" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">M</text>
+<rect x="711" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">U</text>
+<rect x="761" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">␣</text>
+<rect x="811" y="163" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="182" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">L</text>
+<rect x="61" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="111" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">a</text>
+<rect x="161" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="211" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="235.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">n</text>
+<rect x="261" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">␣</text>
+<rect x="311" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">S</text>
+<rect x="361" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="411" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="461" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="485.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">v</text>
+<rect x="511" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="535.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">e</text>
+<rect x="561" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">r</text>
+<rect x="611" y="193" width="48" height="28" rx="4" fill="#6b5514"/><text x="635.0" y="212" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">cc</text>
+<rect x="661" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">L</text>
+<rect x="711" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="761" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">A</text>
+<rect x="811" y="193" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="212" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">R</text>
+<rect x="61" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">N</text>
+<rect x="111" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="135.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">-</text>
+<rect x="161" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="185.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">S</text>
+<rect x="211" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="235.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="261" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="285.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">R</text>
+<rect x="311" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="335.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">V</text>
+<rect x="361" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="385.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">E</text>
+<rect x="411" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="435.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">R</text>
+<rect x="461" y="223" width="48" height="28" rx="4" fill="#6b5514"/><text x="485.0" y="242" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c2</text>
+<rect x="511" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="535.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">v</text>
+<rect x="561" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="585.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">1</text>
+<rect x="611" y="223" width="48" height="28" rx="4" fill="#6b5514"/><text x="635.0" y="242" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c5</text>
+<rect x="661" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="685.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">S</text>
+<rect x="711" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="735.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="761" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="785.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="811" y="223" width="48" height="28" rx="4" fill="#17243f"/><text x="835.0" y="242" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">0</text>
+<rect x="61" y="253" width="48" height="28" rx="4" fill="#17243f"/><text x="85.0" y="272" text-anchor="middle" font-size="13.5" fill="#e9eefb" font-family="JetBrains Mono, monospace">1</text>
+<rect x="111" y="253" width="48" height="28" rx="4" fill="#6b5514"/><text x="135.0" y="272" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c0</text>
+<rect x="161" y="253" width="48" height="28" rx="4" fill="#6b5514"/><text x="185.0" y="272" text-anchor="middle" font-size="13.5" fill="#ffe9a3" font-family="JetBrains Mono, monospace">c0</text>
+<rect x="211" y="253" width="48" height="28" rx="4" fill="#6d2334"/><text x="235.0" y="272" text-anchor="middle" font-size="13.5" fill="#ffd3da" font-family="JetBrains Mono, monospace">c1</text>
+<rect x="261" y="253" width="48" height="28" rx="4" fill="#111a2e"/><text x="285.0" y="272" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="311" y="253" width="48" height="28" rx="4" fill="#111a2e"/><text x="335.0" y="272" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="361" y="253" width="48" height="28" rx="4" fill="#111a2e"/><text x="385.0" y="272" text-anchor="middle" font-size="13.5" fill="#5f7096" font-family="JetBrains Mono, monospace">00</text>
+<rect x="411" y="253" width="48" height="28" rx="4" fill="#1f5a48"/><text x="435.0" y="272" text-anchor="middle" font-size="13.5" fill="#c9ffec" font-family="JetBrains Mono, monospace">77</text>
+<line x1="460" y1="11" x2="460" y2="43" stroke="#ff9e7a" stroke-width="3"/><text x="866" y="32" font-size="12" fill="#ff9e7a"></text>
+<line x1="460" y1="131" x2="460" y2="163" stroke="#ff9e7a" stroke-width="3"/><text x="866" y="152" font-size="12" fill="#ff9e7a"></text>
+<rect x="60" y="294" width="16" height="16" rx="3" fill="#24406b" stroke="#dbe7ff" stroke-width="1"/><text class="s-sm" x="82" y="307">開頭：各區在哪裡</text>
+<rect x="204" y="294" width="16" height="16" rx="3" fill="#3b3266" stroke="#e6dcff" stroke-width="1"/><text class="s-sm" x="226" y="307">版本、長度、語言、日期</text>
+<rect x="387" y="294" width="16" height="16" rx="3" fill="#6b5514" stroke="#ffe9a3" stroke-width="1"/><text class="s-sm" x="409" y="307">編碼和長度</text>
+<rect x="492" y="294" width="16" height="16" rx="3" fill="#17243f" stroke="#e9eefb" stroke-width="1"/><text class="s-sm" x="514" y="307">內容</text>
+<rect x="558" y="294" width="16" height="16" rx="3" fill="#6d2334" stroke="#ffd3da" stroke-width="1"/><text class="s-sm" x="580" y="307">沒有欄位了</text>
+<rect x="663" y="294" width="16" height="16" rx="3" fill="#111a2e" stroke="#5f7096" stroke-width="1"/><text class="s-sm" x="685" y="307">補的 0</text>
+<rect x="60" y="318" width="16" height="16" rx="3" fill="#1f5a48" stroke="#c9ffec" stroke-width="1"/><text class="s-sm" x="82" y="331">checksum</text>
+<text class="s-sm" x="204" y="331">橘色直線：一區的開始</text>
+</svg>
+<figcaption>圖 10.2 — 上面那個檔案的前 136 個 byte，一格一個 byte，文字的部分直接寫出那個字。名稱不在資料裡：第幾個欄位是什麼，是規格排好的順序。</figcaption>
+</figure>
+<table class="nw">
+<thead><tr><th>規則</th><th>細節</th></tr></thead>
+<tbody>
+<tr><td>位置和長度都用 8 byte 當單位</td><td>一個 byte 就能指到 2040，代價是每一區都要補 0 到 8 的倍數</td></tr>
+<tr><td>一個欄位先寫一個 byte，再寫內容</td><td>最高的 2 個 bit 是編碼，<code>11</code> 是 ASCII；剩下 6 個 bit 是長度，最多 63。<code>0xD0</code> 就是「ASCII，16 個字」</td></tr>
+<tr><td>沒有值也要佔一個位置</td><td>寫 <code>0xC0</code>，長度 0。省掉的話，後面的欄位全部往前移一格，料號會被當成序號</td></tr>
+<tr><td><code>0xC1</code> 是「沒有欄位了」</td><td class="warn">它本來的意思是「ASCII，1 個字」，所以一個字的欄位寫不進去</td></tr>
+<tr><td>checksum 補在最後</td><td>讓那一區全部加起來，最低的 8 個 bit 是 0</td></tr>
+</tbody></table>
+<h3>一個字的欄位，為什麼不能寫</h3>
+<div class="cmd"><pre>tools/fru -o /tmp/version1.bin PRODUCT_VERSION=1</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>PRODUCT_VERSION 不能只有一個字：長度 1 的欄位和「沒有欄位了」是同一個 byte</pre></div>
+<p>試做這一章時真的寫過版本 <code>1</code>。每個 checksum 都對，但讀的人看到 <code>0xC1</code> 就停了，後面的序號全部不見。fru-device 也讀不到，只在 log 裡抱怨一句。所以工具在寫的時候就擋下來：</p>
+<figure class="code"><div class="cap"><code>tools/fru:75–86</code> — 一個欄位怎麼變成 byte，和四種寫不進去的內容</div><pre data-src="tools/fru" data-a="75" data-b="86"><span class="l" data-n="75">def encode(name, value):</span><span class="l" data-n="76">    """一個欄位：先一個 byte 說編碼（最高 2 個 bit）和長度（6 個 bit），再來是內容"""</span><span class="l" data-n="77">    if not re.fullmatch(r"[ -~]*", value):</span><span class="l" data-n="78">        raise Mistake(f"{name} 只能用 ASCII 的文字：{value!r}")</span><span class="l" data-n="79">    if value != value.rstrip():</span><span class="l" data-n="80">        raise Mistake(f"{name} 的結尾不能是空白，BMC 會把它拿掉")</span><span class="l hl" data-n="81">    if len(value) == 1:</span><span class="l" data-n="82">        <span class="c"># 0b11 是 ASCII，加上長度 1 就是 0xC1，剛好是結束的記號</span></span><span class="l" data-n="83">        raise Mistake(f"{name} 不能只有一個字：長度 1 的欄位和「沒有欄位了」是同一個 byte")</span><span class="l" data-n="84">    if len(value) &gt; 63:</span><span class="l" data-n="85">        raise Mistake(f"{name} 最長 63 個字，現在是 {len(value)} 個")</span><span class="l" data-n="86">    return bytes([0b11 &lt;&lt; 6 | len(value)]) + value.encode("ascii")</span></pre></figure>
+<figure class="code"><div class="cap"><code>tools/fru:67–69</code> — 全部的 checksum 都用這一行</div><pre data-src="tools/fru" data-a="67" data-b="69"><span class="l" data-n="67">def checksum(data):</span><span class="l" data-n="68">    """補上它之後，全部加起來剛好是 256 的倍數"""</span><span class="l" data-n="69">    return -sum(data) &amp; 0xFF</span></pre></figure>
+<div class="box"><h4>兩個「產品名稱」</h4>
+<p>同一份資料裡有兩區，欄位很像，說的不是同一件事：</p>
+<table class="nw">
+<thead><tr><th></th><th>BOARD</th><th>PRODUCT</th></tr></thead>
+<tbody>
+<tr><td>說的是</td><td>這塊電路板</td><td>裝了這塊板子的整台產品</td></tr>
+<tr><td>名稱在 D-Bus 上叫</td><td><code>BOARD_PRODUCT_NAME</code></td><td><code>PRODUCT_PRODUCT_NAME</code></td></tr>
+<tr><td>這裡寫的</td><td>QEMU Learn Board</td><td>QEMU Learn Server</td></tr>
+<tr><td>誰會不同</td><td>同一塊板子，不管賣給誰都一樣</td><td>同一塊板子裝進不同的機殼，就是不同的產品</td></tr>
+</tbody></table>
+<p>設定檔描述的是板子上有哪些晶片，所以用 BOARD 那一個來認。上游的設定檔裡，用它的有 422 處，用 PRODUCT 的有 213 處。</p></div>
+
+<h2 id="s3">10.3 寫進 EEPROM，板子就出現了</h2>
+<h3>先跑一次：從一塊沒有身分的板子開始</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51468398636">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 9 的那一份，跳過下面第一塊指令。</li>
+<li><strong>自己編：</strong>Step 9 編過的話，只有 entity-manager 和打包要重做。</li>
+</ul>
+<div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（GitHub 的機器，這個分支第一次編）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V45 96-Core Processor，4 核心
+時間: 43 分鐘
+磁碟: 最多比開始前多用了 16 GB
+沿用的快取: 2983 項，總共需要 3382 項
+image: ~/openbmc-lab/build/evb-learn.static.mtd
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643</pre></div>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
+scripts/boot-bmc.sh -M ast2600-evb -e none \
+  ~/openbmc-lab/build/evb-learn.static.mtd -- bash</pre></div>
+<p><code>-e none</code> 是「EEPROM 留空」。等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "$@" &lt; /dev/null; }
+S=/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp
+look() {
+  bmc busctl tree --list xyz.openbmc_project.FruDevice | grep 'FruDevice/[A-Z]'
+  curl -sk -u root:0penBmc -o /dev/null \
+    -w 'Redfish 的感測器：%{http_code}\n' "https://127.0.0.1:2443$S"
+}
+look
+bmc 'cat /sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Redfish 的感測器：404
+0</pre></div>
+<p>D-Bus 上沒有 FRU，Redfish 說沒有這顆感測器。但最後一行看得到，<strong class="kw">晶片在，kernel 也讀得到溫度，只是 OpenBMC 不知道這塊板子上有它。</strong></p>
+<h3>寫進去</h3>
+<div class="cmd in"><pre>burn() {
+  bmc busctl call xyz.openbmc_project.FruDevice \
+    /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager \
+    WriteFru qyay 7 80 $(stat -c %s $1) $(od -An -v -tu1 $1)
+  sleep 10
+}
+burn ~/openbmc-lab/board.bin
+look
+bmc busctl introspect xyz.openbmc_project.FruDevice \
+  /xyz/openbmc_project/FruDevice/QEMU_Learn_Board | grep property</pre></div>
+<div class="out"><span class="cap">輸出（節錄：少了幾個空白）</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board <b class="n">1</b>
+Redfish 的感測器：200 <b class="n">2</b>
+.ADDRESS  property  u  80  emits-change <b class="n">3</b>
+.BOARD_LANGUAGE_CODE  property  s  "25"  emits-change
+.BOARD_MANUFACTURER  property  s  "learn-openbmc"  emits-change writable
+.BOARD_MANUFACTURE_DATE  property  s  "20261224T000000Z"  emits-change <b class="n">4</b>
+.BOARD_PART_NUMBER  property  s  "LEARN-BOARD"  emits-change writable
+.BOARD_PRODUCT_NAME  property  s  "QEMU Learn Board"  emits-change writable
+.BOARD_SERIAL_NUMBER  property  s  "B0001"  emits-change writable
+.BUS  property  u  7  emits-change
+.Common_Format_Version  property  s  "1"  emits-change
+.PRODUCT_LANGUAGE_CODE  property  s  "25"  emits-change
+.PRODUCT_MANUFACTURER  property  s  "learn-openbmc"  emits-change writable
+.PRODUCT_PART_NUMBER  property  s  "LEARN-SERVER"  emits-change writable
+.PRODUCT_PRODUCT_NAME  property  s  "QEMU Learn Server" emits-change writable
+.PRODUCT_SERIAL_NUMBER  property  s  "S0001"  emits-change writable
+.PRODUCT_VERSION  property  s  "v1"  emits-change writable</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>物件的名稱用的是 BOARD 的產品名稱，空白換成底線。沒寫的話才用 PRODUCT 的。</span></li>
+<li><b class="n">2</b><span>感測器出現了，沒有重新開機，也沒有重新啟動任何服務。</span></li>
+<li><b class="n">3</b><span><code>80</code> 就是 <code>0x50</code>，<code>BUS</code> 是 7。別的設定檔可以用這兩個來說「和這顆 EEPROM 同一條 bus 上的感測器」。</span></li>
+<li><b class="n">4</b><span>日期在 EEPROM 裡只有 3 個 byte，是從 1996 年起算的分鐘數。</span></li>
+</ol>
+<p><code>WriteFru</code> 是 fru-device 給的 method：收 bus、位址和一串 byte，先檢查格式，寫進 EEPROM，一秒後自己重新掃一次。<code>qyay</code> 是參數的型別：兩個整數，加上一串 byte。<code>od</code> 在你的電腦上把檔案變成一串數字，直接放進指令裡。</p>
+<p>寫完到看得到變化，通常 3 到 7 秒，所以 <code>burn</code> 最後等 10 秒。BMC 忙的時候會更久，量過一次 16 秒。看到的還是舊的，就再執行一次 <code>look</code>。</p>
+<h3>那個檔案是誰提供的</h3>
+<div class="cmd in"><pre>E=/sys/bus/i2c/devices/7-0050
+bmc "cat $E/name; ls -l $E/eeprom; readlink $E/driver"
+bmc "dd if=$E/eeprom bs=256 count=1" 2&gt; /dev/null | cmp - ~/openbmc-lab/board.bin &amp;&amp; echo 和寫進去的相同
+bmc "cat $E/eeprom | wc -c"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>24c08
+-rw-------    1 root     root          1024 Dec 24 00:38 /sys/bus/i2c/devices/7-0050/eeprom
+../../../../../../../../bus/i2c/drivers/at24
+和寫進去的相同
+cat: read error: Connection timed out
+0</pre></div>
+<table class="nw">
+<thead><tr><th>誰</th><th>負責什麼</th></tr></thead>
+<tbody>
+<tr><td>device tree</td><td>說 bus 7 的 <code>0x50</code> 有一顆 <code>atmel,24c08</code>。24c08 是 1024 byte</td></tr>
+<tr><td>at24 驅動</td><td>照著建出 <code>eeprom</code> 這個檔案，讀寫它就是讀寫晶片</td></tr>
+<tr><td>fru-device</td><td>看到有這個檔案就讀它。沒有驅動的位址，才自己用 I2C 去問</td></tr>
+</tbody></table>
+<p><strong class="warn">最後一行的錯誤是正常的。</strong>device tree 寫 1024 byte，QEMU 裡的只有 256，後面沒有人回答。FRU 只有 136 個 byte，所以沒有影響。真的板子上也會碰到兩邊寫的型號不同。</p>
+
+<h2 id="s4">10.4 Probe：拿名稱去比</h2>
+<h3>先跑一次：換一個名稱，再換回來</h3>
+<div class="cmd in"><pre>tools/fru -o /tmp/other.bin BOARD_PRODUCT_NAME='Other Board'
+burn /tmp/other.bin
+look
+burn ~/openbmc-lab/board.bin
+look
+bmc busctl get-property xyz.openbmc_project.EntityManager \
+  /xyz/openbmc_project/inventory/system/board/QEMU_Board \
+  xyz.openbmc_project.Association.Definitions Associations</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/xyz/openbmc_project/FruDevice/Other_Board <b class="n">1</b>
+Redfish 的感測器：404
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200 <b class="n">2</b>
+a(sss) 1 "probing" "probed_by" "/xyz/openbmc_project/FruDevice/QEMU_Learn_Board" <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>FRU 讀得到，格式也對，只是名稱不是我們的。感測器就不見了。</span></li>
+<li><b class="n">2</b><span>換回來，幾秒後又有了。</span></li>
+<li><b class="n">3</b><span>entity-manager 記著這塊板子是憑哪一份 FRU 認出來的。這叫 association，把 D-Bus 上兩個物件連在一起，兩邊各有一個名稱：從板子看是 <code>probed_by</code>，從 FRU 看是 <code>probing</code>。</span></li>
+</ol>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json:26–28</code> — 這份設定只改了中間這一行</div><pre data-src="meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json" data-a="26" data-b="28"><span class="l" data-n="26">  "Name": "QEMU Board",</span><span class="l hl" data-n="27">  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board$'})",</span><span class="l" data-n="28">  "Type": "Board"</span></pre></figure>
+<table class="nw">
+<thead><tr><th>這一段</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td><code>xyz.openbmc_project.FruDevice</code></td><td>去 D-Bus 上找有這個介面的物件，每一個都比</td></tr>
+<tr><td><code>'BOARD_PRODUCT_NAME'</code></td><td>要看的 property。可以列好幾個，全部符合才算</td></tr>
+<tr><td><code>'^QEMU Learn Board$'</code></td><td>regular expression。<code>^</code> 是開頭，<code>$</code> 是結尾</td></tr>
+</tbody></table>
+<p>另外還能用 <code>AND</code>、<code>OR</code>、<code>NOT</code> 接好幾個條件，或用 <code>FOUND('別的設定')</code> 等另一塊板子先被認出來。</p>
+<h3>少寫一個 $，別人的板子也會被認成我們的</h3>
+<div class="cmd in"><pre>FILE=/usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json
+bmc "cp $FILE /tmp/original.json"
+configure() {
+  bmc "sed '$1' /tmp/original.json &gt; $FILE
+    grep Probe $FILE
+    systemctl stop xyz.openbmc_project.EntityManager
+    rm -f /var/configuration/system.json
+    systemctl reset-failed
+    systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor"
+  sleep 20
+}
+tools/fru -o /tmp/board2.bin BOARD_PRODUCT_NAME='QEMU Learn Board 2'
+burn /tmp/board2.bin
+look
+configure 's/Board\$/Board/'
+look
+configure ''
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：404
+  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board'})",
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：200
+  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board$'})",
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：404</pre></div>
+<p>比對用的是 C++ 的 <code>std::regex_search</code>，名稱裡<strong class="kw">有一段符合就算</strong>。少了 <code>$</code>，下一代的「QEMU Learn Board 2」也會用上第一代的設定。溫度讀得到，看起來一切正常，只是門檻和位址可能都不對。這種錯比「讀不到」難發現。</p>
+<p><code>configure</code> 裡刪 <code>system.json</code> 的那一行見 <a href="step08.html">Step 8</a>：entity-manager 會先用上次存的結果，不刪的話，改了設定檔也沒有作用。換 EEPROM 的內容則不用刪，它每次都會重新比。</p>
+<h3>為什麼用 FRU 認板子，不用 TRUE</h3>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>一份韌體，好幾種板子</td><td>設定檔全部放進 image，開機時才決定用哪一份。寫 <code>TRUE</code> 的話，每種板子要編一個 image</td></tr>
+<tr><td>插拔的零件</td><td>擴充卡和電源也有自己的 FRU。有插才有感測器，拔掉就消失</td></tr>
+<tr><td>找錯的時候</td><td>D-Bus 上看得到讀到了什麼名稱，和條件一比就知道。<code>TRUE</code> 不會錯，但也什麼都沒檢查</td></tr>
+<tr><td>代價</td><td class="warn">EEPROM 沒燒、燒錯或壞掉，感測器就全部不見。工廠多一個一定要做、一定要檢查的步驟</td></tr>
+</tbody></table>
+<div class="ask"><h4>用自己的話說一次</h4>
+<p class="q">同一份 OpenBMC 韌體怎麼支援好幾種板子？</p>
+<p>每塊板子的 EEPROM 裡有 IPMI 格式的 FRU 資料，寫著廠牌、名稱、料號。fru-device 開機時掃過每條 I2C bus，把讀到的欄位放上 D-Bus。entity-manager 的每份設定都有一個 <code>Probe</code>，拿它和那些欄位比，符合的才公布底下的感測器，dbus-sensors 看到描述才去讀。所以多支援一種板子，是多一份 JSON，不用改程式。要小心的是比對用 regular expression，只要有一段符合就算，名稱前後要加 <code>^</code> 和 <code>$</code>。</p></div>
+
+<h2 id="s5">10.5 壞掉的 FRU，BMC 會怎麼做</h2>
+<h3>先跑一次：每次只改壞一個 byte</h3>
+<div class="cmd in"><pre>raw() {
+  $BMC "cat &gt; /sys/bus/i2c/devices/7-0050/eeprom" &lt; $1
+  bmc busctl call xyz.openbmc_project.FruDevice \
+    /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan
+  sleep 10
+}
+broken() {
+  cp ~/openbmc-lab/board.bin /tmp/bad.bin
+  printf "\\x$2" | dd of=/tmp/bad.bin bs=1 seek=$1 conv=notrunc 2&gt; /dev/null
+  echo "== 第 $1 個 byte 改成 0x$2"
+  tools/fru /tmp/bad.bin &gt; /dev/null
+  raw /tmp/bad.bin
+  look
+}
+broken 7 00
+broken 9 00
+broken 71 00
+bmc 'journalctl -b -o cat -u xyz.openbmc_project.FruDevice | grep -A 2 Checksum | tail -n 3'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>== 第 7 個 byte 改成 0x00
+開頭的 checksum 不對：寫的是 0x00，該是 0xf5 <b class="n">1</b>
+Redfish 的感測器：404
+== 第 9 個 byte 改成 0x00
+BOARD 這一區的長度是 0，從第 8 個 byte 開始，全部有 256 個 <b class="n">2</b>
+Redfish 的感測器：404
+== 第 71 個 byte 改成 0x00
+BOARD 這一區的 checksum 不對：寫的是 0x00，該是 0x3b <b class="n">3</b>
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200
+Checksum error in FRU area BOARD <b class="n">4</b>
+	Computed checksum: 0x3b
+	The read checksum: 0x00</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>開頭的 checksum 錯。後面每一區在哪裡都不能信，所以整份不要。</span></li>
+<li><b class="n">2</b><span>BOARD 那一區說自己的長度是 0，也整份不要，連沒有壞的 PRODUCT 都不讀。</span></li>
+<li><b class="n">3</b><span class="warn"><strong>BOARD 的 checksum 錯，BMC 還是用了，感測器照樣出現。</strong></span></li>
+<li><b class="n">4</b><span>它知道有錯，但只寫在 log 裡。</span></li>
+</ol>
+<p><code>raw</code> 直接寫那個檔案，不經過 <code>WriteFru</code>。用 <code>WriteFru</code> 的話，結果又不一樣：</p>
+<table>
+<thead><tr><th>壞在哪裡</th><th><code>tools/fru</code></th><th>用 <code>WriteFru</code> 寫</th><th>已經在 EEPROM 裡，fru-device 去讀</th></tr></thead>
+<tbody>
+<tr><td>開頭的 checksum</td><td class="good">說得出來</td><td class="warn"><strong>照收，寫完就讀不到了</strong></td><td>當成沒有 FRU，沒有 log</td></tr>
+<tr><td>一區的 checksum</td><td class="good">說得出來</td><td>不收</td><td class="warn">照用，log 有 <code>Checksum error</code></td></tr>
+<tr><td>一區的長度是 0</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 有 <code>can't be zero</code></td></tr>
+<tr><td>一區的長度超出 EEPROM</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 說的是讀取失敗</td></tr>
+<tr><td>欄位的長度超出那一區</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 有 <code>extends past end</code></td></tr>
+<tr><td>語言不是英文</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 說的卻是 <code>BOARD_MANUFACTURER</code> 讀不懂</td></tr>
+<tr><td>只有一個字的欄位</td><td class="good">不肯產生</td><td>不收</td><td class="warn">名稱還在的話照用，後面的欄位不見</td></tr>
+</tbody></table>
+<p>每一格都在 BMC 上試過。<strong class="warn">第一列是 fru-device 的漏洞：</strong>它在寫之前檢查了每一區，唯獨沒有看開頭。等於你可以用官方的方法，寫進一份它自己讀不到的資料。所以不要只靠 BMC 擋，燒之前先用工具看過一次。</p>
+<h3>工具怎麼檢查</h3>
+<figure class="code"><div class="cap"><code>tools/fru:211–222</code> — 先確定長度合理，再算 checksum，最後才讀欄位</div><pre data-src="tools/fru" data-a="211" data-b="222"><span class="l" data-n="211">        size = data[start + 1] * BLOCK</span><span class="l hl" data-n="212">        if size == 0 or start + size &gt; len(data):</span><span class="l" data-n="213">            problems.append(f"{area} 這一區的長度是 {size}，從第 {start} 個 byte 開始，全部有 {len(data)} 個")</span><span class="l" data-n="214">            continue</span><span class="l" data-n="215">        following = [(at, name) for name, at in starts.items() if start &lt; at &lt; start + size]</span><span class="l hl" data-n="216">        if following:</span><span class="l" data-n="217">            problems.append(f"{area} 這一區的長度是 {size}，蓋到了 {min(following)[1]}")</span><span class="l" data-n="218">            continue</span><span class="l" data-n="219">        inside, written = data[start:start + size - 1], data[start + size - 1]</span><span class="l hl" data-n="220">        if checksum(inside) != written:</span><span class="l" data-n="221">            problems.append(f"{area} 這一區的 checksum 不對：寫的是 0x{written:02x}，該是 0x{checksum(inside):02x}")</span><span class="l" data-n="222">        fields.update(read_fields(area, inside, problems))</span></pre></figure>
+<p>順序有關係。長度錯的時候，checksum 在哪裡都不知道，先算它只會得到一個沒有意義的「不對」。checksum 錯的時候，欄位照樣讀出來給你看，因為多半只壞了一個字，看得出是哪一塊板子。</p>
+
+<h2 id="s6">10.6 開機的那一刻，誰先誰後</h2>
+<h3>先跑一次：放回對的，然後重開 BMC</h3>
+<div class="cmd in"><pre>burn ~/openbmc-lab/board.bin
+bmc reboot
+sleep 30
+until bmc obmcutil state 2&gt; /dev/null | grep -q BMCState.Ready; do sleep 5; done
+sleep 10
+look
+bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
+  -u xyz.openbmc_project.EntityManager -u xyz.openbmc_project.hwmontempsensor' \
+  | grep -E 'Started|Added|probed_by'</pre></div>
+<div class="out"><span class="cap">輸出（節錄：折過，方括號裡是開機後的秒數）</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200
+[   26.377256] Started Fru Device.
+[   29.579744] Started Entity Manager.
+[   32.176535] Started Hwmon Temp Sensor.</pre></div>
+<p>這次沒有人在旁邊寫，板子自己就認得了，和真的產品一樣。三支服務的先後不重要：entity-manager 啟動時會先看一次，之後 D-Bus 上每多一個 FRU，它就重新比一次。所以剛才換 EEPROM 的內容，不用重新啟動它。</p>
+
+<h2 id="s7">10.7 boot-bmc.sh 替你先寫好身分</h2>
+<h3>先跑一次：Step 8 的指令，一個字都不用改</h3>
+<p>先離開前面那個 shell（<code>exit</code>）：</p>
+<div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb \
+  ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
+login: 51.9 秒
+Ready: 64.0 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 46.7 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+FRU: 寫進 EEPROM 了
+設成 42 度，每一層都該是 42 度
+QEMU     42 度
+sysfs    42 度  0.08 秒
+D-Bus    42 度  0.10 秒
+Redfish  42 度  0.18 秒</pre></div>
+<p>沒有給 <code>-e</code> 時，它會自己用 <code>tools/fru</code> 產生這塊板子的身分，等 BMC 到 <code>Ready</code> 就寫進去。不然從這一章起，前面幾步的指令都會找不到感測器。</p>
+<h3>為什麼要換掉 QEMU 自己的那顆 EEPROM</h3>
+<p>QEMU 在同一個位置本來就放了一顆，但它有兩個問題：不能從外面給內容，而且<strong class="warn">BMC 一重開機，它就清成 0</strong>。真的 EEPROM 不會這樣。QEMU 的原始碼裡也寫著 "This isn't really how an EEPROM works"。</p>
+<figure class="code"><div class="cap"><code>scripts/boot-bmc.sh:188–196</code> — 在同一個位置再放一顆，蓋住原本的</div><pre data-src="scripts/boot-bmc.sh" data-a="188" data-b="196"><span class="l" data-n="188"><span class="c"># evb-ast2600 的 EEPROM 在 I2C bus 7、位址 0x50。QEMU 自己放的那顆，BMC 一重開機就清成 0，和真的不一樣。</span></span><span class="l" data-n="189"><span class="c"># 在同一個位置再放一顆會留著的：QEMU 找 I2C 裝置時，後放的先被找到</span></span><span class="l" data-n="190">EEPROM=()</span><span class="l" data-n="191">if [ "$MACHINE" = ast2600-evb ]; then</span><span class="l hl" data-n="192">    EEPROM=(-device "at24c-eeprom,bus=aspeed.i2c.bus.7,address=0x50,rom-size=256")</span><span class="l" data-n="193">    if [ -z "$FRU" ]; then</span><span class="l" data-n="194">        FRU=$WORK/fru.bin</span><span class="l" data-n="195">        "$(dirname "$0")/../tools/fru" -o "$FRU" || bad_env "產生不了 FRU"</span><span class="l" data-n="196">    fi</span></pre></figure>
+<table class="nw">
+<thead><tr><th>試過的做法</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>用原本的那顆，開機後寫進去</td><td class="warn">可以用，但重開機後是空的，<a href="#s6">10.6</a> 就做不到</td></tr>
+<tr><td>把檔案接給 <code>at24c-eeprom</code>（<code>drive=</code>）</td><td class="warn">不能用。QEMU 的檔案大小以 512 byte 為單位，說 <code>Backing file size 512 != 256</code></td></tr>
+<tr><td>放一顆空的 <code>at24c-eeprom</code>，開機後寫進去</td><td class="good">現在的做法。重開 BMC 還在，關掉 QEMU 才會不見</td></tr>
+</tbody></table>
+<p>所以在 QEMU 裡，第一次開機時一定是「先沒有、後來才有」。要看板子一通電就有身分的樣子，就像 <a href="#s6">10.6</a> 那樣重開一次。</p>
+
+<h2 id="s8">10.8 驗收</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>它自己會開機，約七分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step10.sh qemu-system-arm \
+  ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
+login: 52.9 秒
+Ready: 68.5 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 48.3 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| EEPROM 是空的，沒有感測器 | D-Bus 上 0 個，Redfish 回 404 | ✅ |
+| 自己寫的產品名稱出現在 D-Bus | "QEMU Learn Board"，10 個欄位都和工具寫的比過 | ✅ |
+| 名稱對，感測器出現 | 寫完 1.6 秒後有名稱，再過 3.0 秒有感測器，Redfish 回 200 | ✅ |
+| EEPROM 裡就是那 256 個 byte | 讀回來 256 byte | ✅ |
+| 換成別的名稱，感測器不見 | 寫完之後 2.8 秒，Redfish 回 404 | ✅ |
+| 名稱後面多一個 2，也不認 | Redfish 回 404 | ✅ |
+| 工具看得出三種都壞了 | 開頭的 checksum、長度、一區的 checksum | ✅ |
+| 開頭的 checksum 錯 | WriteFru 照樣寫進去，之後 D-Bus 上就沒有 FRU，Redfish 回 404 | ✅ |
+| 長度錯 | WriteFru 不收；直接寫進去的話，D-Bus 上沒有 FRU，Redfish 回 404 | ✅ |
+| 一區的 checksum 錯 | WriteFru 不收；直接寫進去的話，BMC 還是認了，Redfish 回 200 | ✅ |
+| 重開機之後，沒有人寫也認得 | Redfish 回 200 | ✅ |</pre></div>
+<ul>
+<li><strong>「不出現」比「出現」難證明。</strong>BMC 沒有回答、還沒看完，看起來也像不出現。所以先等 D-Bus 上是新的名稱，確定它看過了，再多等 30 秒。寫對的時候，感測器通常 7 秒內就出現，但量過一次 16 秒，所以只等 10 秒不夠。</li>
+<li><strong>每個欄位都比，不只看名稱。</strong>工具說的和 D-Bus 上的要一字不差，等於由另一支程式再讀一次。</li>
+<li><strong>壞掉的那幾列照 BMC 實際的反應寫。</strong>上游哪天把漏洞補起來，這裡會紅，提醒我們 <a href="#s5">10.5</a> 的表過時了。</li>
+</ul>
+
+<h2 id="s9">10.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>改了名稱，只改一邊</h4><dl><dt>症狀</dt><dd>整塊板子和感測器都不見，沒有任何錯誤訊息</dd><dt>後果</dt><dd>EEPROM 和 <code>Probe</code> 各說各話，兩邊單獨看都是對的</dd><dt>正解</dt><dd>先看 D-Bus 上的 <code>BOARD_PRODUCT_NAME</code>，再和 <code>Probe</code> 比。這個 repo 的測試會檢查兩邊相同</dd></dl></section>
+<section><h4><code>Probe</code> 沒有寫 <code>^</code> 和 <code>$</code></h4><dl><dt>症狀</dt><dd>下一代的板子用了上一代的設定</dd><dt>後果</dt><dd>有值，但可能是錯的，比沒有值難發現</dd><dt>正解</dt><dd>前後都寫。上游的設定檔大多沒有寫，靠的是名稱本來就不會互相包含</dd></dl></section>
+<section><h4>欄位只寫一個字</h4><dl><dt>症狀</dt><dd>版本寫 <code>1</code>，後面的序號不見了</dd><dt>後果</dt><dd>那個 byte 是 <code>0xC1</code>，和「沒有欄位了」相同</dd><dt>正解</dt><dd>寫成 <code>v1</code> 或 <code>01</code></dd></dl></section>
+<section><h4>沒有值的欄位直接省掉</h4><dl><dt>症狀</dt><dd>料號出現在序號那一欄</dd><dt>後果</dt><dd>欄位只靠順序分辨，少一個，後面全部往前移</dd><dt>正解</dt><dd>放一個 <code>0xC0</code> 佔位置</dd></dl></section>
+<section><h4>以為讀得到就沒有壞</h4><dl><dt>症狀</dt><dd>板子認得出來，某個欄位有一個字怪怪的</dd><dt>後果</dt><dd>一區的 checksum 錯，BMC 照樣用，只寫在 log</dd><dt>正解</dt><dd>把 EEPROM 讀回來，用 <code>tools/fru</code> 檢查</dd></dl></section>
+<section><h4>拿 QEMU 的 EEPROM 測重開機</h4><dl><dt>症狀</dt><dd>重開後板子又不見了，以為是服務的順序有問題</dd><dt>後果</dt><dd>去改沒有壞的東西</dd><dt>正解</dt><dd>先讀 EEPROM。是 0 就是模擬器清掉的</dd></dl></section>
+</div>
+
+<h2 id="s10">10.10 小結與下一步</h2>
+<ul>
+<li>FRU 是 EEPROM 裡一小段固定格式的資料。fru-device 把它放上 D-Bus，entity-manager 拿 <code>Probe</code> 去比，符合才公布板子上有什麼。</li>
+<li>感測器不見時，從前面往後查：EEPROM 有沒有內容、D-Bus 上有沒有 FRU、名稱和 <code>Probe</code> 是不是一樣，再來才是感測器。</li>
+<li>名稱用 regular expression 比，前後要寫 <code>^</code> 和 <code>$</code>。</li>
+<li>BMC 對壞資料的檢查有寬有嚴，<code>WriteFru</code> 還漏了開頭的 checksum。燒之前自己先檢查。</li>
+</ul>
+<p><strong>目前的限制：</strong>EEPROM 是 QEMU 模擬的，沒有寫入時間，也沒有寫入保護。只試過一顆 EEPROM，沒有試過兩塊相同的板子。Redfish 上還看不到廠牌、料號和序號，那要在設定檔裡多寫幾行。寫 FRU 的 <code>WriteFru</code>，BMC 的 root 都可以呼叫，真的產品要想清楚誰能改身分。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，entity-manager 是 <code>bf230e1</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>欄位的第一個 byte 是 <code>0xC5</code>，後面接的是什麼？<code>0x05</code> 呢？</summary><p><code>0xC5</code> 是 <code>11</code> 加上 5：5 個字的 ASCII。<code>0x05</code> 是 <code>00</code> 加上 5：5 個 byte 的二進位資料，fru-device 會印成 10 個十六進位的字。</p></details>
+<details><summary>感測器不見了。D-Bus 上看得到 FRU，名稱是 <code>QEMU Learn Board</code>。下一步看哪裡？</summary><p>看 entity-manager 的設定檔有沒有被讀進來、<code>Probe</code> 寫的是什麼。FRU 讀得到，代表 EEPROM 和 fru-device 都沒有問題。如果剛改過 BMC 上的 JSON，先想到 <code>system.json</code>。</p></details>
+<details><summary>要讓這份設定同時支援「QEMU Learn Board」和「QEMU Learn Board 2」，<code>Probe</code> 怎麼寫？</summary><p>可以寫 <code>'^QEMU Learn Board( 2)?$'</code>，或用 <code>OR</code> 接兩個條件。不要只是把 <code>$</code> 拿掉，那樣第三代也會一起符合。</p></details>
+<details><summary>把 PRODUCT 的名稱改掉，感測器會不會不見？</summary><p>不會。<code>Probe</code> 看的是 BOARD 那一個。用 <code>tools/fru -o /tmp/p.bin PRODUCT_PRODUCT_NAME='Other'</code> 產生一份寫進去，就看得到。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><span class="off">Step 11 →</span></nav>
+</div>
+</body>
+</html>

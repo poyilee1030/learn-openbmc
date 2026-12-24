@@ -75,6 +75,7 @@ td:first-child code{white-space:nowrap}
 <a class="ch" href="step07.html"><b>Step 7</b><span><strong>讓自己的服務跟著 BMC 一起開機</strong><p>自己的 layer 和 recipe、systemd unit、誰准它登記 D-Bus 名稱、重開機後還在的檔案。最後把 QEMU 砍掉當斷電，在每一筆寫入之間各試一次。</p></span></a>
 <a class="ch" href="step08.html"><b>Step 8</b><span><strong>改一顆晶片的溫度，看它一路走到 Redfish</strong><p>用一份 JSON 告訴 BMC 板子上有什麼，看溫度經過 kernel、D-Bus 和 bmcweb。弄斷其中一層，看 Redfish 怎麼說，再找出這塊板子為什麼一直到不了 Ready。</p></span></a>
 <a class="ch" href="step09.html"><b>Step 9</b><span><strong>溫度太高時，誰發現、誰通知、誰說「沒事了」</strong><p>在 JSON 設門檻、餵一段溫度錄下每個警告，再和 Step 2 自己寫的函式庫逐筆比。設定寫錯時，後果從少一個警告到所有溫度都不見。順便查出 Step 8 偶爾慢好幾秒的原因。</p></span></a>
+<a class="ch" href="step10.html"><b>Step 10</b><span><strong>一塊板子怎麼告訴 BMC「我是誰」</strong><p>把板子的名稱寫進 EEPROM，BMC 讀到對的名稱，才用那份設定、公布那顆感測器。一個 byte 一個 byte 看 FRU 的格式，再故意改壞，看 BMC 哪裡擋得住、哪裡擋不住。</p></span></a>
 <p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
 <h2>怎麼讀</h2>
 <ul>

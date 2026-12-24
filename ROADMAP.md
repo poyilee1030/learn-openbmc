@@ -429,13 +429,30 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 
 **內容**
 
-- [ ] 產生 IPMI FRU 格式的工具，測試先寫 checksum 和長度錯誤的情況
-- [ ] 把 `Probe` 改成比對 `xyz.openbmc_project.FruDevice` 的產品名稱
+- [x] 產生 IPMI FRU 格式的工具，測試先寫 checksum 和長度錯誤的情況：[`tools/fru`](tools/fru)，也能檢查別人給的
+- [x] 把 `Probe` 改成比對 `xyz.openbmc_project.FruDevice` 的產品名稱：[`qemu-ast2600-evb.json`](meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json)，用的是 `BOARD_PRODUCT_NAME`
 
 **驗收標準**
 
-- [ ] 量測端是 D-Bus：`xyz.openbmc_project.FruDevice` 底下出現自己寫的產品名稱
-- [ ] 產品名稱對的時候感測器出現，改成別的名稱就不出現
+- [x] 量測端是 D-Bus：`xyz.openbmc_project.FruDevice` 底下出現自己寫的產品名稱
+- [x] 產品名稱對的時候感測器出現，改成別的名稱就不出現
+
+**先跑一次**（✅ 實測）
+
+```bash
+tools/fru -o ~/openbmc-lab/other.bin BOARD_PRODUCT_NAME='Other Board'
+tools/fru ~/openbmc-lab/other.bin
+scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
+```
+
+第三行等半分鐘後會說問不到，第四行才讀得到溫度：沒給 `-e` 時，寫進去的是這塊板子自己的身分。
+
+**結果**
+
+- 兩種 QEMU 各跑一次，11 項全部符合。寫對名稱後 4.5 和 5.8 秒，感測器出現。換成別的名稱，D-Bus 和 Redfish 都沒有。數字在 [`docs/baseline.md`](docs/baseline.md#step-10fru-資料)。
+- 「不出現」要等多久，這裡定的是：D-Bus 上先看到新的 FRU，再等 30 秒。量了 40 次，名稱出現之後，感測器最慢 8.2 秒就在了。
+- 驗收時查到 fru-device 的 `WriteFru` 不檢查開頭的 checksum，會收下自己讀不到的資料。
 
 ---
 
@@ -668,7 +685,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 10 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 11 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -725,6 +742,11 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 | 2026-12-24 | JSON 的 `Hysteresis` 一律寫出來 | 不寫的話是量程的 1%，數字藏在上游的程式裡 |
 | 2026-12-24 | 驗收也檢查「同一個警告設兩次，服務會當掉」 | 教學頁寫了這件事。上游修好時，驗收會紅，才知道文件過時 |
 | 2026-12-24 | 改溫度到 Redfish 的 `Health` 改變，中位數 1.5 秒以內。ROADMAP 沒有定，是量了才定的 | 量到的中位數是 0.5 到 0.6 秒，裡面有等滿一輪的 0.5 秒，再加問一次 Redfish。留兩倍多，給慢的機器 |
+| 2026-12-24 | `Probe` 比 `BOARD_PRODUCT_NAME`，不比 `PRODUCT_PRODUCT_NAME` | 設定檔說的是電路板上有哪些晶片。同一塊板子裝進不同的產品，晶片還是一樣。上游的設定檔也是前者比較多（422 對 213 處） |
+| 2026-12-24 | 換掉 QEMU 自己的 EEPROM，放一顆 `at24c-eeprom` | 原本那顆在 BMC 重開機時會清成 0，和真的不一樣，就試不到「開機時身分已經在」 |
+| 2026-12-24 | `boot-bmc.sh` 開 `ast2600-evb` 時，預設先寫好這塊板子的 FRU | 真的板子出廠時就燒好了。不這樣的話，Step 8 和 Step 9 的指令和驗收都要改。要留空就加 `-e none` |
+| 2026-12-24 | `tools/fru` 比 fru-device 嚴格：它看的那幾區，有任何一個 checksum 或長度不對，就算有問題 | 它是燒之前最後一次檢查。BMC 碰到一區的 checksum 錯照樣用，只寫在 log |
+| 2026-12-24 | 驗收也檢查「`WriteFru` 會收下開頭 checksum 錯的 FRU」 | 教學頁寫了這件事。上游修好時會紅，才知道文件過時 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -754,7 +776,7 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
-- [ ] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）
+- [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
 - [ ] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
@@ -763,6 +785,8 @@ QEMU 的 `ast2600-evb` 在 I2C bus 7、位址 `0x50` 有一顆空的 EEPROM。
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [ ] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現）
 - [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要約四十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
+- [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
+- [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

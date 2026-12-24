@@ -1,11 +1,13 @@
 #!/bin/bash
 # 在 QEMU 開一台 BMC，等它回報 Ready，然後關機。
 #
-#   scripts/boot-bmc.sh [-k] [-M MACHINE] [-q QEMU] [-t 秒] IMAGE [-- 指令...]
+#   scripts/boot-bmc.sh [-k] [-M MACHINE] [-e FRU] [-q QEMU] [-t 秒] IMAGE [-- 指令...]
 #
 #   -k        直接用 IMAGE 開機，BMC 寫進 flash 的東西會留在裡面，下次開機還在。
 #             沒有它就用複本，每次都從同樣的內容開始。要先自己複製一份，乾淨的才不會被改掉
 #   -M MACHINE   QEMU 要模擬哪一塊板子，要和 IMAGE 是同一種。預設 romulus-bmc，Step 8 起用 ast2600-evb
+#   -e FRU    只有 ast2600-evb 能用：執行指令之前，把這個檔案寫進板子的 EEPROM。沒給的話是 tools/fru 產生的
+#             那一份，真的板子出廠時就燒好了。-e none 是留空
 #   -q QEMU   QEMU 執行檔，預設用 PATH 裡的 qemu-system-arm
 #   -t 秒     最多等幾秒，預設 300
 #   -- 指令   到 Ready 之後，在這台電腦上執行的指令，跑完才關機。
@@ -28,6 +30,7 @@ set -u
 PASSWORD=0penBmc
 QEMU=qemu-system-arm
 MACHINE=romulus-bmc
+FRU=
 LIMIT=300
 KEEP=
 WORK=    # 暫存目錄，建立之後才有值
@@ -37,10 +40,11 @@ CMD=     # -- 後面那個指令的 PID
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
 
-while getopts kM:q:t: opt; do
+while getopts kM:e:q:t: opt; do
     case $opt in
         k) KEEP=1 ;;
         M) MACHINE=$OPTARG ;;
+        e) FRU=$OPTARG; [ -n "$FRU" ] || usage ;; # 空的下面會當成沒給，變數打錯字時，就會悄悄寫成對的身分
         q) QEMU=$OPTARG ;;
         t) LIMIT=$OPTARG ;;
         *) usage ;;
@@ -59,6 +63,8 @@ fi
 # 剩下的 "$@" 就是到 Ready 之後要跑的指令，可能是空的
 
 [[ -f $IMAGE && -r $IMAGE ]] || bad_env "找不到 image：$IMAGE"
+[[ -z $FRU || $MACHINE = ast2600-evb ]] || bad_env "-e 只有 -M ast2600-evb 能用"
+[[ -z $FRU || $FRU = none || ( -f $FRU && -r $FRU ) ]] || bad_env "找不到 FRU 的檔案：$FRU"
 [[ -z $KEEP || -w $IMAGE ]] || bad_env "-k 要能寫入：$IMAGE"
 for tool in ssh sshpass; do
     command -v $tool > /dev/null || bad_env "找不到 $tool，Ubuntu 用 sudo apt install openssh-client sshpass"
@@ -147,10 +153,11 @@ bmc() {
     # -F /dev/null 和關掉金鑰：不受你自己的 ~/.ssh 設定影響
     # 不記 host key：每次都從乾淨的 image 開機，BMC 每次都會產生新的
     # timeout 要加 --foreground，不然 Ctrl+C 送不到底下的 ssh
+    # INPUT 是要送進去的檔案，沒設就什麼都不送
     timeout --foreground "$limit" sshpass -p "$PASSWORD" ssh -F /dev/null -p 2222 \
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
         -o PubkeyAuthentication=no -o ConnectTimeout="$limit" \
-        root@127.0.0.1 "$@" < /dev/null
+        root@127.0.0.1 "$@" < "${INPUT:-/dev/null}"
 }
 
 echo "QEMU: ${version%%$'\n'*}"
@@ -178,6 +185,17 @@ if [ "$(printf %s "$BMC_QMP" | wc -c)" -gt 107 ]; then
     unset BMC_QMP
 fi
 
+# evb-ast2600 的 EEPROM 在 I2C bus 7、位址 0x50。QEMU 自己放的那顆，BMC 一重開機就清成 0，和真的不一樣。
+# 在同一個位置再放一顆會留著的：QEMU 找 I2C 裝置時，後放的先被找到
+EEPROM=()
+if [ "$MACHINE" = ast2600-evb ]; then
+    EEPROM=(-device "at24c-eeprom,bus=aspeed.i2c.bus.7,address=0x50,rom-size=256")
+    if [ -z "$FRU" ]; then
+        FRU=$WORK/fru.bin
+        "$(dirname "$0")/../tools/fru" -o "$FRU" || bad_env "產生不了 FRU"
+    fi
+fi
+
 START=$(now_ms)
 # file= 裡的逗號寫兩次，QEMU 才知道那是檔名的一部分。
 # setsid 讓 QEMU 自成一個 process group：終端機的 Ctrl+C 不會直接打到它，清理時也能整組一起關
@@ -186,7 +204,7 @@ setsid "$QEMU" -M "$MACHINE" "${MEMORY[@]}" \
     -net nic \
     -net user,hostfwd=:127.0.0.1:2222-:22,hostfwd=:127.0.0.1:2443-:443,hostfwd=udp:127.0.0.1:2623-:623,hostname=qemu \
     -display none -monitor none -serial "file:$WORK/console.log" \
-    "${QMP[@]}" \
+    "${QMP[@]}" "${EEPROM[@]}" \
     < /dev/null > /dev/null 2> "$WORK/qemu.err" &
 QPID=$!
 
@@ -235,6 +253,15 @@ fi
 # 單引號：$VERSION_ID 要在 BMC 上展開，不是在這台電腦上
 # shellcheck disable=SC2016
 echo "VERSION_ID: $(bmc 20 '. /etc/os-release; echo "$VERSION_ID"')"
+
+if [ $# -gt 0 ] && [[ -n $FRU && $FRU != none ]]; then
+    # 直接寫 EEPROM，不經過 fru-device 的 WriteFru：它會擋下壞的，那樣就看不到 BMC 碰到壞的會怎樣。
+    # 寫完要叫 fru-device 再看一次，不然它只在開機時讀。這裡不等它看完，感測器還要幾秒才會出現
+    INPUT=$FRU bmc 40 "cat > /sys/bus/i2c/devices/7-0050/eeprom && busctl call xyz.openbmc_project.FruDevice \
+        /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan" 2> "$WORK/ssh.err" ||
+        { echo "FRU 寫不進 EEPROM：$(cat "$WORK/ssh.err")" >&2; exit 1; }
+    echo "FRU: 寫進 EEPROM 了"
+fi
 
 if [ $# -gt 0 ]; then
     # <&0：背景的指令預設讀不到鍵盤，把這支腳本的輸入接給它

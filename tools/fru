@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""產生或檢查 FRU 資料：燒在板子的 EEPROM 裡，說明「這是哪一塊板子」的那幾十個 byte。
+
+    tools/fru -o board.bin                                  這個 repo 的板子
+    tools/fru -o other.bin BOARD_PRODUCT_NAME='Other'       換掉其中一個欄位，其他照舊。可以給好幾個
+    tools/fru board.bin                                     檢查，並列出每個欄位。檔名給 - 就從標準輸入讀
+
+欄位的名稱和 BMC 放在 D-Bus 的 xyz.openbmc_project.FruDevice 上的相同，內容是空的就不列。
+格式是 IPMI Platform Management FRU Information Storage Definition 1.0。
+
+結束碼：0 = 沒有問題，1 = FRU 有問題，2 = 用法有問題，或檔案讀不到、寫不進去
+"""
+import argparse
+import re
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+# QEMU 裡那顆 EEPROM 的大小。後面補 0 到滿，才蓋得掉原本比較長的內容
+SIZE = 256
+
+# 格式裡的位置和長度，都是用「幾個 8 byte」來數
+BLOCK = 8
+
+# 開頭 8 byte 裡，第 1 到 5 個依序是這五區從哪裡開始，0 是沒有那一區
+AREAS = ["INTERNAL", "CHASSIS", "BOARD", "PRODUCT", "MULTIRECORD"]
+
+# 每一區的欄位沒有寫名稱，只靠順序分辨。沒有值也要放一個長度 0 的，後面的才不會往前移
+FIELDS = {
+    "CHASSIS": ["PART_NUMBER", "SERIAL_NUMBER"],
+    "BOARD": ["MANUFACTURER", "PRODUCT_NAME", "SERIAL_NUMBER", "PART_NUMBER", "FRU_VERSION_ID"],
+    "PRODUCT": ["MANUFACTURER", "PRODUCT_NAME", "PART_NUMBER", "VERSION", "SERIAL_NUMBER", "ASSET_TAG",
+                "FRU_VERSION_ID"],
+}
+DATE = "BOARD_MANUFACTURE_DATE"
+
+# 這個 repo 的板子。BOARD 是這塊電路板，PRODUCT 是整台產品，真的機器上常常是兩家公司做的。
+# meta-learn 的 qemu-ast2600-evb.json 用 BOARD_PRODUCT_NAME 認它，兩邊要一起改
+IDENTITY = {
+    DATE: "20261224T000000Z",
+    "BOARD_MANUFACTURER": "learn-openbmc",
+    "BOARD_PRODUCT_NAME": "QEMU Learn Board",
+    "BOARD_SERIAL_NUMBER": "B0001",
+    "BOARD_PART_NUMBER": "LEARN-BOARD",
+    "PRODUCT_MANUFACTURER": "learn-openbmc",
+    "PRODUCT_PRODUCT_NAME": "QEMU Learn Server",
+    "PRODUCT_PART_NUMBER": "LEARN-SERVER",
+    "PRODUCT_VERSION": "v1",
+    "PRODUCT_SERIAL_NUMBER": "S0001",
+}
+
+ENGLISH = 25  # 0 也是英文
+END = 0xC1  # 這一區沒有欄位了
+
+# 製造日期是從這天起算的分鐘數，只有 3 個 byte，到 2027-11-24 就用完，之後從 0 開始。
+# 所以同一個數字有兩種可能。fru-device 當成 2006 年以後的那一個，這裡也一樣
+EPOCH = datetime(1996, 1, 1)
+OLDEST = datetime(2006, 1, 1)
+WRAP = timedelta(minutes=1 << 24)
+DATE_FORMAT = "%Y%m%dT%H%M%SZ"  # 和 fru-device 印的相同
+
+
+class Mistake(Exception):
+    """用法有問題，或檔案讀寫不了"""
+
+
+def checksum(data):
+    """補上它之後，全部加起來剛好是 256 的倍數"""
+    return -sum(data) & 0xFF
+
+
+# --- 產生 ---
+
+
+def encode(name, value):
+    """一個欄位：先一個 byte 說編碼（最高 2 個 bit）和長度（6 個 bit），再來是內容"""
+    if not re.fullmatch(r"[ -~]*", value):
+        raise Mistake(f"{name} 只能用 ASCII 的文字：{value!r}")
+    if value != value.rstrip():
+        raise Mistake(f"{name} 的結尾不能是空白，BMC 會把它拿掉")
+    if len(value) == 1:
+        # 0b11 是 ASCII，加上長度 1 就是 0xC1，剛好是結束的記號
+        raise Mistake(f"{name} 不能只有一個字：長度 1 的欄位和「沒有欄位了」是同一個 byte")
+    if len(value) > 63:
+        raise Mistake(f"{name} 最長 63 個字，現在是 {len(value)} 個")
+    return bytes([0b11 << 6 | len(value)]) + value.encode("ascii")
+
+
+def encode_date(text):
+    try:
+        date = datetime.strptime(text, DATE_FORMAT)
+    except ValueError:
+        raise Mistake(f"{DATE} 要像 20261224T000000Z：{text}") from None
+    if date.second:
+        raise Mistake(f"{DATE} 只記到分鐘，秒要是 00：{text}")
+    if not OLDEST <= date < OLDEST + WRAP:
+        raise Mistake(f"{DATE} 要在 {OLDEST:%Y-%m-%d} 和 {OLDEST + WRAP:%Y-%m-%d %H:%M} 之間，不然 BMC 會讀成別的年份")
+    return ((date - EPOCH) % WRAP // timedelta(minutes=1)).to_bytes(3, "little")
+
+
+def build_area(area, values):
+    body = bytes([ENGLISH])
+    if area == "BOARD":
+        body += encode_date(values[DATE])
+    for field in FIELDS[area]:
+        name = f"{area}_{field}"
+        body += encode(name, values.get(name, ""))
+    body += bytes([END])
+    # 前面有版本和長度 2 個 byte，後面要留 1 個放 checksum，再補 0 到 8 的倍數
+    blocks = -(-(2 + len(body) + 1) // BLOCK)
+    data = (bytes([1, blocks]) + body).ljust(blocks * BLOCK - 1, b"\0")
+    return data + bytes([checksum(data)])
+
+
+def build(values):
+    header = [1, 0, 0, 0, 0, 0, 0]  # 版本 1，五區都還沒有，最後固定是 0
+    content = b""
+    for area in ("BOARD", "PRODUCT"):
+        header[1 + AREAS.index(area)] = 1 + len(content) // BLOCK
+        content += build_area(area, values)
+    data = bytes([*header, checksum(header)]) + content
+    if len(data) > SIZE:
+        raise Mistake(f"全部要 {len(data)} byte，EEPROM 只有 {SIZE}。把欄位縮短一點")
+    return data.ljust(SIZE, b"\0")
+
+
+# --- 檢查 ---
+
+
+def decode(kind, data):
+    if kind == 0:  # 不是文字，印成十六進位
+        return data.hex()
+    if kind == 1:  # BCD plus：每 4 個 bit 一個字
+        return "".join("0123456789 -.XXX"[digit] for byte in data for digit in (byte >> 4, byte & 15))
+    if kind == 2:  # 每 6 個 bit 一個字，從低的 bit 開始放
+        bits = int.from_bytes(data, "little")
+        return "".join(chr((bits >> 6 * i & 0x3F) + 0x20) for i in range(len(data) * 8 // 6))
+    return data.decode("latin-1")
+
+
+def decode_date(data):
+    date = EPOCH + timedelta(minutes=int.from_bytes(data, "little"))
+    return (date if date >= OLDEST else date + WRAP).strftime(DATE_FORMAT)
+
+
+def read_fields(area, data, problems):
+    """讀一區裡的欄位。data 從版本開始，到 checksum 之前。"""
+    fields = {}
+    at = 3  # 版本、長度、語言。CHASSIS 沒有語言，那裡是機殼的種類
+    if area != "CHASSIS" and data[2] not in (0, ENGLISH):
+        # 規格說英文以外的要用 2 個 byte 的 Unicode，fru-device 看不懂，整份都不要
+        problems.append(f"{area} 的語言是 {data[2]}，BMC 只看得懂英文（0 或 {ENGLISH}）")
+    if area == "BOARD":
+        fields[DATE] = decode_date(data[3:6])
+        at = 6
+    names = [f"{area}_{field}" for field in FIELDS[area]]
+    count = 0
+    while True:
+        # 規定的欄位之後，廠商可以自己再加，名稱照 fru-device
+        name = names[count] if count < len(names) else f"{area}_INFO_AM{count - len(names) + 1}"
+        if at >= len(data):
+            problems.append(f"{area} 這一區沒有結束的記號 0xC1")
+            return fields
+        if data[at] == END:
+            break
+        kind, length = data[at] >> 6, data[at] & 0x3F
+        if at + 1 + length > len(data):
+            problems.append(f"{name} 的長度是 {length}，超出了 {area} 這一區")
+            return fields
+        value = decode(kind, data[at + 1:at + 1 + length]).rstrip(" \0")
+        if value:
+            fields[name] = value
+        at += 1 + length
+        count += 1
+    if count < len(names):
+        problems.append(f"{area} 這一區太早結束，少了 {'、'.join(names[count:])}")
+    elif any(data[at + 1:]):
+        problems.append(f"{area} 這一區在結束的記號之後還有東西")
+    return fields
+
+
+def read(data):
+    """回傳（欄位, 問題）。有問題也盡量往下讀，看得到哪些還是好的。"""
+    if len(set(data)) <= 1 and set(data) <= {0x00, 0xFF}:
+        return {}, ["EEPROM 是空的，沒有 FRU"]
+    if len(data) < BLOCK:
+        return {}, [f"只有 {len(data)} byte，連開頭的 {BLOCK} byte 都不夠"]
+    # 開頭錯了，後面每一區在哪裡都不能信
+    if data[0] != 1:
+        return {}, [f"開頭的版本是 {data[0]}，只看得懂 1"]
+    if checksum(data[:7]) != data[7]:
+        return {}, [f"開頭的 checksum 不對：寫的是 0x{data[7]:02x}，該是 0x{checksum(data[:7]):02x}"]
+    if data[6]:
+        return {}, [f"開頭的第 6 個 byte 固定要是 0，現在是 0x{data[6]:02x}"]
+    starts = {area: data[1 + i] * BLOCK for i, area in enumerate(AREAS) if data[1 + i]}
+    if list(starts.values()) != sorted(set(starts.values())):
+        return {}, ["每一區的順序不對：" + "、".join(f"{area} 從第 {start} 個 byte" for area, start in starts.items())]
+
+    fields, problems = {}, []
+    for area, start in starts.items():
+        if start + BLOCK > len(data):
+            problems.append(f"{area} 這一區從第 {start} 個 byte 開始，但全部只有 {len(data)} 個")
+            continue
+        if area not in FIELDS:
+            # INTERNAL 沒有規定格式，MULTIRECORD 是另一種格式。沒有看過就要說，不能讓人以為是好的
+            print(f"{area} 沒有檢查，這支工具只看 {'、'.join(FIELDS)}", file=sys.stderr)
+            continue
+        if data[start] != 1:
+            problems.append(f"{area} 這一區的版本是 {data[start]}，只看得懂 1")
+            continue
+        size = data[start + 1] * BLOCK
+        if size == 0 or start + size > len(data):
+            problems.append(f"{area} 這一區的長度是 {size}，從第 {start} 個 byte 開始，全部有 {len(data)} 個")
+            continue
+        following = [(at, name) for name, at in starts.items() if start < at < start + size]
+        if following:
+            problems.append(f"{area} 這一區的長度是 {size}，蓋到了 {min(following)[1]}")
+            continue
+        inside, written = data[start:start + size - 1], data[start + size - 1]
+        if checksum(inside) != written:
+            problems.append(f"{area} 這一區的 checksum 不對：寫的是 0x{written:02x}，該是 0x{checksum(inside):02x}")
+        fields.update(read_fields(area, inside, problems))
+    if not starts.keys() & FIELDS.keys():
+        problems.append("開頭是對的，但沒有 CHASSIS、BOARD、PRODUCT 任何一區")
+    return fields, problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-o", "--output", metavar="檔案", help="產生一份，寫進這個檔案")
+    parser.add_argument("rest", nargs="*", metavar="檔案或欄位=內容")
+    options = parser.parse_args()
+
+    if options.output is None:
+        if len(options.rest) != 1:
+            parser.error("要給一個檔案，或用 -o 產生一份")
+        name = options.rest[0]
+        data = sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes()
+        fields, problems = read(data)
+        for key, value in fields.items():
+            print(f"{key:<24}{value}")
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 1 if problems else 0
+
+    values = dict(IDENTITY)
+    allowed = [DATE, *(f"{area}_{field}" for area in ("BOARD", "PRODUCT") for field in FIELDS[area])]
+    for item in options.rest:
+        key, equals, value = item.partition("=")
+        if not equals or key not in allowed:
+            raise Mistake(f"看不懂 {item}。要寫成 欄位=內容，欄位有：{'、'.join(allowed)}")
+        values[key] = value
+    data = build(values)  # 先全部做好再開檔案，有問題時不會留下寫到一半的
+    Path(options.output).write_bytes(data)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (Mistake, OSError) as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)

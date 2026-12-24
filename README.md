@@ -20,7 +20,8 @@
 | 7 把服務放進 image | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 開機驗收，斷電是把 QEMU 砍掉。沒有真的板子，也沒有更新過韌體 |
 | 8 一顆感測器，從硬體走到 Redfish | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。感測器是 QEMU 模擬的，沒有真的晶片 |
 | 9 溫度門檻與事件 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只測過太熱，沒有測太冷。警告只在 D-Bus 和 Redfish 的狀態上，沒有存成事件紀錄 |
-| 10 到 18 | 還沒開始 |
+| 10 FRU 資料 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。EEPROM 是 QEMU 模擬的，只有一顆。Redfish 上還看不到廠牌和序號 |
+| 11 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -168,3 +169,15 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 ```
 
 它會印出每個警告在改溫度之後幾秒開始或解除、Step 2 的函式庫怎麼判斷，和 Redfish 的 `Health`。三個都一致時結束碼是 0。
+
+## 換掉板子的身分，看 BMC 認不認得
+
+從 Step 10 的 image 起，BMC 先讀板子 EEPROM 裡的名稱，對了才公布那顆溫度感測器。image 用上面的指令編，或從 [Actions 的 Step 10 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step10-build.yml) 下載 `evb-learn`：
+
+```bash
+tools/fru -o ~/openbmc-lab/other.bin BOARD_PRODUCT_NAME='Other Board'     # 產生一份別的身分
+tools/fru ~/openbmc-lab/other.bin                                         # 檢查，並列出每個欄位
+scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42
+```
+
+最後一行等半分鐘後會說問不到感測器。拿掉 `-e` 和它後面的檔案，寫進 EEPROM 的就是這塊板子自己的身分，溫度就讀得到。

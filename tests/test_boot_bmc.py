@@ -32,9 +32,10 @@ class BootBmc(unittest.TestCase):
         # 每個測試用不同的 sleep 秒數，pgrep 才分得出是誰留下的
         self.sleep = f"98765.{os.getpid()}{time.monotonic_ns() % 10**6}"
 
-    def start(self, *args, qemu="login", states="Ready"):
+    def start(self, *args, qemu="login", states="Ready", eeprom=""):
         env = dict(os.environ, PATH=f"{FAKES}:{os.environ['PATH']}", TMPDIR=str(self.tmp),
-                   FAKE_DIR=str(self.dir), FAKE_QEMU=qemu, FAKE_STATES=states, FAKE_SLEEP=self.sleep)
+                   FAKE_DIR=str(self.dir), FAKE_QEMU=qemu, FAKE_STATES=states, FAKE_SLEEP=self.sleep,
+                   FAKE_EEPROM=eeprom)
         return subprocess.Popen([SCRIPT, *map(str, args)], env=env, text=True,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -164,6 +165,55 @@ class BootBmc(unittest.TestCase):
         self.assertEqual(self.run_script(self.image, "--", "false"), 1)
         self.assertEqual(self.leftovers(), [])
 
+    # --- evb-ast2600 的 EEPROM，Step 10 ---
+
+    def test_evb_has_an_eeprom_that_survives_a_reboot(self):
+        # QEMU 自己放的那顆，BMC 重開機就清成 0。換成 at24c-eeprom，內容會留著，和真的一樣
+        self.assertEqual(self.run_script("-M", "ast2600-evb", self.image), 0, self.err)
+        args = (self.dir / "qemu.args").read_text().splitlines()
+        self.assertEqual(args[args.index("-device") + 1], "at24c-eeprom,bus=aspeed.i2c.bus.7,address=0x50,rom-size=256")
+        self.run_script(self.image)
+        self.assertNotIn("eeprom", (self.dir / "qemu.args").read_text(), "Romulus 不能多出東西")
+
+    def burned(self, *args):
+        """跑一次，回傳 -- 後面的指令開始時，EEPROM 裡已經有什麼"""
+        seen = self.dir / "seen"
+        for old in (seen, self.dir / "eeprom"):
+            old.unlink(missing_ok=True)
+        code = self.run_script("-M", "ast2600-evb", *args, self.image, "--",
+                               "bash", "-c", f"cat {self.dir}/eeprom > {seen} 2> /dev/null; true")
+        self.assertEqual(code, 0, self.err)
+        return seen.read_bytes()
+
+    def test_evb_gets_the_identity_of_this_board(self):
+        # 沒有身分的話，image 裡的設定用不上，連溫度感測器都沒有。前面幾步的指令都假設有
+        fru = self.dir / "fru.bin"
+        subprocess.run([ROOT / "tools/fru", "-o", fru], check=True)
+        self.assertEqual(self.burned(), fru.read_bytes())
+        self.assertRegex(self.out, "(?m)^FRU: ")
+
+    def test_other_identity(self):
+        other = self.dir / "other.bin"
+        other.write_bytes(b"anything, also a broken one")
+        self.assertEqual(self.burned("-e", other), other.read_bytes())
+
+    def test_blank_eeprom(self):
+        self.assertEqual(self.burned("-e", "none"), b"")
+        self.assertNotIn("FRU: ", self.out)
+
+    def test_eeprom_is_not_touched_without_a_command(self):
+        # 到 Ready 就關機的話，沒有人會看
+        self.assertEqual(self.run_script("-M", "ast2600-evb", self.image), 0, self.err)
+        self.assertFalse((self.dir / "eeprom").exists())
+
+    def test_eeprom_that_cannot_be_written(self):
+        ran = self.dir / "ran"
+        code = self.run_script("-M", "ast2600-evb", self.image, "--", "touch", ran, eeprom="broken")
+        self.assertEqual(code, 1)
+        self.assertIn("Connection timed out", self.err)
+        self.assertFalse(ran.exists(), "身分沒寫進去，後面看到的都不能信")
+        self.assertEqual(self.leftovers(), [])
+
     # --- 開不起來 ---
 
     def test_silent_image_times_out(self):
@@ -243,7 +293,9 @@ class BootBmc(unittest.TestCase):
     def test_usage_errors(self):
         for args in ([], ["-t", "abc", self.image], ["-t", "0", self.image], ["-x", self.image],
                      [self.dir / "missing.mtd"], [self.image, "extra"],
-                     ["-q", self.dir / "no-such-qemu", self.image], ["-M", "", self.image]):
+                     ["-q", self.dir / "no-such-qemu", self.image], ["-M", "", self.image],
+                     ["-M", "ast2600-evb", "-e", self.dir / "missing.bin", self.image], ["-e", "none", self.image],
+                     ["-M", "ast2600-evb", "-e", "", self.image]):
             with self.subTest(args=[str(a) for a in args]):
                 self.assertEqual(self.run_script(*args), 2)
                 self.assertNotEqual(self.err, "")
