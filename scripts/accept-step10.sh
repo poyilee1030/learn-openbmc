@@ -1,6 +1,6 @@
 #!/bin/bash
 # Step 10 的驗收：開一台 EEPROM 是空的 evb-ast2600，寫進不同的 FRU，看 BMC 認不認得這塊板子。
-# 認得的話，溫度感測器才會出現。最後重開機一次，看它自己認不認得。約五分鐘。
+# 認得的話，溫度感測器才會出現。最後重開機一次，看它自己認不認得。約七分鐘。
 # 結果是 Markdown 表格，印在 stdout。
 #
 #   scripts/accept-step10.sh QEMU IMAGE
@@ -63,6 +63,7 @@ has() { grep -qx "$1" <<< "$SEEN"; }
 fru_there() { grep -q 'FruDevice/[A-Z]' <<< "$SEEN"; } # 沒有 FRU 的 I2C 裝置也會列在這裡，名稱是數字，例如 4_29
 SENSOR_PATH=/xyz/openbmc_project/sensors/temperature/QEMU_Temp
 BOARD_PATH=/xyz/openbmc_project/inventory/system/board/QEMU_Board
+TOOK=0
 wait_until() { # wait_until <條件...>：最多等 40 秒，TOOK 是等了幾秒
     local began=${EPOCHREALTIME/[.,]/}
     local ok=1
@@ -82,8 +83,8 @@ unrecognised() { ! has "$BOARD_PATH" && ! has "$SENSOR_PATH"; }
 is_other() { has /xyz/openbmc_project/FruDevice/Other_Board && unrecognised; }
 # shellcheck disable=SC2317
 reads_nothing() { ! fru_there; }
-stays_unrecognised() { # 多等一下再看：認得的時候，感測器幾秒內就會出現
-    sleep 10
+stays_unrecognised() { # 多等一下再看。認得的時候通常 7 秒內就有感測器，但 BMC 忙的時候量過一次 16 秒
+    sleep 30
     look && unrecognised && [ "$(redfish $BOARD) $(redfish $SENSOR)" = "404 404" ]
 }
 
@@ -113,7 +114,10 @@ ok=$?
 row "EEPROM 是空的，沒有感測器" "D-Bus 上 $(grep -c "^$BOARD_PATH\|^$SENSOR_PATH" <<< "$SEEN") 個，Redfish 回 $(redfish $SENSOR)" $ok
 
 # 2. 寫進這塊板子的 FRU，每個欄位都要從 D-Bus 讀得到，內容和工具說的相同
-write "$WORK/right.bin" && wait_until recognised
+write "$WORK/right.bin" && wait_until has "$FRU_PATH"
+ok=$?
+named=$TOOK
+[ $ok -eq 0 ] && wait_until recognised
 ok=$?
 appeared=$TOOK
 fields=$("$FRU" "$WORK/right.bin")
@@ -128,7 +132,7 @@ row "自己寫的產品名稱出現在 D-Bus" "$(sed -n 's/^s //p' <<< "$said" |
 code=$(redfish $SENSOR)
 [ $ok -eq 0 ] && [ "$code" = 200 ]
 ok=$?
-row "名稱對，感測器出現" "寫完之後 $appeared 秒，Redfish 回 $code" $ok
+row "名稱對，感測器出現" "寫完 $named 秒後有名稱，再過 $appeared 秒有感測器，Redfish 回 $code" $ok
 content > "$WORK/seen.bin"
 cmp "$WORK/right.bin" "$WORK/seen.bin" >&2
 ok=$?

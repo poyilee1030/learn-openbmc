@@ -339,7 +339,7 @@ PRODUCT_SERIAL_NUMBER   S0001</pre></div>
 <li><strong>自己編：</strong>Step 9 編過的話，只有 entity-manager 和打包要重做。</li>
 </ul>
 <div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
-<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+<div class="out"><span class="cap">最後的輸出（GitHub 的機器，這個分支第一次編）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
 版本: 3.2.0-dev-412-g851a1c4d56
 CPU: AMD EPYC 9V45 96-Core Processor，4 核心
 時間: 43 分鐘
@@ -400,6 +400,7 @@ Redfish 的感測器：200 <b class="n">2</b>
 <li><b class="n">4</b><span>日期在 EEPROM 裡只有 3 個 byte，是從 1996 年起算的分鐘數。</span></li>
 </ol>
 <p><code>WriteFru</code> 是 fru-device 給的 method：收 bus、位址和一串 byte，先檢查格式，寫進 EEPROM，一秒後自己重新掃一次。<code>qyay</code> 是參數的型別：兩個整數，加上一串 byte。<code>od</code> 在你的電腦上把檔案變成一串數字，直接放進指令裡。</p>
+<p>寫完到看得到變化，通常 3 到 7 秒，所以 <code>burn</code> 最後等 10 秒。BMC 忙的時候會更久，量過一次 16 秒。看到的還是舊的，就再執行一次 <code>look</code>。</p>
 <h3>那個檔案是誰提供的</h3>
 <div class="cmd in"><pre>E=/sys/bus/i2c/devices/7-0050
 bmc "cat $E/name; ls -l $E/eeprom; readlink $E/driver"
@@ -598,7 +599,7 @@ Redfish  42 度  0.44 秒</pre></div>
 
 <h2 id="s8">10.8 驗收</h2>
 <h3>先跑一次：完整的驗收</h3>
-<p>它自己會開機，約五分鐘：</p>
+<p>它自己會開機，約七分鐘：</p>
 <div class="cmd"><pre>scripts/accept-step10.sh qemu-system-arm \
   ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
 <div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
@@ -622,7 +623,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 | 一區的 checksum 錯 | WriteFru 不收；直接寫進去的話，BMC 還是認了，Redfish 回 200 | ✅ |
 | 重開機之後，沒有人寫也認得 | Redfish 回 200 | ✅ |</pre></div>
 <ul>
-<li><strong>「不出現」比「出現」難證明。</strong>BMC 沒有回答、還沒看完，看起來也像不出現。所以先等 D-Bus 上是新的名稱，確定它看過了，再多等 10 秒。</li>
+<li><strong>「不出現」比「出現」難證明。</strong>BMC 沒有回答、還沒看完，看起來也像不出現。所以先等 D-Bus 上是新的名稱，確定它看過了，再多等 30 秒。寫對的時候，感測器通常 7 秒內就出現，但量過一次 16 秒，所以只等 10 秒不夠。</li>
 <li><strong>每個欄位都比，不只看名稱。</strong>工具說的和 D-Bus 上的要一字不差，等於由另一支程式再讀一次。</li>
 <li><strong>壞掉的那幾列照 BMC 實際的反應寫。</strong>上游哪天把漏洞補起來，這裡會紅，提醒我們 <a href="#s5">10.5</a> 的表過時了。</li>
 </ul>

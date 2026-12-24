@@ -27,6 +27,7 @@ shift
 #   sticky     認過一次就一直在            prefix   名稱只看前面（Probe 少了 $）
 #   mangled    D-Bus 上少了一個欄位        lost     說寫好了，EEPROM 裡卻差一個 byte
 #   trusting   WriteFru 什麼都收           careful  WriteFru 也看開頭的 checksum
+#   refuses    WriteFru 什麼都不收
 #   sneaky     WriteFru 說不收，其實寫進去了
 #   strict     一區的 checksum 錯就不收     lenient  開頭錯也照樣讀
 #   forgets    重開機後 EEPROM 是空的       away     其實沒有重開機
@@ -80,7 +81,7 @@ elif "WriteFru" in command:
     data = bytes(data)
     assert (bus, address, size) == (7, 0x50, len(data))
     code, fields, problems = tool(data)
-    if code and bug != "trusting" and (bug == "careful" or "開頭" not in problems):
+    if bug == "refuses" or code and bug != "trusting" and (bug == "careful" or "開頭" not in problems):
         if bug == "sneaky":
             eeprom.write_bytes(data)
         sys.exit("Call failed: Invalid argument")
@@ -158,6 +159,15 @@ class AcceptStep10(unittest.TestCase):
         self.assertEqual(self.out.count("✅"), 11, self.out)
         self.assertEqual((self.dir / "boot.args").read_text().split()[:8],
                          ["-M", "ast2600-evb", "-e", "none", "-q", "qemu", "image", "--"])
+        # 「不出現」要等多久，靠的是名稱出現之後幾秒才有感測器，所以每次都要印出來
+        self.assertRegex(self.out, r"名稱對，感測器出現 \| 寫完 [\d.]+ 秒後有名稱，再過 [\d.]+ 秒有感測器，")
+
+    def test_waits_long_enough_before_saying_it_is_gone(self):
+        # 量過一次寫完 16.1 秒感測器才出現。等得比那個短，會把「還沒出現」當成「不出現」
+        (self.dir / "bin/sleep").write_text('#!/bin/sh\necho "$1" >> "$FAKE_DIR/slept"\n')
+        self.accept()
+        slept = [float(s) for s in (self.dir / "slept").read_text().split()]
+        self.assertEqual(sum(s >= 30 for s in slept), 5, slept)
 
     def test_old_image_that_always_has_the_sensor(self):
         self.rejected("always", "EEPROM 是空的，沒有感測器", "換成別的名稱，感測器不見", "名稱後面多一個 2，也不認")
@@ -182,6 +192,11 @@ class AcceptStep10(unittest.TestCase):
 
     def test_refused_but_written_anyway(self):
         self.assertEqual(self.rejected("sneaky"), ["長度錯", "一區的 checksum 錯"])
+
+    def test_nothing_can_be_written(self):
+        # 第一次寫就失敗，也要印出整張表，才看得出是哪裡
+        self.assertIn("自己寫的產品名稱出現在 D-Bus", self.rejected("refuses", "名稱對，感測器出現"))
+        self.assertEqual(self.out.count("❌") + self.out.count("✅"), 11, self.out)
 
     def test_different_reaction_to_a_broken_one(self):
         # 教學頁寫了 BMC 碰到壞的會怎樣。上游改了的話，要紅，才知道文件過時

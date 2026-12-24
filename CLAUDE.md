@@ -61,7 +61,7 @@ tools/fru -o FILE BOARD_PRODUCT_NAME='Other'         # 產生 FRU，沒給的欄
 scripts/boot-bmc.sh -M ast2600-evb -e FILE IMAGE -- bash   # 開機後把 FILE 寫進 EEPROM。-e none 是留空，不給是這塊板子的
 python3 tests/test_fru.py                            # Step 10 的工具，約十秒
 python3 tests/test_accept_step10.py                  # Step 10 驗收腳本自己的測試，約一分鐘
-scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約五分鐘
+scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約七分鐘
 ```
 
 ## 慣例
@@ -94,6 +94,6 @@ scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約五�
 - 量時間時看中位數。最慢的那一次，BMC 到 `Ready` 後的頭一分鐘不算：有兩支 systemd 的服務會自己結束，那幾秒整台都很慢。
 - 板子的名稱寫在兩個地方：`tools/fru` 的 `IDENTITY` 和 `qemu-ast2600-evb.json` 的 `Probe`，要一起改，`tests/test_meta_learn.py` 會比。`Probe` 的內容是 regular expression，前後要有 `^` 和 `$`。
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。
-- 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 10 秒。BMC 還沒看完時，看起來也像沒有。
+- 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 30 秒。BMC 還沒看完時，看起來也像沒有。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
 - `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step10-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
