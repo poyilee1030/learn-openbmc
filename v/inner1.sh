@@ -33,7 +33,8 @@ cd ~/openbmc-lab/crash
 bmc 'cat /usr/bin/boot-counter' > from-bmc
 for f in from-bmc $D/usr/bin/boot-counter $D/usr/lib/debug/usr/bin/boot-counter.debug; do
     [ -e "$f" ] || continue
-    echo "$(stat -c %s "$f") bytes，$(readelf -n "$f" | grep -o 'Build ID.*')，$(readelf -SW "$f" | grep -c '\.debug_') 段除錯資訊"
+    readelf -n "$f" | grep -o 'Build ID.*'
+    echo "    $(stat -c %s "$f") bytes，除錯資訊 $(readelf -SW "$f" | grep -c '\.debug_') 段"
 done
 echo "@@EXIT $?"
 echo '@@BLOCK 6'

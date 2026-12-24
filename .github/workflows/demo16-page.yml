@@ -1,0 +1,30 @@
+name: demo16 page
+on:
+  push:
+    branches: [step-16-demo]
+    paths: [.github/workflows/demo16-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, accept]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: "step-16", path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: learn-board, run-id: "51668821886", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          grep -m1 'model name' /proc/cpuinfo
+          V=~/demo/v; tag() { sed 's/^/@V /'; }
+          case ${{ matrix.what }} in
+            page) bash $V/outer.sh 2>&1 < /dev/null | tag ;;
+            accept) sudo apt-get install -y -qq qemu-system-arm sshpass gdb-multiarch zstd > /dev/null; bash $V/accept.sh 2>&1 < /dev/null | tag ;;
+          esac
+# 1798151106

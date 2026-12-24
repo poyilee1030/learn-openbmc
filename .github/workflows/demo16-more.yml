@@ -1,0 +1,39 @@
+name: demo16 more
+on: {push: {branches: [step-16-demo], paths: [.github/workflows/demo16-more.yml]}}
+permissions: {}
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-16, path: repo, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: learn-board, run-id: "51668821886", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; ls -l image; mv image/* ~/openbmc-lab/build/
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass gdb gdb-multiarch zstd > /dev/null
+          cd repo; scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/learn-board-crash.static.mtd -- bash ../demo/v/facts.sh 2>&1 | sed 's/^/@V /'
+  regress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu], steps: ["15 8 9", "1", "7", "10 11", "12"]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: step-16, persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with: {name: learn-board, run-id: "51668821886", github-token: "${{ github.token }}", path: images}
+      - shell: bash
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          scripts/accept-step15.sh -s "${{ matrix.steps }}" "$Q" images
