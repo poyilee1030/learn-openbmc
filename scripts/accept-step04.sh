@@ -105,8 +105,12 @@ row "只改 D-Bus" "PowerRestorePolicy 改成 Restore，Redfish 說 $said" $?
 policy AlwaysOff
 
 # 4. 一次停掉一個 daemon，看那一頁回什麼、少了哪個欄位。預期的結果是 2026-12-23 實測的
-# 清單裡可能還有別的 daemon 管的韌體，所以問工具：bmcweb 問 Software.BMC.Updater 的是哪一個
-FIRMWARE=FirmwareInventory/$("$TRACE" -v | sed -n 's|.*/xyz/openbmc_project/software/\([A-Za-z0-9_]*\).*|\1|p' | head -n 1)
+# 韌體歸哪個 daemon 管，每塊板子不同，清單裡也可能有別的 daemon 管的，所以問工具：bmcweb 問了誰、問的是哪一個
+read -r UPDATER FIRMWARE < <("$TRACE" -v |
+    sed -n "s|.*get-property $O\.\([^ ]*\) /xyz/openbmc_project/software/\([A-Za-z0-9_]*\).*|\1 \2|p" | head -n 1)
+# 機殼的名稱也是。清單的第一個 @odata.id 是清單自己
+get /redfish/v1/Chassis
+BOARD=$(sed -n 's|.*"@odata.id": *"/redfish/v1/Chassis/\([^"]*\)".*|\1|p' <<< "$BODY" | head -n 1)
 ALL=$(awk '{printf "%s%s", sep, $2; sep=" "}' <<< "$SAID")
 echo "停掉一個 daemon 之後："
 echo
@@ -139,12 +143,12 @@ while read -r unit page code lost; do
     settle # 等它回來再停下一個，不然會算到下一個頭上
 done << END
 State.Host@0 Systems/system 200 Systems.PowerState
-State.Chassis@0 Chassis/chassis 200 Chassis.PowerState
+State.Chassis@0 Chassis/$BOARD 200 Chassis.PowerState
 State.BMC Managers/bmc 200 Managers.LastResetTime
 Settings Systems/system 500 Systems.PowerRestorePolicy
 User.Manager AccountService 500 all
 Network Managers/bmc/EthernetInterfaces/eth0 404 EthernetInterfaces.MACAddress
-Software.BMC.Updater UpdateService/$FIRMWARE 404 FirmwareInventory.Version
+$UPDATER UpdateService/FirmwareInventory/$FIRMWARE 404 FirmwareInventory.Version
 END
 echo
 [ $RESULT -eq 0 ] || echo "$SAID" >&2

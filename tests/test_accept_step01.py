@@ -45,6 +45,15 @@ class AcceptStep01(unittest.TestCase):
         self.assertEqual(self.out.count("✅"), 5)
         self.assertIn("Ready 1.5~1.5", self.out)
 
+    def test_kernel_is_broken_in_the_middle(self):
+        # 要落在 kernel 裡面，而且不能是開頭：開頭壞了，U-Boot 連格式都認不出來，就沒有檢查到 hash。
+        # Romulus 的 kernel 從 512 KiB 開始，AST2600 的兩塊板子從 1 MiB 開始，兩邊都有好幾 MB
+        self.image.write_bytes(b"\xa5" * (3 * 2**20))
+        self.assertEqual(self.run_script(), 0, self.err)
+        broken = (self.dir / "broken-kernel").read_bytes()
+        self.assertEqual(broken.count(0), 2**16)
+        self.assertEqual(broken[2 * 2**20:2 * 2**20 + 2**16], bytes(2**16))
+
     def test_both_qemu_versions_count_as_size_error(self):
         for version in ("8", "11"):
             with self.subTest(qemu=version):

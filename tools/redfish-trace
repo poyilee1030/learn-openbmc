@@ -6,7 +6,8 @@
 給一個路徑：拿那一頁，列出 bmcweb 為了它在 D-Bus 上問了誰、得到什麼
 --table：印出追蹤表（Markdown），不連線。docs/redfish-dbus.md 就是用它產生的
 
-只適合用在 Romulus 這一類的 OpenBMC：追蹤表寫的是 OpenBMC 內部的名稱，換一家的 BMC 就不同。
+只適合用在 OpenBMC：追蹤表寫的是它內部的名稱，換一家的 BMC 就不同。每塊板子不一定相同的只有兩個，都用問的：
+機殼叫什麼，和韌體歸哪一個 daemon 管。
 
 結束碼：0 = 每個欄位都相符，或那一頁有拿到
         1 = 有欄位不同，或 bmcweb 沒有去問追蹤表寫的地方
@@ -36,6 +37,7 @@ BMCWEB = "7a92009195313a4d73a78f04f9aba1711bf91093"  # 追蹤表的行號是這�
 X = "xyz.openbmc_project."  # OpenBMC 的 service 和 interface 都是這個開頭
 WEB = X + "bmcweb"  # bmcweb 自己在 D-Bus 上的名字
 FIRMWARE = "/redfish/v1/UpdateService/FirmwareInventory"
+CHASSIS = "/redfish/v1/Chassis"
 
 
 class NoAnswer(Exception):
@@ -86,6 +88,7 @@ class Field:
     rule: str  # 同一件事，寫給人看
     source: str  # bmcweb 的哪個檔案、哪一行提到這個 property
     line: int
+    others: tuple = ()  # 別的板子可能由這些 daemon 管，做的是同一件事
 
     @property
     def link(self):
@@ -97,7 +100,8 @@ FIELDS = [
     Field("Systems.PowerState", "/redfish/v1/Systems/system",
           X + "State.Host", "/xyz/openbmc_project/state/host0", X + "State.Host", "CurrentHostState",
           host_power, "狀態換成 On、Off、PoweringOn、PoweringOff", "redfish-core/lib/systems.hpp", 462),
-    Field("Chassis.PowerState", "/redfish/v1/Chassis/chassis",
+    # 機殼的名稱：Romulus 是 chassis，用 entity-manager 的板子由 JSON 取名
+    Field("Chassis.PowerState", CHASSIS + "/chassis",
           X + "State.Chassis", "/xyz/openbmc_project/state/chassis0", X + "State.Chassis", "CurrentPowerState",
           chassis_power, "同上", "redfish-core/lib/chassis.hpp", 219),
     Field("Managers.LastResetTime", "/redfish/v1/Managers/bmc",
@@ -115,7 +119,8 @@ FIELDS = [
           same, "不用換", "redfish-core/lib/ethernet.hpp", 245),
     Field("FirmwareInventory.Version", FIRMWARE + "/{id}",
           X + "Software.BMC.Updater", "/xyz/openbmc_project/software/{id}", X + "Software.Version", "Version",
-          same, "不用換", "redfish-core/lib/update_service.hpp", 1386),
+          # phosphor-software-manager 編的時候選了 software-update-dbus-interface，就由這一支管
+          same, "不用換", "redfish-core/lib/update_service.hpp", 1386, (X + "Software.Manager",)),
 ]
 
 
@@ -292,12 +297,11 @@ def answer_to(questions, field):
     return found
 
 
-def firmware_ids(redfish):
-    """清單裡每個韌體的編號。編號每個 image 不同，所以要用問的。"""
-    _, page = redfish.get(FIRMWARE)
+def member_ids(collection, page):
+    """清單裡每一項的編號或名稱。每個 image、每塊板子不同，所以要用問的。"""
     members = page.get("Members")
     links = [str(member.get("@odata.id")) for member in members if isinstance(member, dict)] if isinstance(members, list) else []
-    return [found[1] for found in (re.fullmatch(re.escape(FIRMWARE) + r"/(\w+)", link, re.A) for link in links) if found]
+    return [found[1] for found in (re.fullmatch(re.escape(collection) + r"/(\w+)", link, re.A) for link in links) if found]
 
 
 def print_verdict(verdict, field, said, notes):
@@ -308,7 +312,7 @@ def print_verdict(verdict, field, said, notes):
 
 def compare(redfish, shell, verbose):
     """比對追蹤表的每一列，回傳結束碼。"""
-    ids = firmware_ids(redfish)
+    ids = member_ids(FIRMWARE, redfish.get(FIRMWARE)[1])
     monitor = Monitor(shell)
     pages = {}
 
@@ -321,13 +325,15 @@ def compare(redfish, shell, verbose):
     fields = []
     for field in FIELDS:
         if "{id}" in field.page:
-            # 清單裡可能還有主機的韌體，是別的 daemon 管的。挑 bmcweb 真的去問這個 daemon 的那一個
-            choices = [replace(field, page=field.page.format(id=i), path=field.path.format(id=i)) for i in ids]
-            asked = [choice for choice in choices if answer_to(visit(choice.page)[2], choice) is not None]
-            field = (asked or choices or [field])[0]
+            choices = [replace(field, page=field.page.format(id=i), path=field.path.format(id=i), service=service)
+                       for i in ids for service in (field.service, *field.others)]
+        elif field.page.startswith(CHASSIS) and visit(field.page)[0] == 404:
+            choices = [replace(field, page=f"{CHASSIS}/{i}") for i in member_ids(CHASSIS, visit(CHASSIS)[1])]
         else:
-            visit(field.page)
-        fields.append(field)
+            choices = [field]
+        # 清單裡可能還有主機的韌體、別的板子。挑 bmcweb 真的為了它去問這個 daemon 的那一個
+        asked = [choice for choice in choices if answer_to(visit(choice.page)[2], choice) is not None]
+        fields.append((asked or choices or [field])[0])
     monitor.close()
 
     code = 0

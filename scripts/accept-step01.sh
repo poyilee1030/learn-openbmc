@@ -95,8 +95,9 @@ size=$(stat -c %s "$IMAGE")
 prepare() {
     head -c 1M "$IMAGE" > "$DIR/short.mtd" && # 下載到一半：大小不對
         truncate -s "$size" "$DIR/blank.mtd" && # 大小對，內容全是 0
-        cp "$IMAGE" "$DIR/kernel.mtd" && # 只弄壞 kernel：它從 512 KiB 開始，清掉 1 MiB 處的 64 KiB
-        dd if=/dev/zero of="$DIR/kernel.mtd" bs=64K seek=16 count=1 conv=notrunc status=none
+        # 只弄壞 kernel：Romulus 的從 512 KiB 開始，AST2600 的從 1 MiB 開始，清掉 2 MiB 處的 64 KiB，兩種都在中間
+        cp "$IMAGE" "$DIR/kernel.mtd" &&
+        dd if=/dev/zero of="$DIR/kernel.mtd" bs=64K seek=32 count=1 conv=notrunc status=none
 }
 prepare || { echo "準備不了壞掉的 image，磁碟滿了嗎？" >&2; exit 2; }
 
