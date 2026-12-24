@@ -7,6 +7,7 @@
 
 -d 是 scripts/build-image.sh -g 留下的除錯資訊，第一次會解開在旁邊，約需要 1 GB。解開的目錄也可以直接給。
 它要和 BMC 上的 image 是同一次編的。不是的話，gdb 照樣印得出檔名和行號，只是不對，所以會先比 build ID。
+AST2600 的 kernel 設定不把 build ID 放進 core，所以從 BMC 拿的時候，改看 BMC 上的執行檔。看手上的 dump 時沒辦法核對，會說一聲。
 從 BMC 拿的 dump 會留一份在 -d 的旁邊。剛當掉的話 BMC 還在收，約要半分鐘，最多等 -w 秒，預設 90。
 
 要先裝 gdb-multiarch、zstd，從 BMC 拿的話還有 sshpass。環境變數 GDB 可以換一個 gdb，BMC_PASSWORD 是 root 的密碼。
@@ -14,6 +15,7 @@
 結束碼：0 = 找到了，1 = 有 core，但看不出是自己的程式的哪一行，2 = 用法或環境有問題，或沒有 core
 """
 import argparse
+import itertools
 import json
 import lzma
 import os
@@ -105,7 +107,8 @@ class Core:
         start = min(start for start, _, _, name in maps if name == self.program)
         self.program = "/" + self.program.lstrip("/")
         try:
-            # kernel 會把每個執行檔的第一頁也放進 core，build ID 就在裡面
+            # kernel 可以把每個執行檔的第一頁也放進 core，build ID 就在裡面。
+            # 有沒有放看 CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS，OpenBMC 的 AST2600 是關的
             self.build_id = Elf(lambda where, size: self.memory(start + where, size)).build_id(0)
         except Problem:
             self.build_id = None
@@ -134,6 +137,14 @@ def run(*args, **options):
         raise Problem(f"找不到 {args[0]}，要裝哪些套件見 tools/crash-trace -h") from None
     except subprocess.CalledProcessError as error:
         raise Problem(f"{args[0]} 失敗了，結束碼 {error.returncode}") from None
+
+
+def build_id_of(program):
+    """執行檔的 build ID，program 是整個檔案的內容"""
+    try:
+        return Elf(lambda where, size: program[where:where + size]).build_id()
+    except (Problem, struct.error):
+        return None
 
 
 def debug_directory(path):
@@ -312,17 +323,17 @@ def main():
         program = root / core.program.lstrip("/")
         if not program.is_file():
             raise Problem(f"除錯資訊裡沒有 {core.program}，它不是這個 image 的")
-        with open(program, "rb") as file:
-            def read(where, size):
-                file.seek(where)
-                return file.read(size)
-            wanted = Elf(read).build_id()
-        if core.build_id is None or core.build_id != wanted:
+        wanted = build_id_of(program.read_bytes())
+        found = core.build_id
+        if found is None and not args.dump:
+            found = build_id_of(bmc(f"cat {shlex.quote(core.program)}"))
+        if found is not None and found != wanted:
             raise Problem(f"build ID 不同，除錯資訊和 BMC 上的 {core.program} 不是同一次編的，印出來的行號會是錯的\n"
-                          f"  core      {core.build_id or '讀不到'}\n  除錯資訊  {wanted or '讀不到'}")
+                          f"  當掉的    {found}\n  除錯資訊  {wanted or '沒有'}")
         name = signal.Signals(core.signal).name if core.signal in list(signal.Signals) else f"signal {core.signal}"
         print(f"core：{dump}")
-        print(f"程式：{core.program}，build ID {core.build_id[:12]}，和除錯資訊相同")
+        print(f"程式：{core.program}，" + (f"build ID {found[:12]}，和除錯資訊相同" if found else
+                                           "core 裡沒有 build ID，請自己確認除錯資訊是同一次編的，不然行號是錯的"))
         # 只有這兩種訊號的位址，才是程式想碰的那個位址
         print(f"原因：{name}" + (f"，想碰的位址是 {core.address:#x}" if name in ("SIGSEGV", "SIGBUS") and core.address is not None else ""),
               flush=True)
@@ -342,10 +353,9 @@ def main():
         print(f"沒有行號：backtrace 裡沒有一層是 {core.program} 自己的原始碼。除錯資訊可能不完整", file=sys.stderr)
         return 1
     print("\n自己的程式，從當掉的地方往回：")
-    for number, (place, full, line, function, near) in enumerate(frames):
-        # inline 的函式也各算一層，同一行就會出現好幾次。留最外面的那個名稱
-        if number + 1 < len(frames) and frames[number + 1][1:3] == [full, line]:
-            continue
+    # inline 的函式也各算一層，同一行就會連續出現好幾次。留最外面的那個名稱，但剛好在那一行的比附近的好
+    for _, same in itertools.groupby(frames, lambda frame: frame[1:3]):
+        place, full, line, function, near = min(reversed(list(same)), key=lambda frame: frame[4])
         source = source_of(root, place, full)
         shown = "/".join(source.relative_to(root / "usr/src/debug").parts[2:]) if source else place
         print(f"  {shown}:{line}  {function}" + ("（附近）" if near else ""))

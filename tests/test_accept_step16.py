@@ -15,12 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-crash.debug.tar.zst")
 
 # 假的 BMC。/var/lib 是真的目錄，驗收腳本的指令真的由 sh 執行。FAKE_BUG 是哪裡不對：
-#   nocrash   有 bug 的卻沒有當掉                   abort     當掉的原因不同
+#   nocrash   有 bug 的卻沒有當掉                   exited    結束了，但不是當掉
 #   dead      當掉之後沒有再啟動                    counted   當掉之後次數不對
 #   sick      有服務失敗                            down      一直連不上
 #   line      gdb 指到別的行                        caller    看不到是哪一個 callback
+#   unchecked 沒有核對過除錯資訊
 #   nolines   gdb 看不出是哪一行                    program   看到的是別的程式的 core
-#   library   最上面那一層不是自己的檔案             stays     core 留在原來的地方
+#   stays     core 留在原來的地方
 #   nolimit   一直都能再啟動                        stuck     reset-failed 之後還是起不來
 #   hostok    管主機狀態的程式沒有當掉              hostline  它的 backtrace 沒有行號
 #   hostold   看到的還是上一次的 core               hostsignal  它當掉的原因不同
@@ -72,7 +73,7 @@ elif tool == "busctl":
 elif tool == "journalctl":
     if read("boot-counter.crashes") != "0":
         print("Started Counts how many times this BMC has booted.")
-        print("boot-counter.service: Main process exited, code=dumped, status=" + ("6/ABRT" if bug == "abort" else "11/SEGV"))
+        print("boot-counter.service: Main process exited, code=" + ("exited, status=1/FAILURE" if bug == "exited" else "dumped, status=11/SEGV"))
 elif tool == "coredumpctl":
     if bug == "other":
         print("Thu 2026-12-24 21:22:05 UTC 227 0 0 SIGSEGV missing /usr/bin/bmcweb -")
@@ -119,19 +120,17 @@ elif tool == "crash-trace":
         print("core：images/obmcdump_1_2.tar.xz")
         sys.exit(1)
     name = "/usr/libexec/phosphor-state-manager/phosphor-host-state-manager" if host or bug == "program" else "/usr/bin/boot-counter"
-    print(f"core：images/obmcdump_1_2.tar.xz\n程式：{name}，build ID 123456789abc，和除錯資訊相同")
+    print(f"core：images/obmcdump_1_2.tar.xz\n程式：{name}，" + ("core 裡沒有 build ID" if bug == "unchecked" and not host else "build ID 123456789abc，和除錯資訊相同"))
     print("原因：SIGABRT" if host and bug != "hostsignal" else "原因：SIGSEGV，想碰的位址是 0x4e9")
     print("\ngdb 的 backtrace：\n#0  x () at counter.cpp:1\n\n自己的程式，從當掉的地方往回：")
     if host:
         print("  " + ("other.cpp" if bug == "hostfile" else "host_state_manager.cpp") + ":161  phosphor::state::manager::Host::"
               + ("other" if bug == "hostcall" else "executeTransition") + "\n      throw;")
     else:
-        if bug == "library":
-            print("  src/other.cpp:3  something")
         print("  src/counter.cpp:80  bootcounter::Counter::save\n      if (damaged)")
-        print(f"  src/counter.cpp:{int(use) + (bug == 'line')}  bootcounter::Counter::Retry::run\n      counter.save(counter.state);")
+        print(f"  src/counter.cpp:{use}  bootcounter::Counter::Retry::run\n      counter.save(counter.state);")
         if bug != "caller":
-            print(f"  src/counter.cpp:{callback}  operator()\n      counter.later(wait, [this] {{ run(); }});")
+            print(f"  src/counter.cpp:{int(callback) + (bug == 'line')}  bootcounter::Counter::Retry::schedule()::{{lambda()#1}}::operator()() const\n      counter.later(wait, [this] {{ run(); }});")
         print("  src/main.cpp:188  main\n      loop.run(bus);")
 else:
     with open(here / "boots", "a") as log:
@@ -161,7 +160,7 @@ BAD = ["等著再存的時候呼叫 Reset", "當掉之後，從外面看", "gdb 
 GOOD = ["修好的，同樣的步驟", "存不進去，之後又可以了", "修好的，這次開機", "沒有 bug 的 image"]
 RED = {
     "nocrash": [BAD[0]],
-    "abort": [BAD[0]],
+    "exited": [BAD[0]],
     "dead": [BAD[1], BAD[4]],
     "counted": [BAD[1]],
     "sick": [BAD[1], GOOD[2]],
@@ -169,7 +168,7 @@ RED = {
     "caller": [BAD[2]],
     "nolines": [BAD[2]],
     "program": [BAD[2]],
-    "library": [BAD[2]],
+    "unchecked": [BAD[2]],
     "stays": [BAD[3]],
     "nolimit": [BAD[4]],
     "stuck": [BAD[4]],

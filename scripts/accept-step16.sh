@@ -60,13 +60,14 @@ trace() { # trace：最後一次當掉的，gdb 怎麼說。放在 $DIR/trace
 ours() { sed -n '/^自己的程式/,$s/^  \([^ ].*\)/\1/p' "$DIR/trace"; }
 
 with_the_bug() {
-    local a b code callback use up before
+    local a b code callback up before
 
     # --- 當掉 ---
     block "$RESET" >&2 && restarted $SERVICE
     code=$?
     a=$(bmc "journalctl -b -o cat -u $SERVICE" | sed -n 's/.*Main process exited, \(code=dumped, .*\)/\1/p' | head -n 1)
-    [ $code -eq 0 ] && [ "$a" = "code=dumped, status=11/SEGV" ]
+    # 碰到還回去的記憶體之後會怎樣，看那裡剛好是什麼：多半是 SEGV，也可能丟出沒有人接的例外，變成 ABRT
+    [ $code -eq 0 ] && [[ $a = "code=dumped, status=11/SEGV" || $a = "code=dumped, status=6/ABRT" ]]
     code=$?
     row "等著再存的時候呼叫 Reset" "${a:-沒有當掉}" $code
 
@@ -79,12 +80,12 @@ with_the_bug() {
     row "當掉之後，從外面看" "服務是 $up，Count 是 $a，失敗的服務：${b:-沒有}" $code
 
     # --- gdb 指到哪裡。答案從原始碼找，不寫死行號 ---
+    # 最後停在哪一行每次可能不同，但一定是從這個 callback 進去的，寫錯的也是它
     trace
     code=$?
-    use=$(line 'counter.save(counter.state);')
     callback=$(line '[this] { run(); }')
-    [ $code -eq 0 ] && [ -n "$use" ] && [ -n "$callback" ] && grep -q '^程式：/usr/bin/boot-counter，' "$DIR/trace" &&
-        [[ $(ours | head -n 1) = src/counter.cpp:* ]] && ours | grep -q "^src/counter.cpp:$use " && ours | grep -q "^src/counter.cpp:$callback "
+    [ $code -eq 0 ] && [ -n "$callback" ] && grep -q '^程式：/usr/bin/boot-counter，.*和除錯資訊相同' "$DIR/trace" &&
+        ours | grep -q "^src/counter.cpp:$callback .*lambda"
     code=$?
     row "gdb 指到的檔案和行號" "$(ours | cut -d' ' -f1 | uniq | awk '{ printf "%s%s", (NR > 1 ? " ← " : ""), $0 }')；出錯的 callback 在第 ${callback:-？} 行" $code
 

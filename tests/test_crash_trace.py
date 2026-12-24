@@ -126,6 +126,10 @@ class CrashTrace(unittest.TestCase):
             # 在 BMC 上，它就在 /usr/bin。把前面的目錄換成一樣長的斜線，好幾個斜線和一個是同一個意思
             core.write_bytes(core.read_bytes().replace(bytes(cls.root), b"/" * len(bytes(cls.root))))
             cls.cores[name] = core
+        # AST2600 的 kernel 不把執行檔的第一頁放進 core，所以裡面沒有 build ID。把每個檔頭都擦掉就一樣了
+        cls.bare = cls.dir / "core.bare"
+        data = cls.cores["segv"].read_bytes()
+        cls.bare.write_bytes(data[:4] + data[4:].replace(b"\x7fELF", bytes(4)))
         shutil.rmtree(cls.dir / "work")  # 函式庫只剩除錯資訊裡的那一份。這台電腦上的不能拿來用
         os.utime(cls.root, (0, 0))  # bitbake 把時間都寫成固定的
         cls.tar = cls.dir / "crash.debug.tar.zst"
@@ -256,7 +260,7 @@ class CrashTrace(unittest.TestCase):
 [ "$FAKE_DOWN" != 1 ] || {{ echo "Connection refused" >&2; exit 255; }}
 for last; do :; done
 case "$FAKE_HALF$last" in 1cat*) [ -e {self.tmp}/half ] || {{ touch {self.tmp}/half; exec head -c 2000 {store}/1/*; }} ;; esac
-sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g; s|/var/lib/systemd/coredump/|{self.tmp}/coredump/|g')"
+sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g; s|/var/lib/systemd/coredump/|{self.tmp}/coredump/|g; s|/usr/bin/sensor-daemon|{self.tmp}/on-the-bmc|g')"
 """,
                  "journalctl": f"""#!/bin/sh
 case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
@@ -282,6 +286,20 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
         self.assertTrue(kept.exists(), "BMC 關掉就沒有了，要留一份")
         kept.unlink()
         self.assertEqual(list(self.tar.parent.glob("obmcdump_*")), [], "看過不要的不用留")
+
+    def test_core_without_build_id(self):
+        # 從 BMC 拿的時候，看 BMC 上的執行檔。手上的 dump 沒有東西可以比，照樣做，但要說清楚
+        self.assertEqual(self.trace("-d", self.tar, self.dump(self.bare)), 0, self.out + self.err)
+        self.assertIn("core 裡沒有 build ID", self.out)
+        self.assertEqual(int(self.ours()[0][1]), line_of["the crash"])
+        env = self.bmc(self.dump(self.bare).rename(self.tmp / "1"), last="core.sensor-daemon.0.123.45.678.zst")
+        shutil.copy(self.root / "usr/bin/sensor-daemon", self.tmp / "on-the-bmc")
+        self.assertEqual(self.trace("-d", self.tar, **env), 0, self.out + self.err)
+        self.assertIn("和除錯資訊相同", self.out)
+        shutil.copy(self.other / "usr/bin/sensor-daemon", self.tmp / "on-the-bmc")
+        self.assertEqual(self.trace("-d", self.tar, **env), 2, self.out)
+        self.assertIn("build ID 不同", self.err)
+        (self.tar.parent / "obmcdump_1_1766600001.tar.xz").unlink()
 
     def test_does_not_take_an_older_crash_while_the_bmc_is_still_collecting(self):
         env = self.bmc(self.dumps()[0], last="core.sensor-daemon.0.123.45.678.zst")
