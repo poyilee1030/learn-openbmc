@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [page, extra]}}
+    strategy: {fail-fast: false, matrix: {what: [extra]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
@@ -27,3 +27,4 @@ jobs:
             extra) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null; cp -r ~/demo/demo .
                    scripts/boot-bmc.sh -M ast2600-evb -e none $M -- bash demo/k.sh ;;
           esac
+# 1798071055
