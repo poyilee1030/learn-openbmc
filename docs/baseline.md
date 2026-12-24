@@ -1302,3 +1302,105 @@ EPYC 7763。`evb-ast2600` 在這個分支上還沒有快取，只接得到 Romul
 | `8-004d` 在，就是 device tree 有寫 | 也可能是 dbus-sensors 加的。看有沒有 `of_node` |
 | 只改 device tree，kernel 的程式應該完全相同 | 差了 71 個 byte，全部是時間和 build ID |
 | `delete_device` 失敗就是拿不掉 | 斷線也是失敗。要由 BMC 自己說「不收」，才算試過 |
+
+## Step 14：I2C 溫度感測器驅動
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 13 相同。kernel 是 6.18.68（`5127917e`） |
+| machine | `evb-ast2600`，和 Step 8 相同 |
+| `evb-learn` | 用內建的 `lm75`，SHA-256 `a525ae4ae41152ae8ff0e9f8236aba7ba99a7590fc61359506e6a99f3071f54b`。和 Step 13 的不同：kernel 打開了 module，根目錄多了驅動 |
+| `evb-learn-lm75` | 只差 device tree 的型號，SHA-256 `d1ce6e9fcbd5abf27190719dafac93f20678b05f25747b23f49dfbc104bec257` |
+
+兩個 image 是[同一次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51603935178)編的，用同一把私鑰簽，留到 2027-03-24。
+
+### 編譯時間
+
+Xeon Platinum 8573C。這個分支原本什麼快取都沒有，前面幾次沒編完，先存了一部分；nodejs 和 rust 這些工具是拿 Step 6 編好的：
+
+| image | 花多久 | 多用多少硬碟 |
+| --- | --- | --- |
+| `evb-learn` | 44 分鐘，3404 個 task 裡有 3175 個來自快取 | 6 GB |
+| `evb-learn-lm75`，接著編 | 26 分鐘 | 17 GB |
+
+- **什麼快取都沒有時編不完：** 從零開始要跑 6,569 個 task，170 分鐘的時限不夠，兩次都停在一半。時限改成 250 分鐘，停下來時會先存好，再跑一次接著編。
+- **`fitImage`：** 5,696,652 byte，kernel 那一區有 9 MB。唯讀的根目錄 27,758,592 byte。驅動本身 7,372 byte。
+
+### 驗收
+
+`scripts/accept-step14.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51616513561)，每次開機三次，約八分鐘。「官方」是 Jenkins 的 11.0.2，`Ubuntu` 是 8.2.2：
+
+| 檢查 | 官方 QEMU | Ubuntu 的 QEMU | 符合 |
+| --- | --- | --- | --- |
+| checkpatch.pl 沒有 error | learn-lm75.c：total: 0 errors, 0 warnings, 185 lines checked；convert.h：total: 0 errors, 0 warnings, 48 lines checked | 相同 | ✅ ✅ |
+| 對照組用的是內建的驅動 | lm75 national,lm75 | 相同 | ✅ ✅ |
+| 內建的，十個溫度都往下捨去到 0.5 度 | -128 -55 -10.5 -0.5 0 0 25 42 85.5 127.5 | 相同 | ✅ ✅ |
+| 開機就用自己的驅動，沒有人動手 | learn-lm75 poyilee1030,learn-lm75 | 相同 | ✅ ✅ |
+| 十個溫度，和內建的相同 | 10 個相同 | 相同 | ✅ ✅ |
+| 寫上下限，和內建的相同 | 寫 80250 -10250 200000 -200000，兩個檔案都讀回 80500 -10500 125000 -55000 | 相同 | ✅ ✅ |
+| 卸載之後，裝置還在，讀不到溫度 | 驅動是 none | 相同 | ✅ ✅ |
+| 再載入就回來了 | 驅動是 learn-lm75 | 相同 | ✅ ✅ |
+| Step 8 的驗收，一個字不改 | 10 項符合，0 項不符合 | 相同 | ✅ ✅ |
+| 每一次開機都順利 | 都到了 Ready，沒有服務失敗 | 相同 | ✅ ✅ |
+
+十個溫度，兩種 QEMU 讀到的完全相同：
+
+| 設成 | 內建的 lm75 | 自己的 | 相同 |
+| --- | --- | --- | --- |
+| -128 | -128 | -128 | ✅ |
+| -55 | -55 | -55 | ✅ |
+| -10.3 | -10.5 | -10.5 | ✅ |
+| -0.1 | -0.5 | -0.5 | ✅ |
+| 0 | 0 | 0 | ✅ |
+| 0.4 | 0 | 0 | ✅ |
+| 25 | 25 | 25 | ✅ |
+| 42.3 | 42 | 42 | ✅ |
+| 85.7 | 85.5 | 85.5 | ✅ |
+| 127.9 | 127.5 | 127.5 | ✅ |
+
+- **比到多細：** ROADMAP 只說「相同」。這裡要求兩邊印出來的數字一字不差，而且都是往下捨去到 0.5 度的那一格，兩邊錯得一樣不算。
+- **為什麼沒有碰到 `05aaac8746c5` 那個 bug：** 它只影響 12 bit 的型號。這裡兩邊都是 9 bit，不需要先寫 `update_interval`。
+- **換算另外在電腦上比過：** 暫存器的 65,536 種值、-130 到 130 度的每一個千分之一度，都和從 `lm75.c` 抄來的算法相同。
+- **`checkpatch.pl`：** 用 kernel 6.18.68 的，也沒有 warning。加上 `--strict` 會說中文註解那幾行超過 100 欄，因為它算的是 byte。
+
+### 打開 module 之後，其他東西有沒有變
+
+新的 `evb-learn` 再跑一次 Step 8 到 12 的驗收，[全部通過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51616520058)。Romulus 的 image 和 Step 11 的[每個 byte 都相同](https://github.com/poyilee1030/learn-openbmc/actions/runs/51603941255)（SHA-256 開頭都是 `200bef8b`），因為設定只給 `evb-ast2600`。
+
+〔TIME〕
+
+### 其他行為
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 看驅動什麼時候載入 | kernel 的第 23.8 秒，讀溫度的 `hwmontempsensor` 第 36.9 秒才啟動。沒有人保證這個順序，慢過頭的話，要重新啟動那個服務才看得到感測器 |
+| 刪掉 `80-learn-modprobe.rules` 再開機 | 裝置在，沒有驅動，Redfish 回 404。沒有服務失敗，也沒有錯誤訊息。之後手動 `modprobe`，Redfish 還是 404 |
+| `rmmod` 之後看 Redfish | 感測器還在，`Reading` 是 `null`，D-Bus 是 `nan` |
+| 再 `modprobe` | sysfs 馬上讀得到，Redfish 還是 `null`，要重新啟動 `hwmontempsensor` |
+| 沒有驅動時把晶片設成休眠，再載入 | 設定暫存器從 `0x01` 變回 `0x00` |
+| 在沒有晶片的 `0x4e` 加一個裝置 | probe 失敗，dmesg 說 `error -ENXIO: the chip does not answer`，沒有 hwmon。內建的在 Step 13 是一行都沒有 |
+| 對 `temp1_max` 寫 `abc` | `Invalid argument`，暫存器沒變 |
+| 寫 `temp1_input` | `Permission denied`，root 也一樣 |
+| device tree 寫 `poyilee1030,lm75` | 被內建的 `lm75` 拿走，溫度讀得到，沒有任何警告。手動載入自己的驅動也搶不回來 |
+| 把編給 x86 的 `.ko` 放進 BMC | `Invalid module format`，dmesg 說 `Invalid architecture in ELF header: 62` |
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的 LM75。QEMU 的晶片不用時間量溫度，也不會偶爾沒有回應。
+- 休眠時讀到的是不是舊的溫度。QEMU 收下休眠的設定，讀數卻不受影響，所以只確認過 probe 會把它清掉。
+- 晶片的警告腳位。上下限寫得進去、讀得回來，腳位有沒有動沒有看。
+- 12 bit 的型號。這支驅動不支援。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 把 `.ko` 裝進 image 就會自動載入 | OpenBMC 的 kernel 關掉了 module，systemd 也沒有 `kmod`。兩個都要補 |
+| 廠商寫自己的，型號就可以叫 `lm75` | I2C 配對時也會只比逗號後面，內建的驅動先拿走了，沒有錯誤訊息 |
+| 載入了驅動，感測器就會出現 | 讀溫度的服務只在啟動時找一次。晚到的驅動，要重新啟動它 |
+| 「kernel 拒絕這個 `.ko`」就是版本不合 | 也可能是 CPU 不對。`insmod` 兩種都說同一句，`dmesg` 才分得出來 |

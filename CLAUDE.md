@@ -74,6 +74,11 @@ scripts/build-image.sh -D no-lm75 DIR                # 先套 image/evb-no-lm75.
 tools/sensor-path --sysfs 42.3                       # 只看到 kernel 為止。晶片設成 12 bit 的話加 --step 0.0625
 python3 tests/test_accept_step13.py                  # Step 13 驗收腳本自己的測試，約半分鐘
 scripts/accept-step13.sh qemu-system-arm LEARN NO_LM75 TMP105   # Step 13 驗收，約十分鐘，三個 image 是 -E、-D no-lm75、-D tmp105 編的
+python3 tests/test_learn_lm75.py                     # Step 14 的驅動：溫度換算和各個檔案裡的名稱，不用 kernel，約一秒
+make -C learn-lm75                                   # 用這台電腦的 kernel 編，只看編不編得過。要有 linux-headers
+scripts/build-image.sh -D learn-lm75 DIR             # 用自己的驅動的 evb-ast2600
+python3 tests/test_accept_step14.py                  # Step 14 驗收腳本自己的測試，約十秒
+scripts/accept-step14.sh qemu-system-arm LEARN LEARN_LM75   # Step 14 驗收，約十分鐘，兩個 image 是 -E、-D learn-lm75 編的
 ```
 
 ## 慣例
@@ -101,6 +106,9 @@ scripts/accept-step13.sh qemu-system-arm LEARN NO_LM75 TMP105   # Step 13 驗收
 - 比溫度時用往下捨去到那一格的值，不要用「差不到一度」。`evb-learn` 是 0.5 度一格。一格多大看晶片設成幾 bit，不能只看型號：kernel 6.18.68 的 lm75 驅動認得 12 bit 的型號，卻沒有把設定寫進晶片，要再寫一次 hwmon 的 `update_interval`（220 是 12 bit）才會變成 0.0625 度。
 - 測「kernel 沒有這個 I2C 裝置」時要加 `-e none`，不然 dbus-sensors 會照 JSON 自己加回來。看 `/sys/bus/i2c/devices/8-004d` 裡有沒有 `of_node`，就知道是不是 device tree 加的。沒有的話，dbus-sensors 每次啟動都會拿掉重加，手動寫進晶片的設定也跟著不見。
 - 改 kernel 的 patch 放在 `image/evb-名稱.patch`，`-D 名稱` 會用。它們是練習用的，不放進 `meta-learn`，不然 `evb-learn` 會跟著變，前幾步的驗收就不對了。
+- 改了 `learn-lm75/`，和 `boot-counter/` 一樣要先 commit、push，再換 recipe 的 `SRCREV`，`tests/test_learn_lm75.py` 會抓。kernel 的程式照 kernel 的寫法，用 `checkpatch.pl` 檢查，不用 `clang-format`。
+- 自己的 I2C 驅動，型號不能和內建的同名：`compatible` 逗號後面的字也會拿去配對，`xxx,lm75` 會被內建的 `lm75` 拿走，沒有錯誤訊息。
+- `evb-ast2600` 的 kernel 可以載入 module，是 `meta-learn` 打開的，Romulus 的還是不行。OpenBMC 的 systemd 沒有 `kmod`，靠 `80-learn-modprobe.rules` 自動載入 I2C 的驅動，別種裝置的不會。
 - BMC 上的服務，30 秒內第三次啟動會被 systemd 拒絕。測試裡連續重新啟動時，先 `systemctl reset-failed`。
 - JSON 的門檻一定要寫 `Hysteresis`，同一個 `Severity` 加 `Direction` 只能有一個。重複的話，讀溫度的服務會當掉，所有溫度感測器都不見。
 - entity-manager 放上 D-Bus 的清單，裡面的數字一律是小數，`Severity` 也是 `0.0`。
@@ -111,7 +119,7 @@ scripts/accept-step13.sh qemu-system-arm LEARN NO_LM75 TMP105   # Step 13 驗收
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。
 - 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 30 秒。BMC 還沒看完時，看起來也像沒有。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml` 和 `step14-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
 - 改 bmcweb 的 patch：在 `scripts/test-bmcweb.sh` 的目錄裡改，再跑一次測試，它不會蓋掉你改的。過了就 `git commit --amend`，用 `git format-patch -1` 換掉 `meta-learn` 裡的那一份。要留著 `Upstream-Status:` 那一行。
 - Redfish 自訂的欄位放在 `Oem.poyilee1030_github_io`，不碰 `Oem.OpenBmc`。名稱、`@odata.type`、JSON schema 和 CSDL 要一起改，`tests/test_meta_learn.py` 會比。
 - bmcweb 的 callback 一律把 `asyncResp` 複製進去（`std::bind_front` 或 `[asyncResp]`），不能寫 `[&asyncResp]`：編得過，沒有警告，D-Bus 回答時才當掉。

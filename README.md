@@ -24,7 +24,8 @@
 | 11 在 bmcweb 加一個欄位 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只是自己的 image 裡有，上游不收自訂的欄位。沒有用官方的 Redfish 檢查工具驗過 |
 | 12 開機流程時間軸 | 完成。用 Step 11 的 image，在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。比例是 QEMU 的，真的板子會不同。只找出慢在哪裡，沒有改快 |
 | 13 改 device tree | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。改的是別人的評估板，自己的板子在 Step 15 |
-| 14 到 18 | 還沒開始 |
+| 14 I2C 溫度感測器驅動 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。晶片是 QEMU 模擬的，沒有在真的 LM75 上試過 |
+| 15 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -232,3 +233,15 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-no-lm75.static.mtd --
 ```
 
 溫度還是讀得到：dbus-sensors 發現 kernel 沒有這個裝置，就照 JSON 寫的型號自己加了一個。加上 `-e none`，讓它不認得這塊板子，裝置才真的不見。
+
+## 用自己寫的驅動讀溫度
+
+`learn-lm75/` 是自己寫的 hwmon 驅動，做成 module 放進 image。`-D learn-lm75` 編出來的 image，device tree 指定用它，不用 kernel 內建的 `lm75`。不想自己編，就從 [Actions 的 Step 14 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step14-build.yml) 下載 `evb-driver`：
+
+```bash
+python3 tests/test_learn_lm75.py       # 溫度換算，在電腦上測，不用開 BMC
+scripts/build-image.sh -D learn-lm75 ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn-lm75.static.mtd -- tools/sensor-path 42.3
+```
+
+讀到的和內建的驅動一樣，四層都是 42 度。
