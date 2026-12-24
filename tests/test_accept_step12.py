@@ -21,9 +21,10 @@ ROOT = Path(__file__).resolve().parent.parent
 # FAKE_BUG 是「第幾次:哪裡不對」，第幾次是 all 就每一次都是：
 #   no-kernel   console 少了 kernel 那一行       late-systemd  systemd 的前兩行沒有出現
 #   login       說的登入提示晚 1.5 秒           early-ready   說 Ready 的時候，BMC 其實還沒到
-#   late-ready  Ready 之後 20 秒才問到          no-boot       沒開起來
+#   late-ready  Ready 之後 22 秒才問到          no-boot       沒開起來
 #   leftover    都做完了，QEMU 卻關不掉
 #   busy-port   環境有問題                    still-slow    第二次開機沒有比較快
+#   lucky       第一次開機就比第二次還快
 BOOT = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys, time
 from pathlib import Path
@@ -40,9 +41,11 @@ if bug == "no-boot":
     sys.exit(1)
 image = Path(sys.argv[sys.argv.index("--") - 1])
 if "-k" in sys.argv: # flash 會留著：第二次開機比較快
-    if image.read_text() == "used" and bug != "still-slow":
-        os.environ["FAKE_EARLY"] = "10"
+    if image.read_text() == "used":
+        os.environ["FAKE_EARLY"] = "-1" if bug == "still-slow" else "10"
     image.write_text("used")
+if bug == "lucky":
+    os.environ["FAKE_EARLY"] = "11"
 log = Path(os.environ["FAKE_LOG"]).read_bytes()
 start = time.time() - 70
 log = re.sub(rb"^# .*", b"# 0 = %.3f" % start, log)
@@ -55,7 +58,7 @@ os.environ |= {"BMC_CONSOLE": str(here / "console"), "FAKE_START": str(start), "
 print("QEMU: QEMU emulator version 0.0.0 (fake)")
 print("SHA-256: 0")
 print("login:", 56.9 if bug == "login" else 55.4, "秒")
-print("Ready:", {"early-ready": 60.0, "late-ready": 88.0}.get(bug, 69.8), "秒")
+print("Ready:", {"early-ready": 60.0, "late-ready": 90.0, "lucky": 58.0}.get(bug, 69.8), "秒")
 print("multi-user: 51.6 秒", flush=True)
 failed = subprocess.run(sys.argv[sys.argv.index("--") + 1:]).returncode
 sys.exit(1 if failed or bug == "leftover" else 0)
@@ -166,6 +169,10 @@ class AcceptStep12(unittest.TestCase):
     def test_second_boot_that_is_not_faster(self):
         self.assertEqual(self.accept(bug="3:still-slow"), 1)
         self.assert_only("同一份 flash 再開一次比較快")
+
+    def test_one_lucky_first_boot(self):
+        # 真的遇過：五次第一次開機裡，有一次只比第二次開機慢 0.4 秒
+        self.assertEqual(self.accept(bug="1:lucky"), 0, self.out + self.err)
 
     def test_boot_that_fails(self):
         for which in ("1", "3"):
