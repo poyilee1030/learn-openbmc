@@ -221,7 +221,7 @@ def last_crash(keep, wait):
             break
         time.sleep(3)
     if not wanted:
-        raise Problem("BMC 上沒有 core。只有當掉才會留下，正常結束的不會")
+        raise Problem("BMC 上沒有 core。只有當掉才會留下，正常結束的不會。剛剛才當掉的話，等十幾秒再試一次")
     # dump 有大小限制，core 太大的話放不進去，會留在原來的地方
     data = bmc(f"cat {CORES}/{shlex.quote(wanted)} 2> /dev/null")
     if not data:
