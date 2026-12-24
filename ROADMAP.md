@@ -558,7 +558,7 @@ $BMC ls /sys/bus/i2c/devices
 $BMC i2cdetect -y 8
 ```
 
-**結果：** 〔結果〕數據在 [docs/baseline.md](docs/baseline.md#step-13改-device-tree)，教學頁是 [docs/step13.html](docs/step13.html)。
+**結果：** 刪掉節點，`8-004d` 就不見；手動或由 dbus-sensors 加回來的，沒有 `of_node`，看得出不是 device tree 說的。兩種 QEMU 都一樣。換成 12 bit 的型號，溫度還是 0.5 度一格，是 kernel 驅動的 bug，繞過之後是 0.0625 度。數據在 [docs/baseline.md](docs/baseline.md#step-13改-device-tree)，教學頁是 [docs/step13.html](docs/step13.html)。
 
 ---
 
@@ -795,6 +795,10 @@ $BMC i2cdetect -y 8
 | 2026-12-24 | 每一段的時間從外面量，不用 BMC 的 log | SPL 和 U-Boot 印的字沒有時間，kernel 的時鐘從它醒來才開始走，而且在這個 QEMU 裡走得比外面慢 |
 | 2026-12-24 | 「和 Step 8 相符」定為同一次開機裡，各段加起來和 `boot-bmc.sh` 看到登入提示的時間差 1 秒以內 | Step 8 的秒數就是 `boot-bmc.sh` 量的，但秒數跟著 CPU 走，GitHub 每次給的機器不同，直接比兩次會時好時壞。碰到同一種 CPU 時另外比過，也相符 |
 | 2026-12-24 | `systemd-analyze` 在電腦上執行，不裝進 image | 多裝一支程式就要重編 image，之前量的基準值也不能再比 |
+| 2026-12-24 | 移走 Step 8 的 JSON，改成 EEPROM 留空（`-e none`） | 效果一樣，entity-manager 不認得板子就不會用它。不用改 image，也不用在 BMC 上搬檔案，那裡的 `mv` 還會失敗（`Invalid argument`） |
+| 2026-12-24 | 練習用的 device tree patch 放在 `image/`，用 `-D 名稱` 才套，不放進 `meta-learn` | 它們故意把別人的板子寫錯。放進 layer 的話，`evb-learn` 會跟著變，前幾步的驗收就不對了 |
+| 2026-12-24 | 不自己改 lm75 驅動，驗收分成「只換型號」和「寫過 `update_interval`」 | 原本定的標準是換了型號就變成 0.0625 度一格，量了才知道驅動有 bug。這一步要改的是 device tree，kernel 的修正上游已經有了，列在後續清單 |
+| 2026-12-24 | 驗收也檢查「只換型號，還是 0.5 度一格」 | 教學頁寫了這個 bug。kernel 拿到修正時會紅，才知道文件過時 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -832,7 +836,7 @@ $BMC i2cdetect -y 8
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [ ] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現）
-- [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要約四十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
+- [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要四十到七十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
 - [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）

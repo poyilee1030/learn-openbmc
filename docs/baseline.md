@@ -1161,3 +1161,144 @@ Step 1 和 Step 7 留下的問題。
 | 慢的那幾次 SSH 金鑰也慢，所以是它造成的 | 只對了一半。刪掉金鑰再開一次才分得出來：它讓時間忽快忽慢，固定慢的那一段主要是 `/etc` |
 | 第二次開機不用產生金鑰，那支服務一定很快 | 還是要 5 到 9 秒，幾乎都在排隊等 CPU |
 | 登入提示一定比 `Ready` 早 | 第二次開機時可能反過來，工具本來印出「之後 −1.40 秒」 |
+
+## Step 13：改 device tree
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 12 相同。kernel 是 6.18.68（`5127917e`），dbus-sensors 是 `9cbe163` |
+| machine | `evb-ast2600`，和 Step 8 相同 |
+| `evb-learn` | 沒有改 device tree，SHA-256 `3b63e176a74d0960ec48fbbae576403122b51da81af97284ec81a0915088b102` |
+| `evb-no-lm75` | device tree 沒有 `lm75@4d`，SHA-256 `213277026940fb2ad574c494b3ca14885938b066f16b9dd689c4298d16bb09b9` |
+| `evb-tmp105` | `compatible` 是 `ti,tmp105`，SHA-256 `246d49fb58d08df52eaf92b6eafd9eff3b44847ba9af7b48c5c67c4f6699e4a7` |
+
+三個 image 是[同一次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51519377500)編的，用同一把私鑰簽，留到 2027-03-24。
+
+### 編譯時間
+
+EPYC 7763。`evb-ast2600` 在這個分支上還沒有快取，只接得到 Romulus 的：
+
+| image | 花多久 | 多用多少硬碟 |
+| --- | --- | --- |
+| `evb-learn` | 69 分鐘，3382 個 task 裡有 2981 個來自快取 | 16 GB |
+| `evb-no-lm75`，接著編 | 12 分鐘 | 不到 1 GB |
+| `evb-tmp105`，接著編 | 18 分鐘 | 9 GB |
+
+自己用 `devtool` 改（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51520500428)）：
+
+| 做什麼 | 花多久 |
+| --- | --- |
+| `devtool modify linux-aspeed` | 78 秒，原始碼 1.7 GB |
+| 第一次 `devtool build` | 6 分 16 秒 |
+| 只改 device tree 再 `devtool build` | 27 秒 |
+| `devtool reset -r` | 24 秒，不留東西 |
+
+### 三個 image 差在哪裡
+
+拆開來比（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51535371858)）：
+
+- **相同：** 唯讀的根目錄、U-Boot、它的環境變數、initramfs，每個 byte 都一樣。kernel 的設定檔也一樣。
+- **`.dtb`：** 只差那一個節點，42,039 → 41,979 byte（`tmp105` 是 42,035）。
+- **kernel 的程式：** 16,597,592 byte 裡差 71 或 72 個。都是編譯時間、build ID 和內建 cpio 的檔案時間：`devtool` 的原始碼改過、沒有 commit，它就填現在的時間。
+
+### 驗收
+
+`scripts/accept-step13.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51538421300)，每次開機四次，約九分鐘。「官方」是 Jenkins 的 11.0.2，`Ubuntu` 是 8.2.2：
+
+| 檢查 | 官方 QEMU | Ubuntu 的 QEMU | 符合 |
+| --- | --- | --- | --- |
+| device tree 有寫，裝置就在 | sysfs 是 lm75 national,lm75；entity-manager 不認得板子，Redfish 回 404 | 相同 | ✅ ✅ |
+| device tree 加的，用 delete_device 拿不掉 | sysfs 還是 lm75 national,lm75 | 相同 | ✅ ✅ |
+| device tree 沒寫，就沒有裝置 | sysfs 是 none，device tree 裡是 none | 相同 | ✅ ✅ |
+| 晶片其實還在 | 直接問 0x4d，回 0x0000；旁邊的 0x4e 沒有人回答 | 相同 | ✅ ✅ |
+| 手動加回來，kernel 就有了 | sysfs 是 lm75 by-hand，42.3 度讀到 42 | 相同 | ✅ ✅ |
+| 手動加的，拿得掉 | sysfs 是 none | 相同 | ✅ ✅ |
+| 型號寫成 tmp105，還是 0.5 度一格 | sysfs 是 tmp105 by-hand，42.3 度讀到 42 | 相同 | ✅ ✅ |
+| 手動加的，寫了 update_interval 就是 0.0625 度一格 | 42.3 度讀到 42.25 | 相同 | ✅ ✅ |
+| 重開機之後，手動加的就不見了 | sysfs 是 none | 相同 | ✅ ✅ |
+| 認得板子的話，裝置自己回來 | 等了 5.5 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | 等了 4.4 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | ✅ ✅ |
+| 自己回來的，寫了 update_interval，四層都是 0.0625 度一格 | 42.3 和 -10.3 度，讀到 42.25、-10.313 | 相同 | ✅ ✅ |
+| 換成別的板子，裝置又不見 | 等了 2.8 秒，sysfs 是 none | 等了 9.9 秒，sysfs 是 none | ✅ ✅ |
+| device tree 裡的型號換了，kernel 跟著換，還是 0.5 度一格 | sysfs 是 tmp105 ti,tmp105，42.3 度讀到 42 | 相同 | ✅ ✅ |
+| device tree 加的，寫了 update_interval，四層都是 0.0625 度一格 | 42.3 和 -10.3 度，讀到 42.25、-10.313 | 相同 | ✅ ✅ |
+| 每一次開機都順利 | 4 次都到了 Ready，沒有服務失敗 | 相同 | ✅ ✅ |
+
+- **怎樣算「不見」：** ROADMAP 只寫了看 `8-004d`。這裡多要求 bus 8 還在、指令有做完，不然斷線看起來也像不見。
+- **0.0625 度的標準是量了才改的。** 原本定的是「換成 12 bit 的型號就會變成 0.0625 度一格」，[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51535089947)三列都紅，讀到的還是 42 和 −10.5。原因在 kernel 的驅動，不在 device tree，見下一節。改成兩件事：只換型號還是 0.5 度，寫過 `update_interval` 之後是 0.0625 度。
+- **「還是 0.5 度一格」的兩列，** kernel 換成修好的版本就會紅，那時要改文件。
+
+### 型號是 12 bit，讀到的卻是 9 bit
+
+`evb-tmp105` 開機之後，和寫了 `update_interval` 之後（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51537556213)，兩種 QEMU 相同）：
+
+| 做了什麼 | `update_interval` | 晶片的設定暫存器 | 42.3 度，每一層讀到 |
+| --- | --- | --- | --- |
+| 剛開機 | 220 | `0x00`，9 bit | 42 |
+| 寫 55 | 55 | `0x20`，10 bit | 42.25 |
+| 寫 110 | 110 | `0x40`，11 bit | 42.25 |
+| 寫 220 | 220 | `0x60`，12 bit | 42.25，−10.3 度是 −10.3125 |
+| 寫 28 | 28 | `0x00`，9 bit | 42 |
+
+原因是 `drivers/hwmon/lm75.c` 的 `lm75_write_config()`：呼叫 `regmap_update_bits()` 時，要設成 1 的 bit 沒有放進 mask，所以被略過，也沒有錯誤。寫 `update_interval` 時，mask 剛好就是那兩個 bit。上游在 2026-05-07 的 `05aaac8746c5` 修好了；6.18.71 和 OpenBMC 的 `dev-6.18`（到 2026-12-15）都還是舊的。
+
+設定留多久，看裝置是誰加的：
+
+| 之後做了什麼 | device tree 加的 | dbus-sensors 加的 |
+| --- | --- | --- |
+| 重新啟動 `hwmontempsensor` | 還是 `0x60` | 變回 `0x00` |
+| 解除綁定再綁定 | 變回 `0x00` | 變回 `0x00` |
+
+### 兩份清單各有、沒有時
+
+| device tree | entity-manager | `8-004d` | 誰加的 | Redfish |
+| --- | --- | --- | --- | --- |
+| 有寫 | 認得 | `lm75` | device tree | 看得到 |
+| 有寫 | 不認得 | `lm75` | device tree | 404 |
+| 沒寫 | 認得 | `tmp75` | dbus-sensors，照 JSON 的 `Type` | 看得到 |
+| 沒寫 | 不認得 | 沒有 | — | 404 |
+
+### 其他行為
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 對 device tree 加的裝置寫 `delete_device` | `No such file or directory`，裝置還在 |
+| 裝置已經在，再寫 `new_device` | `Device or resource busy` |
+| `new_device` 寫 `national,lm75` | 可以，驅動照樣綁定 |
+| `new_device` 寫 `TMP75`（大寫），或寫沒有晶片的 `0x4e` | 裝置建好了，沒有驅動，也沒有錯誤訊息 |
+| device tree 寫了一顆不存在的 `adt7490`（bus 7 的 `0x2e`，上游就這樣寫） | 裝置在，沒有驅動，dmesg 一行都沒有 |
+| dbus-sensors 正在用的時候，拿掉它加的裝置 | D-Bus 變成 `nan`，Redfish 是 `null`。它不會自己加回來，要重新啟動服務 |
+| 換成手動加的 `lm75`，再重新啟動服務 | 它拿掉重加，型號變回 `tmp75` |
+| 執行中 `mv` 走 `/usr/share/entity-manager` 裡的 JSON | `Invalid argument`，沒有移走。驗收用 `-e none` 代替 |
+
+### 開機時間
+
+同一台機器，三個 image 各開三次，`tools/boot-timeline` 量的，單位是秒（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51535093394)）：
+
+| 從通電到 | 官方 QEMU，EPYC 7763：`learn` | `no-lm75` | `tmp105` | Ubuntu QEMU，Xeon 8370C：`learn` | `no-lm75` | `tmp105` |
+| --- | --- | --- | --- | --- | --- | --- |
+| kernel 開始 | 4.41 到 4.43 | 4.37 到 4.43 | 4.38 到 4.41 | 4.19 到 4.38 | 4.24 到 4.35 | 4.24 到 4.38 |
+| initramfs 開始 | 12.40 到 12.89 | 12.28 到 12.38 | 12.30 到 12.40 | 11.70 到 12.16 | 11.70 到 11.93 | 11.74 到 11.94 |
+| systemd 開始 | 17.24 到 17.80 | 17.00 到 17.11 | 17.11 到 17.16 | 17.28 到 17.75 | 17.26 到 17.45 | 17.39 到 17.59 |
+| `Ready` | 82.18 到 91.97 | 83.29 到 92.59 | 82.81 到 91.10 | 89.39 到 116.40 | 89.68 到 91.94 | 88.75 到 90.69 |
+
+到 systemd 為止最多差 0.80 秒，在 Step 12 定的 1 秒裡。116.40 秒的那一次是沒有改過的 image，第一次開機本來就會這樣忽快忽慢。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的晶片。12 bit 量一次要 220 毫秒，QEMU 是馬上就好。
+- 真的板子上改 device tree。這裡的兩個 patch 都是故意寫錯，只有練習用。
+- 把 `05aaac8746c5` 放進 kernel 之後，不寫 `update_interval` 是不是就對了。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 換成 12 bit 的型號，讀數就會變細 | 驅動認得型號，卻沒有把設定寫進晶片。`update_interval` 說 220，那是驅動自己記的，要直接讀暫存器才知道 |
+| `8-004d` 在，就是 device tree 有寫 | 也可能是 dbus-sensors 加的。看有沒有 `of_node` |
+| 只改 device tree，kernel 的程式應該完全相同 | 差了 71 個 byte，全部是時間和 build ID |
+| `delete_device` 失敗就是拿不掉 | 斷線也是失敗。要由 BMC 自己說「不收」，才算試過 |
