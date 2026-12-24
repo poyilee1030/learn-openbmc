@@ -7,7 +7,7 @@ on:
     inputs:
       run:
         description: 有 learn-board 的那一次執行，網址最後的數字
-        default: "51638318086"
+        default: "51649091749"
   push:
     paths:
       - .github/workflows/step15.yml
@@ -28,7 +28,7 @@ on:
 permissions: {}
 
 env:
-  IMAGES: ${{ inputs.run || '51638318086' }}
+  IMAGES: ${{ inputs.run || '51649091749' }}
 
 jobs:
   test:
