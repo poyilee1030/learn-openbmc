@@ -110,6 +110,10 @@ add() { bmc "echo $1 0x4d > $DEVICES/i2c-8/new_device"; }
 delete() { bmc "echo 0x4d > $DEVICES/i2c-8/delete_device"; }
 # 不收的時候要由 BMC 自己說，不能只看結束碼：斷線也是失敗，那樣根本沒有試到
 refuses_to_delete() { [ "$(bmc "echo 0x4d 2> /dev/null > $DEVICES/i2c-8/delete_device || echo refused")" = refused ]; }
+# 這版的 lm75 驅動認得 12 bit 的型號，設定晶片的那一行卻有 bug，沒有設進去，晶片照開機時的 9 bit 量（kernel 6.18.68，
+# 上游在 05aaac8746c5 修好了）。寫 update_interval 走的是另一條路，設得進去；220 毫秒量一次，就是 12 bit。
+# 哪一天「還是 0.5 度一格」那兩列紅了，就是 kernel 裡的這個 bug 修好了，不用再寫
+sharpen() { bmc "cd $DEVICES/8-004d/hwmon/hwmon* && echo 220 > update_interval"; }
 # 設成不在格子上的溫度，才看得出是幾個 bit。42 度在兩種格子上都有
 feel() { # feel <tools/sensor-path 的參數...>：READ 是 BMC 這邊讀到的值，每一層都相同就只寫一次
     local said code
@@ -151,9 +155,13 @@ case $INSIDE in
         ok=$?
         row "手動加的，拿得掉" "sysfs 是 $DEVICE" $ok
         READ=沒有
-        add tmp105 && is "tmp105 by-hand" && feel --sysfs --step 0.0625 42.3
+        add tmp105 && is "tmp105 by-hand" && feel --sysfs 42.3
         ok=$?
-        row "型號寫成 tmp105，就是 0.0625 度一格" "sysfs 是 $DEVICE，42.3 度讀到 $READ" $ok
+        row "型號寫成 tmp105，還是 0.5 度一格" "sysfs 是 $DEVICE，42.3 度讀到 $READ" $ok
+        READ=沒有
+        is "tmp105 by-hand" && sharpen && feel --sysfs --step 0.0625 42.3
+        ok=$?
+        row "手動加的，寫了 update_interval 就是 0.0625 度一格" "42.3 度讀到 $READ" $ok
         # 先確定重開之前它在，再放好記號。/run 在記憶體裡，記號不見了才是重開過
         [ "$DEVICE" = "tmp105 by-hand" ] && bmc 'touch /run/before-reboot'
         marked=$?
@@ -178,9 +186,12 @@ case $INSIDE in
         [ $ok -eq 0 ] && [ "$NODE" = none ]
         ok=$?
         row "認得板子的話，裝置自己回來" "等了 $TOOK 秒，sysfs 是 $DEVICE，device tree 裡是 $NODE" $ok
-        feel --step 0.0625 42.3 -10.3
+        # 先讀一次，是等 dbus-sensors 把感測器放上去：它可能還會把裝置拿掉重加，太早寫就白寫了
+        feel 42.3
+        READ=沒有
+        is "tmp75 by-hand" && sharpen && feel --step 0.0625 42.3 -10.3
         ok=$?
-        row "自己回來的，四層都是 0.0625 度一格" "42.3 和 -10.3 度，讀到 $READ" $ok
+        row "自己回來的，寫了 update_interval，四層都是 0.0625 度一格" "42.3 和 -10.3 度，讀到 $READ" $ok
         other=$(mktemp) || exit 2
         "$HERE/../tools/fru" -o "$other" BOARD_PRODUCT_NAME="Other Board" || exit 2
         TOOK=0
@@ -193,9 +204,13 @@ case $INSIDE in
     tmp105)
         READ=沒有
         look
-        [ "$DEVICE/$NODE" = "tmp105 ti,tmp105/lm75@4d" ] && feel --step 0.0625 42.3 -10.3
+        [ "$DEVICE/$NODE" = "tmp105 ti,tmp105/lm75@4d" ] && feel 42.3
         ok=$?
-        row "device tree 裡的型號換了，一格也跟著變" "sysfs 是 $DEVICE，42.3 和 -10.3 度，讀到 $READ" $ok
+        row "device tree 裡的型號換了，kernel 跟著換，還是 0.5 度一格" "sysfs 是 $DEVICE，42.3 度讀到 $READ" $ok
+        READ=沒有
+        is "tmp105 ti,tmp105" && sharpen && feel --step 0.0625 42.3 -10.3
+        ok=$?
+        row "device tree 加的，寫了 update_interval，四層都是 0.0625 度一格" "42.3 和 -10.3 度，讀到 $READ" $ok
         ;;
     *) usage ;;
 esac

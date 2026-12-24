@@ -536,7 +536,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [x] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點：[`scripts/build-image.sh -D no-lm75`](scripts/build-image.sh)，patch 是 [`image/evb-no-lm75.patch`](image/evb-no-lm75.patch)
 - [x] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來。驗收時不用動檔案：Step 10 之後，EEPROM 留空（`-e none`），entity-manager 就不認得這塊板子，效果一樣
 - [x] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
-- [x] 把型號換成 12 bit 的 `ti,tmp105`，看溫度是不是變成 0.0625 度一格（後續清單的項目）：`scripts/build-image.sh -D tmp105`
+- [x] 把型號換成 12 bit 的 `ti,tmp105`，看溫度是不是變成 0.0625 度一格（後續清單的項目）：`scripts/build-image.sh -D tmp105`。只換型號還不夠，要再寫一次 `update_interval`
 
 **驗收標準**
 
@@ -826,7 +826,7 @@ $BMC i2cdetect -y 8
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
-- [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 是。QEMU 模擬的本來就是 12 bit 的 TMP105，device tree 改成 `ti,tmp105` 之後，42.3 度從 42 變成 42.25，四層都一樣
+- [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 只換型號不會。kernel 認得 `ti,tmp105` 是 12 bit，驅動卻沒有把設定寫進晶片，42.3 度還是讀到 42。再寫一次 `update_interval` 就變成 42.25，四層都一樣。這是驅動的 bug，見下面那一項
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
@@ -838,6 +838,8 @@ $BMC i2cdetect -y 8
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
+- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 要和內建的 lm75 比，會碰到它；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
+- [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
 - [ ] 之後在 BMC 上計時的驗收，如果用的是 `ast2600-evb`，要記得換算，或改成在電腦上計時（Step 12 發現時鐘差 1.2 倍）

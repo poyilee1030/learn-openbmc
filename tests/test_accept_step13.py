@@ -15,12 +15,14 @@ ROOT = Path(__file__).resolve().parent.parent
 # 假的 BMC。/sys 是一個真的目錄，驗收腳本的指令真的由 sh 執行，做完之後再照 kernel 和 dbus-sensors 的反應改目錄。
 # 那些反應是在 QEMU 裡看到的：device tree 加的裝置有 of_node，delete_device 不收；手動加的沒有 of_node；
 # entity-manager 認得板子、kernel 又沒有這個裝置時，dbus-sensors 自己用 new_device 加，板子換掉就拿走。
+# 12 bit 的型號也要等有人寫過 update_interval，才是 0.0625 度一格，那是這版 lm75 驅動的 bug。
 # FAKE_BUG 是哪裡不對：
 #   ghost      沒寫在 device tree 裡，裝置還是在      absent    寫在 device tree 裡，裝置卻不在
 #   old-model  換了型號的 image 還是舊的型號          loose     device tree 加的也拿得掉
 #   no-chip    晶片不回答                            echo      每個位址都有人回答
+#   fixed      驅動的 bug 修好了，12 bit 的型號不用寫 update_interval 就是 0.0625 度一格
 #   deaf       new_device 收下，卻沒有作用           sticky    delete_device 收下，卻沒有作用
-#   stamped    手動加的也有 of_node                  coarse    驅動永遠 0.5 度一格
+#   stamped    手動加的也有 of_node                  coarse    寫了 update_interval 也還是 0.5 度一格
 #   remembers  手動加的，重開機後還在                away      其實沒有重開機
 #   never      認得板子，裝置也不會自己回來          stays     換成別的板子，自己加的還留著
 #   sick       有服務失敗                            leftover  都做完了，QEMU 卻關不掉
@@ -38,6 +40,8 @@ bus, device, eeprom = devices / "i2c-8", devices / "8-004d", devices / "7-0050/e
 def add(name, compatible=None):
     device.mkdir()
     (device / "name").write_text(name + "\n")
+    (device / "hwmon/hwmon0").mkdir(parents=True)
+    (device / "hwmon/hwmon0/update_interval").write_text("還沒有人寫過")
     if compatible:
         (device / "of_node").mkdir()
         (device / "of_node/compatible").write_text(compatible + "\0")
@@ -138,7 +142,8 @@ elif "sensor-path" in sys.argv[0]:
     if bug in ("down", "half") or not device.exists() or not known and "--sysfs" not in sys.argv:
         sys.exit(2)
     name = (device / "name").read_text().strip()
-    real = "0.5" if name == "lm75" or bug == "coarse" else "0.0625"
+    written = (device / "hwmon/hwmon0/update_interval").read_text() == "220\n"
+    real = "0.0625" if name != "lm75" and (written and bug != "coarse" or bug == "fixed") else "0.5"
     asked = sys.argv[sys.argv.index("--step") + 1] if "--step" in sys.argv else "0.5"
     print("sysfs    42 度")
     sys.exit(real != asked)
@@ -158,25 +163,26 @@ else:
     failed = subprocess.run(args[split + 1:]).returncode
     sys.exit(1 if failed or bug == "leftover" else 0)
 """
-ROWS = 13
+ROWS = 15
 
 # 哪裡不對時，紅的該是哪幾列
 RED = {
-    "ghost": ["就沒有裝置", "晶片其實還在", "手動加回來", "拿得掉", "寫成 tmp105", "重開機",
-              "自己回來", "四層", "又不見"],
-    "absent": ["裝置就在", "拿不掉", "型號換了"],
-    "old-model": ["型號換了"],
+    "ghost": ["就沒有裝置", "晶片其實還在", "手動加回來", "拿得掉", "寫成 tmp105", "手動加的，寫了", "重開機",
+              "裝置自己回來", "自己回來的，寫了", "又不見"],
+    "absent": ["裝置就在", "拿不掉", "型號換了", "device tree 加的，寫了"],
+    "old-model": ["型號換了", "device tree 加的，寫了"],
     "loose": ["拿不掉"],
     "no-chip": ["晶片其實還在"],
     "echo": ["晶片其實還在"],
-    "deaf": ["手動加回來", "拿得掉", "寫成 tmp105", "重開機"],
-    "blip": ["拿不掉", "拿得掉", "寫成 tmp105", "重開機"],
-    "sticky": ["拿不掉", "拿得掉", "寫成 tmp105", "重開機"],
-    "stamped": ["手動加回來", "拿得掉", "寫成 tmp105", "重開機"],
-    "coarse": ["寫成 tmp105", "四層", "型號換了"],
+    "deaf": ["手動加回來", "拿得掉", "寫成 tmp105", "手動加的，寫了", "重開機"],
+    "blip": ["拿不掉", "拿得掉", "寫成 tmp105", "手動加的，寫了", "重開機"],
+    "sticky": ["拿不掉", "拿得掉", "寫成 tmp105", "手動加的，寫了", "重開機"],
+    "stamped": ["手動加回來", "拿得掉", "寫成 tmp105", "手動加的，寫了", "重開機"],
+    "coarse": ["手動加的，寫了", "自己回來的，寫了", "device tree 加的，寫了"],
+    "fixed": ["寫成 tmp105", "型號換了"],
     "remembers": ["重開機"],
     "away": ["重開機"],
-    "never": ["自己回來", "四層", "又不見"],
+    "never": ["裝置自己回來", "自己回來的，寫了", "又不見"],
     "stays": ["又不見"],
     "known": ["裝置就在", "就沒有裝置"],
     "sick": ["每一次開機都順利"],
@@ -242,8 +248,8 @@ class AcceptStep13(unittest.TestCase):
         # 42 度在兩種格子上都有。要用不在格子上的，才分得出是幾個 bit
         self.accept()
         asked = (self.dir / "sensor.args").read_text().splitlines()
-        self.assertEqual(asked, ["--sysfs 42.3", "--sysfs --step 0.0625 42.3", "--step 0.0625 42.3 -10.3",
-                                 "--step 0.0625 42.3 -10.3"])
+        self.assertEqual(asked, ["--sysfs 42.3", "--sysfs 42.3", "--sysfs --step 0.0625 42.3", "42.3",
+                                 "--step 0.0625 42.3 -10.3", "42.3", "--step 0.0625 42.3 -10.3"])
 
     def test_no_connection_is_never_good(self):
         # 「不在」和「問不到」是兩回事。bus 整條不見的話，也不能說是裝置不在

@@ -228,7 +228,7 @@ kernel 不會自己找 I2C 上的晶片，要有人告訴它。`-D no-lm75` 編�
 
 ```bash
 scripts/build-image.sh -D no-lm75 ~/openbmc-lab/build
-scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-no-lm75.static.mtd -- tools/sensor-path --step 0.0625 42.3
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-no-lm75.static.mtd -- tools/sensor-path 42.3
 ```
 
-溫度還是讀得到，而且變細了，從 42 變成 42.25：dbus-sensors 發現 kernel 沒有這個裝置，就照 JSON 寫的型號自己加了一個。加上 `-e none`，讓它不認得這塊板子，裝置才真的不見。
+溫度還是讀得到：dbus-sensors 發現 kernel 沒有這個裝置，就照 JSON 寫的型號自己加了一個。加上 `-e none`，讓它不認得這塊板子，裝置才真的不見。
