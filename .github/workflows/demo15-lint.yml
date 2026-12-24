@@ -1,0 +1,39 @@
+name: demo15 lint
+on:
+  push:
+    branches: [step-15-demo]
+    paths: [.github/workflows/demo15-lint.yml]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: step-15
+      - run: shellcheck scripts/accept-step15.sh scripts/build-image.sh scripts/boot-bmc.sh scripts/accept-step0[147].sh
+      - run: python3 tests/test_learn_board.py
+      - run: python3 tests/test_accept_step15.py
+      - name: Compile the device tree
+        # 在編一個多小時的 image 之前，先看語法對不對。用編 image 的那一版 kernel 的 dtsi
+        run: |
+          sudo apt-get install -y -qq device-tree-compiler > /dev/null
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch dev-6.18 https://github.com/openbmc/linux ~/linux
+          cd ~/linux
+          git fetch -q --depth 1 --filter=blob:none origin 5127917e2a7c75128496fc1f19809501e6854527
+          git sparse-checkout set --no-cone /arch/arm/boot/dts/aspeed/ /include/dt-bindings/ /scripts/checkpatch.pl /scripts/spelling.txt /scripts/const_structs.checkpatch
+          git checkout -q FETCH_HEAD
+          PATCH=$(echo "$GITHUB_WORKSPACE"/meta-learn-board/recipes-kernel/linux/linux-aspeed/*.patch)
+          git apply "$PATCH"
+          cd arch/arm/boot/dts/aspeed
+          cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I . -I ~/linux/include aspeed-bmc-learn-board.dts ~/board.pp
+          dtc -I dts -O dtb -o ~/board.dtb ~/board.pp 2> ~/warnings || { cat ~/warnings; exit 1; }
+          grep -i learn-board ~/warnings || true
+          ls -l ~/board.dtb
+          perl ~/linux/scripts/checkpatch.pl --no-tree --ignore MISSING_SIGN_OFF "$PATCH" | tee ~/style
+          grep -q '^total: 0 errors' ~/style
+
