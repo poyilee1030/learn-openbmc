@@ -119,17 +119,17 @@ td:first-child code{white-space:nowrap}
 <h2 id="s2">11.2 先看結果</h2>
 <h3>先跑一次：同一個次數，兩種問法</h3>
 <ul>
-<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51480981124">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 7 的那一份，跳過下面第一塊指令。</li>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51485774779">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 7 的那一份，跳過下面第一塊指令。</li>
 <li><strong>自己編：</strong>Step 7 編過的話，只有 bmcweb 和打包要重做。</li>
 </ul>
 <p>在 repo 的根目錄執行：</p>
 <div class="cmd"><pre>scripts/build-image.sh -L ~/openbmc-lab/build</pre></div>
 <div class="out"><span class="cap">最後的輸出（GitHub 的機器，已經有 Romulus 的快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
 版本: 3.2.0-dev-412-g851a1c4d56
-CPU: Intel(R) Xeon(R) 6975P-C，4 核心
+CPU: AMD EPYC 9V45 96-Core Processor，4 核心
 時間: 4 分鐘
 磁碟: 最多比開始前多用了 1 GB
-沿用的快取: 580 項，總共需要 610 項
+沿用的快取: 595 項，總共需要 610 項
 image: ~/openbmc-lab/build/romulus-learn.static.mtd
 SHA-256: 200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8</pre></div>
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
@@ -455,7 +455,7 @@ t 0</pre></div>
 
 <h2 id="s8">11.8 驗收</h2>
 <h3>先跑一次：完整的驗收</h3>
-<p>它自己會開機兩次，第二次是一個字都沒改的 Step 4 驗收。先離開前面的 shell，約七分鐘：</p>
+<p>它自己會開機兩次，第二次是一個字都沒改的 Step 4 驗收。先離開前面的 shell，約八分鐘：</p>
 <div class="cmd"><pre>scripts/accept-step11.sh qemu-system-arm \
   ~/openbmc-lab/build/romulus-learn.static.mtd 2&gt; /dev/null | tail -n 9</pre></div>
 <div class="out"><span class="cap">輸出（太長的折過）</span><pre>| 檢查 | 結果 | 符合 |
@@ -472,6 +472,7 @@ t 0</pre></div>
 | Step 4 的驗收 | 12 項符合，0 項不符合 | ✅ |</pre></div>
 <ul>
 <li><strong>「停掉」那一列比的是整頁。</strong>頁面上不能再有我們的名稱，其他欄位和停掉之前要一模一樣，只有 <code>DateTime</code> 例外。</li>
+<li><strong>先等整頁連續 30 秒沒變，才開始比。</strong>剛到 <code>Ready</code> 時頁面自己還會變。在 <code>evb-ast2600</code> 上，板子剛好在停掉計數器的時候出現，<code>Links</code> 多一項，第一版的腳本就算錯人了。</li>
 <li><strong>次數一定要是整數。</strong>寫成 <code>"3"</code> 印出來一樣，讀的程式會當成文字，和說明書不符。</li>
 <li><strong>說明書也要拿得到。</strong>照 <code>@odata.type</code> 說的名稱去拿，標題要對得上，裡面要有 <code>BootCount</code>。</li>
 </ul>

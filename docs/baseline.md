@@ -963,22 +963,33 @@ Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bu
 | openbmc | `851a1c4d56`，和 Step 6 到 10 相同。bmcweb 是 `7a92009`，sdbusplus 是 `69b33d9` |
 | machine | `romulus`。`evb-ast2600` 也套同一個 patch，用來重跑 Step 8 到 10 |
 | 欄位 | `Managers/bmc` 的 `Oem.poyilee1030_github_io`，有 `@odata.type` 和 `BootCount` |
-| `romulus-learn` | SHA-256 `〔ROM〕` |
-| `evb-learn` | SHA-256 `〔EVB〕` |
+| `romulus-learn` | SHA-256 `200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8` |
+| `evb-learn` | SHA-256 `8bfc3a34ae5f65ef02f65eb50a158511d150856909e6ac0e1b77796f8bf91a92` |
 
-兩個都留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/〔RUN〕)，到 〔到期〕。Step 7 的 `romulus-learn`（`91ca63b0…`）和 Step 10 的 `evb-learn`（`0257f5ed…`）沒有這個欄位，要和這一步比，就用這裡的。沒有 `meta-learn` 的 Romulus 沒變，SHA-256 還是 Step 6 的 `23a6b7fc…`。
+兩個都留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51485774779)，到 2027-03-24。Step 7 的 `romulus-learn`（`91ca63b0…`）和 Step 10 的 `evb-learn`（`0257f5ed…`）沒有這個欄位，要和這一步比，就用這裡的。沒有 `meta-learn` 的 Romulus 沒變，SHA-256 還是 Step 6 的 `23a6b7fc…`。
 
-有快取時，`-L` 重編一次 4 分鐘，bmcweb 和打包重做，其他沿用。〔evb 編多久〕
+有快取時，`-L` 重編一次 4 分鐘，bmcweb 和打包重做，其他沿用。`evb-learn` 在這個分支[第一次編](https://github.com/poyilee1030/learn-openbmc/actions/runs/51480981124)花了 41 分鐘，之後 7 分鐘。兩次編出來的 image，SHA-256 都相同。
 
 ### 驗收
 
-`scripts/accept-step11.sh` 在兩種 QEMU 上各跑一次（同一個執行頁面）：
+`scripts/accept-step11.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51493612389)，這是 `romulus-learn` 的：
 
-〔驗收表〕
+| 檢查 | 官方 QEMU 11.0.2，Xeon 6975P-C | Ubuntu QEMU 8.2.2，Xeon 8573C |
+| --- | --- | --- |
+| 第一次開機 | ✅ Redfish 和 `busctl` 都說 1 | ✅ 同左 |
+| 說得出這個欄位是什麼 | ✅ JSON schema 拿得到，名稱對得上，`$metadata` 也有 | ✅ 同左 |
+| 重開機之後加 1 | ✅ 從 1 變成 2，`busctl` 也是 2 | ✅ 同左 |
+| 停掉開機計數器 | ✅ `Managers/bmc` 回 200，沒有這一塊，其他欄位沒變 | ✅ 同左 |
+| 啟動回來 | ✅ 兩邊都是 2 | ✅ 同左 |
+| 歸零之後 | ✅ 兩邊都是 0 | ✅ 同左 |
+| Step 4 的驗收 | ✅ 12 項全過 | ✅ 12 項全過 |
 
-〔重跑〕
+`evb-learn` 沒有 Step 4 那一列，其他 6 項在每種 QEMU 上各跑 3 次，也都全過。
+
+同一批 image 也再跑了前幾步的驗收（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51485774779)）：Step 7 到 10，兩種 QEMU 都全部符合。Step 7 那一份包含 Step 3 和 4，這次斷電只試 5 個位置，因為計數器沒有改。根目錄比沒有 `meta-learn` 的多 17,284 byte，Step 7 時是 15,984。
 
 - **容差：** 沒有。次數要一模一樣，而且要是整數。停掉前後，除了 `DateTime` 和我們的那一塊，整頁一個字都不能變。
+- **第一次驗收有一項沒過，是腳本的問題：** 在[那次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51485774779)裡，Ubuntu QEMU 上的 `evb-learn` 說「其他欄位變了」。比對兩份內容，差別只有 `Links` 多了 `ManagerForChassis`：板子在重開機後幾秒才從 entity-manager 出現，剛好在停掉計數器的時候。改成等整頁連續 30 秒都一樣才開始比，上面是改過之後，用同一批 image 再驗收的結果。
 - **比 ROADMAP 多驗的：** ROADMAP 只要求加 1、停掉仍回 200、Step 4 全過。欄位的說明書、停掉時整塊不見、啟動回來、歸零之後是 0，是這裡加的。
 
 單元測試用 `scripts/test-bmcweb.sh` 編，[在 GitHub 上](https://github.com/poyilee1030/learn-openbmc/actions/runs/51482383314)第一次 5.5 分鐘。故意把 patch 改錯七種（不寫欄位、錯誤回 500、錯誤當成 0、留下空殼、只讀 32 位元、0 當成沒有、型別名稱寫錯），[七種都抓到](https://github.com/poyilee1030/learn-openbmc/actions/runs/51481047149)。
@@ -1030,4 +1041,5 @@ Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bu
 | 加在現成的 `Oem.OpenBmc` 底下最省事 | 規格要每個組織用自己的網域當名稱，上游也說自己改過的 schema 要換名稱。所以另外開一塊 |
 | 讀不到就不寫欄位，整頁就不受影響 | 內容不受影響，時間會。計數器卡住時，整頁等 25 秒。第一版的 commit 訊息寫錯了，自審才發現 |
 | 回 200 就代表那一頁沒事 | 有子 handler 的頁面，bmcweb 合併時沒有搬狀態碼。所以驗收比的是整頁的內容 |
+| 到了 `Ready`，頁面就不會自己變 | evb-ast2600 的板子要再過幾秒才出現，`Links` 會多一項。前後比對之前，要先等它穩定 |
 | `test-bmcweb.sh` 每次重套 patch 最乾淨 | 會蓋掉你正在改的程式。改成有改過就照改過的測，meta-learn 那邊也變了才停下來 |
