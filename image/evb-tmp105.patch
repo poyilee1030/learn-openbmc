@@ -1,0 +1,16 @@
+告訴 kernel 那顆溫度感測器的型號是 TMP105，不是 LM75。QEMU 模擬的本來就是 TMP105，12 bit 一格 0.0625 度。
+scripts/build-image.sh -D tmp105 會用到，見 docs/step13.html。
+
+diff --git a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+index 38f8d7c..7fb247f 100644
+--- a/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
++++ b/arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+@@ -259,7 +259,7 @@ &i2c8 {
+ 	status = "okay";
+ 
+ 	lm75@4d {
+-		compatible = "national,lm75";
++		compatible = "ti,tmp105";
+ 		reg = <0x4d>;
+ 	};
+ };
