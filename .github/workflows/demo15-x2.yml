@@ -18,4 +18,4 @@ jobs:
         with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: new}
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool curl > /dev/null
-          scripts/boot-bmc.sh -q /usr/bin/qemu-system-arm new/evb-learn-lm75.static.mtd -- bash demo/five.sh
+          scripts/boot-bmc.sh -q /usr/bin/qemu-system-arm new/evb-learn-lm75.static.mtd -- bash demo/six.sh
