@@ -160,6 +160,8 @@ class AcceptStep12(unittest.TestCase):
                 (self.dir / "boots").unlink(missing_ok=True)
                 self.assertEqual(self.accept(FAKE_ANALYZE=how), 1)
                 self.assertIn("❌", self.row("最慢的服務"))
+                # 問不到要算進結束碼。問到了、裡面是空的，不算
+                self.assertIn("❌" if how == "fail" else "✅", self.row("每一次都順利結束"))
 
     def test_second_boot_that_is_not_faster(self):
         self.assertEqual(self.accept(bug="3:still-slow"), 1)

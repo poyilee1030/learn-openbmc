@@ -105,7 +105,7 @@ def row(name, result, ok):
 
 def differences(name, values, low, high, explain):
     """values 是每一次開機差了幾秒，問不到的是 None。每一次都要在範圍裡。"""
-    known = [v for v in values if v is not None]
+    known = [round(v, 2) + 0.0 for v in values if v is not None]  # + 0.0：不要印出 -0.00
     result = f"{min(known):.2f} 到 {max(known):.2f} 秒" if known else "量不到"
     row(name, f"{explain} {result}", len(known) == len(values) and all(low <= v <= high for v in known))
 
