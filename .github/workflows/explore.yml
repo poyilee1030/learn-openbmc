@@ -1,0 +1,24 @@
+name: explore
+on:
+  push:
+    branches: [step-13-demo]
+    paths: [.github/workflows/explore.yml]
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 device-tree-compiler > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with: {name: evb-learn, run-id: "51485774779", github-token: "${{ github.token }}", path: images}
+      - shell: bash {0}
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          scripts/boot-bmc.sh -M ast2600-evb -q $Q images/evb-learn.static.mtd -- bash demo/a.sh
