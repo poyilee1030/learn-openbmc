@@ -1,0 +1,25 @@
+name: demo14 time2
+on:
+  push:
+    branches: [step-14-demo]
+    paths: [.github/workflows/demo14-time2.yml]
+permissions: {}
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu], copy: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: new}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-dts, run-id: "51519377500", github-token: "${{ github.token }}", path: old}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod +x qemu-system-arm
+          Q=./qemu-system-arm; [ ${{ matrix.qemu }} = jenkins ] || Q=qemu-system-arm
+          grep -m1 'model name' /proc/cpuinfo; ls -la old new
+          for i in 1 2 3 4; do for f in new/evb-learn-lm75 new/evb-learn old/evb-learn; do echo "=== $f $i"; scripts/boot-bmc.sh -M ast2600-evb -q $Q $f.static.mtd -- bash demo/t.sh 2>&1; done; done
