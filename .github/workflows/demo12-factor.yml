@@ -1,0 +1,27 @@
+name: factor12
+on:
+  push:
+    branches: [step-12-demo]
+    paths: [.github/workflows/demo12-factor.yml]
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [evb, romulus], qemu: [jenkins, ubuntu], n: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-12, path: repo, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: "${{ matrix.what }}-learn", run-id: 51485774779, github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm
+          Q=/usr/bin/qemu-system-arm; [ ${{ matrix.qemu }} = ubuntu ] || Q=$PWD/qemu-system-arm
+          M=romulus-bmc; [ ${{ matrix.what }} = romulus ] || M=ast2600-evb
+          I=$PWD/image/${{ matrix.what }}-learn.static.mtd; mv demo ~/; cd repo
+          bash ~/demo/demo/factor.sh $Q $I $M 3
