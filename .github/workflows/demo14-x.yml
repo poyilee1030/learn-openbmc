@@ -1,0 +1,40 @@
+name: demo14 x
+on:
+  push:
+    branches: [step-14-demo]
+    paths: [.github/workflows/demo14-x.yml]
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ours, image: evb-learn-lm75, run: demo/x1.sh}
+          - {name: trap, image: evb-trap, run: demo/x2.sh}
+          - {name: learn, image: evb-learn, run: demo/x3.sh}
+          - {name: step08, image: evb-learn, accept: scripts/accept-step08.sh}
+          - {name: step09, image: evb-learn, accept: scripts/accept-step09.sh}
+          - {name: step10, image: evb-learn, accept: scripts/accept-step10.sh}
+          - {name: step11, image: evb-learn, accept: scripts/accept-step11.sh -M ast2600-evb}
+          - {name: step12, image: evb-learn, accept: scripts/accept-step12.sh}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-demo, run-id: "@RUN@", github-token: "${{ github.token }}", path: all}
+      - run: |
+          mkdir images; find all -name '*.static.mtd' -exec mv {} images/ \; ; find all -name edited.ko -exec mv {} images/ \; ; ls -la images
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 i2c-tools > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod +x qemu-system-arm
+          grep -m1 'model name' /proc/cpuinfo
+          if [ -n "${{ matrix.accept }}" ]; then
+            [ "${{ matrix.name }}" != step09 ] || { sudo apt-get install -y -qq meson ninja-build libgtest-dev > /dev/null; meson setup build threshold > /dev/null && meson compile -C build > /dev/null; }
+            ${{ matrix.accept }} ./qemu-system-arm images/${{ matrix.image }}.static.mtd 2> err.log; code=$?; tail -5 err.log; exit $code
+          else
+            scripts/boot-bmc.sh -M ast2600-evb -q ./qemu-system-arm images/${{ matrix.image }}.static.mtd -- bash ${{ matrix.run }} 2>&1
+          fi
