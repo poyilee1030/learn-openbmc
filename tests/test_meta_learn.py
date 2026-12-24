@@ -20,6 +20,7 @@ BOARD = PHOSPHOR / "configuration/entity-manager/qemu-ast2600-evb.json"
 LEDS = PHOSPHOR / "leds/phosphor-led-manager/led-group-config.json"
 STATE = PHOSPHOR / "state/phosphor-state-manager_%.bbappend"
 INTERFACE = ROOT / "boot-counter/yaml/io/github/poyilee1030/BootCounter.interface.yaml"
+BMCWEB = PHOSPHOR / "interfaces"
 
 
 def git(*args):
@@ -93,6 +94,65 @@ class Unit(unittest.TestCase):
     def test_comes_back_and_starts_at_boot(self):
         self.assertEqual(unit()["Service"]["Restart"], "always")
         self.assertEqual(unit()["Install"]["WantedBy"], "multi-user.target")
+
+
+class Bmcweb(unittest.TestCase):
+    """Step 11：給 bmcweb 的 patch。同一個名稱散在好幾種檔案裡，編得過不代表對得上"""
+
+    SCHEMA = "poyilee1030_github_io_BootCounter"
+
+    def setUp(self):
+        self.patch, = (BMCWEB / "bmcweb").iterdir()
+        # patch 新增的檔案：每一行前面都有一個 +
+        self.files = {}
+        for part in self.patch.read_text().split("\ndiff --git ")[1:]:
+            name = part.splitlines()[0].split(" b/")[1]
+            if "\nnew file mode" in part:
+                body = part.split("\n@@", 1)[1].splitlines()[1:]
+                self.files[Path(name).name] = "\n".join(line[1:] for line in body)
+        self.code = self.files["boot_counter.hpp"]
+
+    def test_patch_is_used_on_both_machines(self):
+        text = (BMCWEB / "bmcweb_%.bbappend").read_text()
+        self.assertIn('FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"', text.splitlines())
+        self.assertIn(f'SRC_URI += "file://{self.patch.name}"', text.splitlines())
+        # 少了這一行，bitbake 會警告不知道這個 patch 要不要送上游
+        self.assertRegex(self.patch.read_text(), r"(?m)^Upstream-Status: Inappropriate \[.+\]$")
+
+    def test_asks_for_what_the_service_offers(self):
+        text = INTERFACE.read_text()
+        name = re.search(r"^\s*- default: (\S+)$", text, re.M)[1]
+        path = re.search(r"^\s*- instance: (\S+)$", text, re.M)[1]
+        # 服務名稱、物件路徑、介面、property。介面的名稱來自 YAML 放在哪個目錄
+        interface = ".".join(INTERFACE.relative_to(ROOT / "boot-counter/yaml").parts).removesuffix(".interface.yaml")
+        asked = re.search(r"getProperty<(\w+)>\((.*?)std::bind_front", self.code, re.S)
+        self.assertEqual(re.findall(r'"([^"]*)"', asked[2]), [name, path, interface, "Count"])
+        self.assertRegex(text, r"- name: Count\s+type: uint64\n")
+        # 型別不同時，讀到的會是錯誤，欄位就永遠不會出現
+        self.assertEqual(asked[1], "uint64_t")
+
+    def test_schema_is_the_one_it_says(self):
+        kind = re.search(r'"@odata.type"\] =\s*"#(\w+)\.(v\d+_\d+_\d+)\.(\w+)"', self.code)
+        self.assertEqual(kind[1], self.SCHEMA)
+        shown = re.findall(r'jsonValue\["(\w+)"\]', self.code)
+        described = json.loads(self.files[f"{self.SCHEMA}.{kind[2]}.json"])
+        self.assertEqual(described["title"], f"#{self.SCHEMA}.{kind[2]}")
+        self.assertEqual(list(described["definitions"][kind[3]]["properties"]), shown)
+        # 同一份說明的另一種寫法，$metadata 列的是這一種。檔名要以 _v1.xml 結尾，bmcweb 才會列進去
+        edm = "{http://docs.oasis-open.org/odata/ns/edm}"
+        spaces = {node.get("Namespace"): node for node in ET.fromstring(self.files[f"{self.SCHEMA}_v1.xml"].encode()).iter(f"{edm}Schema")}
+        self.assertEqual(set(spaces), {self.SCHEMA, f"{self.SCHEMA}.{kind[2]}"})
+        only, = spaces[f"{self.SCHEMA}.{kind[2]}"].iter(f"{edm}ComplexType")
+        self.assertEqual(only.get("Name"), kind[3])
+        self.assertEqual([node.get("Name") for node in only.iter(f"{edm}Property")], shown)
+        for name in self.files:
+            if name.startswith(self.SCHEMA):
+                self.assertIn(f"'{name}'", self.files["meson.build"], "沒有裝進 image")
+
+    def test_does_not_use_the_name_of_openbmc(self):
+        # Redfish 規格的 9.8.3：Oem 底下用自己的網域，點換成底線。OpenBmc 那一塊是上游的
+        route = re.search(r'"/redfish/v1/Managers/<str>/#/Oem/(\w+)"', self.code)
+        self.assertEqual(route[1], "poyilee1030_github_io")
 
 
 class Evb(unittest.TestCase):

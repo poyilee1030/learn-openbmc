@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 NAME = "io.github.poyilee1030.BootCounter"
 ADDED = ("/etc/systemd/system/multi-user.target.wants/boot-counter.service,/usr/bin/boot-counter,"
          "/usr/lib/systemd/system-preset/98-boot-counter.preset,"
-         f"/usr/lib/systemd/system/boot-counter.service,/usr/share/dbus-1/system.d/{NAME}.conf")
+         f"/usr/lib/systemd/system/boot-counter.service,/usr/share/dbus-1/system.d/{NAME}.conf,"
+         "/usr/share/www/redfish/v1/JsonSchemas/poyilee1030_github_io_BootCounter.v1_0_0.json,"
+         "/usr/share/www/redfish/v1/schema/poyilee1030_github_io_BootCounter_v1.xml")
 
 # 假的 boot-bmc.sh。image 的內容是「種類 次數 machine-id」，learn 的每次開機都把次數加一，和真的服務一樣。
 #   FAKE_NOT_READY  這個 image 開不起來    FAKE_FLAKY  這個 image 第二次開不起來    FAKE_ENV  port 被佔住
@@ -123,7 +125,7 @@ files=${FAKE_ADDED-$FAKE_EXPECTED}
 [ "$files" != broken ] || { echo "不是 image" >&2; exit 2; }
 echo "已知  不同：/usr/lib/os-release  內容（時間）"
 [ -z "$files" ] || tr , '\n' <<< "$files" | sed 's/^/只在後者  /'
-[ -z "$FAKE_CHANGED" ] || echo "不同  $FAKE_CHANGED  內容，大小都是 9 byte"
+for file in ${FAKE_CHANGED-/usr/bin/bmcweb}; do echo "不同  $file  內容，大小都是 9 byte"; done
 echo "檔案系統：總共 2662 個，2657 個相同"
 exit 1
 """
@@ -313,9 +315,11 @@ class AcceptStep07(unittest.TestCase):
         self.assert_only("多了哪些檔案")
 
     def test_changed_file(self):
-        # 加自己的 layer 不該改到別人的檔案
-        self.assertEqual(self.run_script("-n", "1", FAKE_CHANGED="/usr/bin/bmcweb"), 1)
-        self.assert_only("多了哪些檔案")
+        # layer 只改 bmcweb（Step 11 起），不該改到別人的檔案。bmcweb 沒有變的話，是 patch 沒有套上去
+        for changed in ("/usr/bin/bmcweb /usr/bin/obmcutil", "/usr/bin/obmcutil", ""):
+            (self.dir / "boots").unlink(missing_ok=True)
+            self.assertEqual(self.run_script("-n", "1", FAKE_CHANGED=changed), 1)
+            self.assert_only("多了哪些檔案")
 
     def test_too_big(self):
         self.make_image(self.learn, "learn", 22_000_000)
