@@ -13,7 +13,9 @@ echo '@@BLOCK 4'
 BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
 BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
 bmc() { $BMC "$@" < /dev/null; }
-tick() { echo "你的電腦 $(date +%s.%N | cut -c 7-13)   BMC $(bmc cut -d' ' -f1 /proc/uptime)"; }
+tick() {
+  echo "你的電腦 $(date +%s.%N | cut -c 7-13)   BMC $(bmc cat /proc/uptime | cut -d' ' -f1)"
+}
 tick; sleep 60; tick
 bmc dmesg | grep 'arch_timer: cp15'
 echo "@@EXIT $?"
