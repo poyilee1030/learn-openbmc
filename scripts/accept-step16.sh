@@ -157,7 +157,10 @@ without_the_bug() {
 
 if [ "${1:-}" = -x ]; then # 內部用：BMC 已經開好了，由 boot-bmc.sh 帶著這個選項再叫一次自己
     line() { grep -nF "$1" "$DIR/source/src/counter.cpp" | cut -d: -f1; }
-    "$2"
+    case $2 in
+        crash) with_the_bug ;;
+        fixed) without_the_bug ;;
+    esac
     exit 0
 fi
 
@@ -178,10 +181,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 : > "$DIR/table"
 # 有 bug 的那一份原始碼，用來找答案在第幾行
-cp -r "$HERE/../boot-counter" "$DIR/source" && (cd "$DIR/source" && git apply "$HERE/../image/learn-board-crash.patch") ||
-    { echo "image/learn-board-crash.patch 套不上去" >&2; exit 2; }
+if ! { cp -r "$HERE/../boot-counter" "$DIR/source" && (cd "$DIR/source" && git apply "$HERE/../image/learn-board-crash.patch"); }; then
+    echo "image/learn-board-crash.patch 套不上去" >&2
+    exit 2
+fi
 
-for part in "learn-board-crash with_the_bug 有" "learn-board without_the_bug 沒有"; do
+for part in "learn-board-crash crash 有" "learn-board fixed 沒有"; do
     read -r image checks bug <<< "$part"
     echo "=== $image" >&2
     "$HERE/boot-bmc.sh" -M ast2600-evb -q "$QEMU" "$2/$image.static.mtd" -- "$HERE/accept-step16.sh" -x "$checks" >&2
