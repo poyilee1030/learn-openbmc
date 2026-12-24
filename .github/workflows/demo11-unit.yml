@@ -1,0 +1,19 @@
+name: demo11-unit
+on:
+  push:
+    branches: [step-11-demo]
+    paths: [demo/unit.sh, demo/life_test.cpp, .github/workflows/demo11-unit.yml]
+permissions: {}
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git curl g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
+            python3-yaml python3-mako python3-inflection python3-jsonschema > /dev/null
+      - run: bash demo/unit.sh
