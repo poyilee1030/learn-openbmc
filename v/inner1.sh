@@ -17,7 +17,7 @@ burn() {
   bmc busctl call xyz.openbmc_project.FruDevice \
     /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager \
     WriteFru qyay 7 80 $(stat -c %s $1) $(od -An -v -tu1 $1)
-  sleep 5
+  sleep 10
 }
 burn ~/openbmc-lab/board.bin
 look
@@ -65,7 +65,7 @@ raw() {
   $BMC "cat > /sys/bus/i2c/devices/7-0050/eeprom" < $1
   bmc busctl call xyz.openbmc_project.FruDevice \
     /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan
-  sleep 5
+  sleep 10
 }
 broken() {
   cp ~/openbmc-lab/board.bin /tmp/bad.bin
@@ -85,7 +85,7 @@ burn ~/openbmc-lab/board.bin
 bmc reboot
 sleep 30
 until bmc obmcutil state 2> /dev/null | grep -q BMCState.Ready; do sleep 5; done
-sleep 5
+sleep 10
 look
 bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
   -u xyz.openbmc_project.EntityManager -u xyz.openbmc_project.hwmontempsensor' \
