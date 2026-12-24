@@ -407,7 +407,7 @@ bmc "cat $E/name; ls -l $E/eeprom; readlink $E/driver"
 bmc "dd if=$E/eeprom bs=256 count=1" 2&gt; /dev/null | cmp - ~/openbmc-lab/board.bin &amp;&amp; echo 和寫進去的相同
 bmc "cat $E/eeprom | wc -c"</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>24c08
--rw-------    1 root     root          1024 Dec 24 00:14 /sys/bus/i2c/devices/7-0050/eeprom
+-rw-------    1 root     root          1024 Dec 24 00:38 /sys/bus/i2c/devices/7-0050/eeprom
 ../../../../../../../../bus/i2c/drivers/at24
 和寫進去的相同
 cat: read error: Connection timed out
@@ -561,9 +561,9 @@ bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
   | grep -E 'Started|Added|probed_by'</pre></div>
 <div class="out"><span class="cap">輸出（節錄：折過，方括號裡是開機後的秒數）</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
 Redfish 的感測器：200
-[   30.835994] Started Fru Device.
-[   35.070306] Started Entity Manager.
-[   37.219844] Started Hwmon Temp Sensor.</pre></div>
+[   26.377256] Started Fru Device.
+[   29.579744] Started Entity Manager.
+[   32.176535] Started Hwmon Temp Sensor.</pre></div>
 <p>這次沒有人在旁邊寫，板子自己就認得了，和真的產品一樣。三支服務的先後不重要：entity-manager 啟動時會先看一次，之後 D-Bus 上每多一個 FRU，它就重新比一次。所以剛才換 EEPROM 的內容，不用重新啟動它。</p>
 
 <h2 id="s7">10.7 boot-bmc.sh 替你先寫好身分</h2>
@@ -573,17 +573,17 @@ Redfish 的感測器：200
   ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
-login: 57.8 秒
-Ready: 79.2 秒
+login: 51.9 秒
+Ready: 64.0 秒
 CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
-multi-user: 51.1 秒
+multi-user: 46.7 秒
 VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 FRU: 寫進 EEPROM 了
 設成 42 度，每一層都該是 42 度
 QEMU     42 度
-sysfs    42 度  0.09 秒
-D-Bus    42 度  0.30 秒
-Redfish  42 度  0.44 秒</pre></div>
+sysfs    42 度  0.08 秒
+D-Bus    42 度  0.10 秒
+Redfish  42 度  0.18 秒</pre></div>
 <p>沒有給 <code>-e</code> 時，它會自己用 <code>tools/fru</code> 產生這塊板子的身分，等 BMC 到 <code>Ready</code> 就寫進去。不然從這一章起，前面幾步的指令都會找不到感測器。</p>
 <h3>為什麼要換掉 QEMU 自己的那顆 EEPROM</h3>
 <p>QEMU 在同一個位置本來就放了一顆，但它有兩個問題：不能從外面給內容，而且<strong class="warn">BMC 一重開機，它就清成 0</strong>。真的 EEPROM 不會這樣。QEMU 的原始碼裡也寫著 "This isn't really how an EEPROM works"。</p>
@@ -604,18 +604,18 @@ Redfish  42 度  0.44 秒</pre></div>
   ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
 <div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
-login: 58.8 秒
-Ready: 83.6 秒
+login: 52.9 秒
+Ready: 68.5 秒
 CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
-multi-user: 63.1 秒
+multi-user: 48.3 秒
 VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 | 檢查 | 結果 | 符合 |
 | --- | --- | --- |
 | EEPROM 是空的，沒有感測器 | D-Bus 上 0 個，Redfish 回 404 | ✅ |
 | 自己寫的產品名稱出現在 D-Bus | "QEMU Learn Board"，10 個欄位都和工具寫的比過 | ✅ |
-| 名稱對，感測器出現 | 寫完之後 5.4 秒，Redfish 回 200 | ✅ |
+| 名稱對，感測器出現 | 寫完 1.6 秒後有名稱，再過 3.0 秒有感測器，Redfish 回 200 | ✅ |
 | EEPROM 裡就是那 256 個 byte | 讀回來 256 byte | ✅ |
-| 換成別的名稱，感測器不見 | 寫完之後 3.0 秒，Redfish 回 404 | ✅ |
+| 換成別的名稱，感測器不見 | 寫完之後 2.8 秒，Redfish 回 404 | ✅ |
 | 名稱後面多一個 2，也不認 | Redfish 回 404 | ✅ |
 | 工具看得出三種都壞了 | 開頭的 checksum、長度、一區的 checksum | ✅ |
 | 開頭的 checksum 錯 | WriteFru 照樣寫進去，之後 D-Bus 上就沒有 FRU，Redfish 回 404 | ✅ |

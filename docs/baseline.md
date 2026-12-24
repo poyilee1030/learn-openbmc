@@ -847,3 +847,107 @@ Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bu
 | SSH 斷線，BMC 上的 `busctl monitor` 就會結束 | 不會，它要等到下一次有東西要印才發現沒有人聽。跑六十幾次工具之後，BMC 就不收新的連線。現在斷線時會把它關掉 |
 | D-Bus 的 `Value` 變了，警告可能還沒變 | 同一次處理裡先改 `Value` 再比門檻，做完才回答別人。一次拿全部的 property，兩個一定一致 |
 | 兩邊都沒有事件，算相同 | 門檻寫錯、兩邊都不警告，也會通過。驗收要求事件要夠多，另外有一段固定的溫度，答案寫死在腳本裡 |
+
+## Step 10：FRU 資料
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-24 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 9 相同。entity-manager（含 fru-device）是 `bf230e1`，kernel 是 6.18.68 |
+| machine | `evb-ast2600`，和 Step 8 相同。EEPROM 換成 QEMU 的 `at24c-eeprom`，256 byte，在 I2C bus 7、位址 `0x50` |
+| 板子的身分 | `BOARD_PRODUCT_NAME` 是 `QEMU Learn Board`，由 `tools/fru` 產生，用掉 136 byte |
+| image | SHA-256 `0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643` |
+
+留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51468398636)，到 2027-03-24。這個分支[第一次編](https://github.com/poyilee1030/learn-openbmc/actions/runs/51463262582)花了 43 分鐘，之後重編 4 分鐘，兩次的 SHA-256 相同。同一次執行裡重編的 `romulus-learn`，SHA-256 和 Step 7 的 `91ca63b0…` 相同。
+
+### 驗收
+
+`scripts/accept-step10.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51474657021)：
+
+| 檢查 | 官方 QEMU 11.0.2，Xeon 6975P-C | Ubuntu QEMU 8.2.2，EPYC 7763 |
+| --- | --- | --- |
+| EEPROM 是空的 | ✅ D-Bus 上 0 個，Redfish 回 404 | ✅ 同左 |
+| 自己寫的產品名稱出現在 D-Bus | ✅ `QEMU Learn Board`，10 個欄位都相同 | ✅ 同左 |
+| 名稱對，感測器出現 | ✅ 寫完 2.0 秒後有名稱，再過 2.5 秒有感測器，Redfish 回 200 | ✅ 3.6 秒，再過 2.2 秒，200 |
+| EEPROM 裡就是那 256 個 byte | ✅ | ✅ |
+| 換成別的名稱，感測器不見 | ✅ 寫完 2.4 秒後，Redfish 回 404 | ✅ 3.3 秒，404 |
+| 名稱後面多一個 2，也不認 | ✅ 404 | ✅ 404 |
+| `tools/fru` 看得出三種都壞了 | ✅ | ✅ |
+| 開頭的 checksum 錯 | ✅ `WriteFru` 照收，之後讀不到，404 | ✅ 同左 |
+| 長度錯 | ✅ `WriteFru` 不收，直接寫進去就讀不到，404 | ✅ 同左 |
+| 一區的 checksum 錯 | ✅ `WriteFru` 不收，直接寫進去照樣認，200 | ✅ 同左 |
+| 重開機之後，沒有人寫也認得 | ✅ 200 | ✅ 200 |
+
+同一個 image 也再跑了 Step 8 和 9 的驗收，兩種 QEMU 都全部符合，指令一個字都沒有改。Redfish 的中位數，Step 8 是 0.405 秒和 0.545 秒，Step 9 都是 0.51 秒。
+
+反過來，把 `accept-step10.sh` 跑在 Step 9 的 image 上（`Probe` 還是 `TRUE`），[結果是紅的](https://github.com/poyilee1030/learn-openbmc/actions/runs/51466650783)：空的、換名稱、多一個 2、開頭的 checksum 錯、長度錯，這 5 列都抓到感測器還在。那次用的也是等 10 秒的版本。
+
+- **容差：** 沒有。每一列不是有就是沒有，FRU 的欄位要一字不差。秒數只印出來，不當標準。
+- **「感測器不出現」怎麼算：** D-Bus 上先看到新的 FRU，再等 30 秒，D-Bus 上的板子和感測器都沒有，Redfish 兩頁都回 404。依據在下面：名稱出現之後，40 次裡最慢 8.2 秒就有感測器。
+- **本來定 10 秒，太短。** 編好 image 的[那次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51468398636)用 10 秒驗收過，也是全部符合。但之前試驗時，有一次寫完 [16.1 秒](https://github.com/poyilee1030/learn-openbmc/actions/runs/51465264122)感測器才出現，只等 10 秒可能把「還沒出現」當成「不出現」，所以改成 30 秒，用同一個 image 再驗收。上面是改過之後的結果。
+
+### 寫進 FRU 之後，幾秒才有反應
+
+在 BMC 上計時，每種 QEMU 各寫 20 次，中間都換成別的名稱（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51474657021)）。第一次是剛到 `Ready` 就寫：
+
+| 從名稱出現在 D-Bus，到感測器出現 | 最快 | 中位數 | 最慢 |
+| --- | --- | --- | --- |
+| 官方 QEMU 11.0.2，Xeon 6975P-C | 2.35 秒 | 2.47 秒 | 2.71 秒 |
+| Ubuntu QEMU 8.2.2，EPYC 7763 | 2.69 秒 | 2.78 秒 | 8.20 秒 |
+
+從這台電腦看，每次都要重新連一次 SSH，所以比較慢。Ubuntu 的 QEMU，各 12 次：
+
+| 從開始呼叫 `WriteFru` 算起 | 最快 | 中位數 | 最慢 |
+| --- | --- | --- | --- |
+| 寫對的名稱，感測器出現 | 5.2 秒 | 5.7 秒 | 6.6 秒 |
+| 寫別的名稱，感測器不見 | 3.2 秒 | 3.3 秒 | 4.0 秒 |
+
+偶爾會慢很多：驗收時量過一次 16.1 秒才出現，一次 10.2 秒才不見。原因沒有查，像是 Step 9 看到的，[整台 BMC 忙了幾秒](#redfish-偶爾要好幾秒的原因)。
+
+### FRU 壞掉時，三個地方各怎麼做
+
+每次只改壞一個地方，在 BMC 上實測（[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51462462280)、[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51462999892)、[第三次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51470776222)）：
+
+| 壞在哪裡 | `tools/fru` | `WriteFru` | 已經在 EEPROM 裡，fru-device 去讀 |
+| --- | --- | --- | --- |
+| 開頭的 checksum | 結束碼 1 | **照收，寫完就讀不到** | 當成沒有 FRU，沒有 log |
+| 一區的 checksum | 結束碼 1 | `Invalid argument` | **照用**，log 有 `Checksum error in FRU area` |
+| 一區的長度是 0 | 結束碼 1 | `Invalid argument` | 整份不要，log 有 `Length of a common FRU area can't be zero` |
+| 一區的長度超出 EEPROM | 結束碼 1 | `Invalid argument` | 整份不要，log 是 `failed to read eeprom` |
+| 第一個欄位的長度超出那一區 | 結束碼 1 | `Invalid argument` | 整份不要，log 有 `FRU data field extends past end of FRU area data` |
+| BOARD 的語言是 1，不是 0 或 25 | 結束碼 1 | `Invalid argument` | 整份不要，log 有 `Error while parsing BOARD_MANUFACTURER` |
+| 欄位只有一個字（`0xC1`） | 不肯產生 | `Invalid argument` | 名稱還在的話照用，後面的欄位不見，log 有 `Mandatory fields absent` |
+
+### 其他行為
+
+| 做了什麼 | 結果 |
+| --- | --- |
+| 用 QEMU 自己的 EEPROM，寫好 FRU 之後重開 BMC | 內容全部變成 0，板子和感測器都不見。兩種 QEMU 都一樣 |
+| 換成 `at24c-eeprom`，一樣重開 | 內容還在，沒有人寫，感測器自己出現 |
+| 讀整個 `7-0050/eeprom` | 讀到 256 byte 之後 `Connection timed out`。device tree 寫的是 `atmel,24c08`，1024 byte，QEMU 只有前 256 |
+| 名稱是 `QEMU Learn Board 2`，`Probe` 沒寫 `$` | 也認了 |
+| 只改 `PRODUCT_PRODUCT_NAME` | 感測器還在，`Probe` 看的是 BOARD |
+| `BOARD_PRODUCT_NAME` 是空的 | D-Bus 上的物件改用 PRODUCT 的名稱，感測器不見 |
+| 看 `Chassis/QEMU_Board` | 沒有 `Manufacturer`、`Model`、`SerialNumber`。設定檔沒有寫，bmcweb 就不會列 |
+| 官方的 QEMU 11.0.2，看 FruDevice 底下 | 多了 `4_29` 和 `5_29`：那兩條 bus 的 `0x1d` 有東西會回答，但不是 FRU。Ubuntu 的 8.2.2 沒有 |
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的 EEPROM。真的寫一次要等幾 ms，也可能有寫入保護，QEMU 都沒有。
+- 兩塊相同的板子，或 FRU 在 mux 後面。
+- MULTIRECORD 那一區。`tools/fru` 不產生，也不看。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 寫進 QEMU 的 EEPROM，重開 BMC 還在 | QEMU 自己放的那顆，reset 時會回到最初的內容，也就是 0。原始碼的註解說真的 EEPROM 不是這樣 |
+| 把檔案接給 `at24c-eeprom`，一開機就有內容 | QEMU 的檔案大小以 512 byte 為單位，256 的接不上：`Backing file size 512 != 256`。所以改成到 `Ready` 之後再寫 |
+| 版本寫 `1` 很正常 | 長度 1 的 ASCII 欄位開頭是 `0xC1`，就是結束的記號。checksum 全對，但後面的欄位都不見。第一輪試驗的 `WriteFru` 全部被拒絕，就是這個原因 |
+| `WriteFru` 會先檢查，所以寫得進去的一定讀得出來 | 它不看開頭的 checksum。驗收腳本第一版寫「不收」，跑了才知道 |
+| 測試裡手算的標準答案不會錯 | 第一版的長度多算了兩個 8 byte，日期也換算錯，和工具不同時才發現。兩邊各自算，才抓得到 |
+| 重新掃一次之後，感測器馬上就在 | fru-device 等 1 秒才掃，內容有變的話，先拿掉舊的物件，再放新的。太快看，會看到還沒變的樣子 |

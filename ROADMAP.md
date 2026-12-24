@@ -448,7 +448,11 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 第三行等半分鐘後會說問不到，第四行才讀得到溫度：沒給 `-e` 時，寫進去的是這塊板子自己的身分。
 
-〔結果〕
+**結果**
+
+- 兩種 QEMU 各跑一次，11 項全部符合。寫對名稱後 4.5 和 5.8 秒，感測器出現。換成別的名稱，D-Bus 和 Redfish 都沒有。數字在 [`docs/baseline.md`](docs/baseline.md#step-10fru-資料)。
+- 「不出現」要等多久，這裡定的是：D-Bus 上先看到新的 FRU，再等 30 秒。量了 40 次，名稱出現之後，感測器最慢 8.2 秒就在了。
+- 驗收時查到 fru-device 的 `WriteFru` 不檢查開頭的 checksum，會收下自己讀不到的資料。
 
 ---
 
