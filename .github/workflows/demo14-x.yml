@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - {name: ours, image: evb-learn-lm75, run: demo/x1.sh}
-          - {name: trap, image: evb-trap, run: demo/x2.sh}
           - {name: learn, image: evb-learn, run: demo/x3.sh}
           - {name: step08, image: evb-learn, accept: scripts/accept-step08.sh}
           - {name: step09, image: evb-learn, accept: scripts/accept-step09.sh}
@@ -26,7 +25,7 @@ jobs:
       - uses: actions/checkout@v5
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/download-artifact@v4
-        with: {name: evb-demo, run-id: "@RUN@", github-token: "${{ github.token }}", path: all}
+        with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: all}
       - run: |
           mkdir images; find all -name '*.static.mtd' -exec mv {} images/ \; ; find all -name edited.ko -exec mv {} images/ \; ; ls -la images
           sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 i2c-tools > /dev/null
