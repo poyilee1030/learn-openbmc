@@ -1445,7 +1445,7 @@ AMD EPYC 9V74 80-Core Processor，依序編：
 | `learn-board-no-lm75` | 17 分鐘 | 555 / 600 | 10 GB |
 | `learn-board-tmp105` | 16 分鐘 | 555 / 600 | 10 GB |
 
-[更早的一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51631920087)只有 Step 6 和 14 留下的一部分快取，`learn-board` 花了 42 分鐘。從乾淨的 clone 照 README 編，在另一台機器上、沿用這一次的快取，11 分鐘。
+[更早的一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51631920087)只有 Step 6 和 14 留下的一部分快取，`learn-board` 花了 42 分鐘。從乾淨的 clone 照 README 編，在另一台機器上、沿用這一次的快取，11 分鐘。編出來的那一個，[這塊板子自己的 9 項](https://github.com/poyilee1030/learn-openbmc/actions/runs/51664316612)也都符合。
 
 ### 這塊板子自己的檢查
 
