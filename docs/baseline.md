@@ -1371,13 +1371,24 @@ Xeon Platinum 8573C。這個分支原本什麼快取都沒有，前面幾次沒�
 
 新的 `evb-learn` 再跑一次 Step 8 到 12 的驗收，[全部通過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51616520058)。Romulus 的 image 和 Step 11 的[每個 byte 都相同](https://github.com/poyilee1030/learn-openbmc/actions/runs/51603941255)（SHA-256 開頭都是 `200bef8b`），因為設定只給 `evb-ast2600`。
 
-〔TIME〕
+**開機慢了一點。** 和 Step 13 的 `evb-learn` 比，每個 image 在兩種 QEMU 各開八次（[執行頁面](https://github.com/poyilee1030/learn-openbmc/actions/runs/51623773785)，EPYC 9V74 和 Xeon 6975P-C），從通電起算的秒數，中位數和範圍：
+
+| 從通電到 | 官方：Step 13 | `evb-learn` | `evb-learn-lm75` | Ubuntu：Step 13 | `evb-learn` | `evb-learn-lm75` |
+| --- | --- | --- | --- | --- | --- | --- |
+| kernel 開始 | 3.9 | 3.9 | 3.9 | 3.8 | 3.8 | 3.8 |
+| systemd 開始 | 13.3（13.3 到 13.4） | 13.5（13.4 到 13.8） | 13.6（13.5 到 14.4） | 13.1（13.0 到 13.2） | 13.4（13.2 到 13.6） | 13.4（13.2 到 13.5） |
+| 登入提示 | 58.0（55.2 到 60.5） | 59.8（56.8 到 66.5） | 63.2（57.9 到 69.5） | 59.3（56.2 到 60.6） | 61.1（58.6 到 64.5） | 62.2（61.0 到 63.5） |
+| `Ready` | 69.3（60.8 到 71.2） | 70.5（65.0 到 73.8） | 75.5（65.3 到 78.6） | 69.3（66.8 到 82.6） | 75.6（69.7 到 82.7） | 77.1（72.4 到 85.3） |
+
+- **打開 module、裝了驅動，但沒有用到：** 登入提示晚 1.8 秒，`Ready` 晚 1.2 和 6.3 秒。
+- **真的用自己的驅動：** 登入提示晚 5.2 和 2.9 秒，超過 Step 1 定的 2.5 秒容差。`Ready` 晚 6.2 和 7.8 秒，在 15 秒的容差裡。
+- **原因沒有查。** 到 systemd 為止只差 0.3 秒，所以是之後的事。這段時間多了 udev 為每個 I2C 裝置跑一次 `modprobe`，QEMU 又特別慢，但沒有分開量過。
 
 ### 其他行為
 
 | 做了什麼 | 結果 |
 | --- | --- |
-| 看驅動什麼時候載入 | kernel 的第 23.8 秒，讀溫度的 `hwmontempsensor` 第 36.9 秒才啟動。沒有人保證這個順序，慢過頭的話，要重新啟動那個服務才看得到感測器 |
+| 看驅動什麼時候載入 | 開機後第 24 到 28 秒，讀溫度的 `hwmontempsensor` 第 37 到 50 秒才啟動。16 次開機都是驅動先到，早 13 到 25 秒。沒有人保證這個順序，反過來的話，要重新啟動那個服務才看得到感測器 |
 | 刪掉 `80-learn-modprobe.rules` 再開機 | 裝置在，沒有驅動，Redfish 回 404。沒有服務失敗，也沒有錯誤訊息。之後手動 `modprobe`，Redfish 還是 404 |
 | `rmmod` 之後看 Redfish | 感測器還在，`Reading` 是 `null`，D-Bus 是 `nan` |
 | 再 `modprobe` | sysfs 馬上讀得到，Redfish 還是 `null`，要重新啟動 `hwmontempsensor` |

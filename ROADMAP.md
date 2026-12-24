@@ -599,7 +599,7 @@ $BMC readlink /sys/bus/i2c/devices/8-004d/driver
 tools/sensor-path 42.3
 ```
 
-**結果：** 十個溫度和內建的完全相同，零下和上下限也是，兩種 QEMU 都一樣。Step 8 的驗收一個字沒改就通過。沒有人保證驅動比讀溫度的服務早載入，目前早了 13 秒，見後續清單。數據在 [docs/baseline.md](docs/baseline.md#step-14i2c-溫度感測器驅動)，教學頁是 [docs/step14.html](docs/step14.html)。
+**結果：** 十個溫度和內建的完全相同，零下和上下限也是，兩種 QEMU 都一樣。Step 8 的驗收一個字沒改就通過。沒有人保證驅動比讀溫度的服務早載入，16 次開機都是驅動先到，早 13 到 25 秒。開機也慢了一點，登入提示晚 3 到 5 秒。兩件事都記在後續清單。數據在 [docs/baseline.md](docs/baseline.md#step-14i2c-溫度感測器驅動)，教學頁是 [docs/step14.html](docs/step14.html)。
 
 ---
 
@@ -865,7 +865,8 @@ tools/sensor-path 42.3
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
 - [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
-- [ ] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上驅動早了 13 秒，沒有趕不上過，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）
+- [ ] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）
+- [ ] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）
 - [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
