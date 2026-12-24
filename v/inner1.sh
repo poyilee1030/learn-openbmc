@@ -9,7 +9,7 @@ bmc "cd /var/lib/boot-counter && mkdir count.tmp && rm count &&
 sleep 40
 bmc 'systemctl is-active boot-counter; systemctl --failed --no-legend | wc -l'
 bmc 'systemctl show -p NRestarts boot-counter'
-bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | grep -v pids.max | tail -n 8 | cut -c 1-118"
+bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | grep -vE "pids.max|Start" | tail -n 6 | cut -c 1-118"
 echo "@@EXIT $?"
 echo '@@BLOCK 2'
 bmc 'coredumpctl list --no-pager'
