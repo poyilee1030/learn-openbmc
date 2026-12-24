@@ -9,7 +9,7 @@ bmc "cd /var/lib/boot-counter && mkdir count.tmp && rm count &&
 sleep 40
 bmc 'systemctl is-active boot-counter; systemctl --failed --no-legend | wc -l'
 bmc 'systemctl show -p NRestarts boot-counter'
-bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | grep -vE "pids.max|Start" | tail -n 6 | cut -c 1-118"
+bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | grep -vE 'pids.max|Start' | tail -n 6 | cut -c 1-118"
 echo "@@EXIT $?"
 echo '@@BLOCK 2'
 bmc 'coredumpctl list --no-pager'
@@ -40,6 +40,6 @@ echo '@@BLOCK 6'
 zstd -q -d -f core.boot-counter.*.zst -o core
 gdb-multiarch -q -batch -iex 'set debuginfod enabled off' -iex "set sysroot $D" \
     -iex "set substitute-path /usr/src/debug $D/usr/src/debug" \
-    $D/usr/bin/boot-counter core -ex bt 2> /dev/null | grep '^#.*debug/boot-counter' | cut -c 1-150
+    $D/usr/bin/boot-counter core -ex bt 2> /dev/null | grep '^#.*debug/boot-counter' | cut -c 1-180
 cd - > /dev/null
 echo "@@EXIT $?"
