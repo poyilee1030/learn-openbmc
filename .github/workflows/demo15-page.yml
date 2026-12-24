@@ -1,0 +1,38 @@
+name: demo15 page
+on:
+  push:
+    branches: [step-15-demo]
+    paths: [.github/workflows/demo15-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, accept, readme, vars, setup]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: "step-15", path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: learn-board, run-id: "51638318086", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          grep -m1 'model name' /proc/cpuinfo
+          V=~/demo/v; tag() { sed 's/^/@V /'; }
+          oe() { sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+                 sed "s|@OPENBMC@|$1|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null; sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake; }
+          case ${{ matrix.what }} in
+            page) bash $V/outer.sh 2>&1 < /dev/null | tag ;;
+            accept) sudo apt-get install -y -qq qemu-system-arm sshpass > /dev/null; bash $V/accept.sh 2>&1 < /dev/null | tag ;;
+            readme) sudo apt-get install -y -qq qemu-system-arm sshpass > /dev/null
+                   sed -n '/^## 開自己的板子/,$p' README.md | sed -n '/^```bash/,/^```/p' | grep -v '^```' | grep -v build-image > /tmp/r.sh; cat /tmp/r.sh; bash -ex /tmp/r.sh; echo "@@EXIT $?" ;;
+            vars) oe $HOME/openbmc-lab/build/openbmc
+                  sed 's/^run bitbake obmc-phosphor-image.*/exit 0/' scripts/build-image.sh > scripts/config-only.sh; bash scripts/config-only.sh -B ~/openbmc-lab/build 2>&1 | tail -n 5
+                  bash $V/vars.sh 2>&1 < /dev/null | tag ;;
+            setup) oe $HOME/by-hand/openbmc; bash $V/setup.sh 2>&1 < /dev/null | tag ;;
+          esac
+# 1798137151
