@@ -1,0 +1,24 @@
+name: demo11-explore
+on:
+  push:
+    branches: [step-11-demo]
+    paths: [demo/explore.sh, .github/workflows/demo11-explore.yml]
+permissions: {}
+jobs:
+  explore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [explore, accept]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-learn, run-id: "51480981124", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm curl squashfs-tools > /dev/null; cat image/*.txt
+          if [ ${{ matrix.what }} = accept ]; then
+            tools/image-diff image/romulus.static.mtd image/romulus-learn.static.mtd | tail -15
+            scripts/accept-step11.sh qemu-system-arm image/romulus-learn.static.mtd; echo "@@EXIT $?"
+          else scripts/boot-bmc.sh image/romulus-learn.static.mtd -- bash demo/explore.sh; fi
