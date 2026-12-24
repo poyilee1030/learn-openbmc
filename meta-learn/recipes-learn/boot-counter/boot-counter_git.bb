@@ -8,14 +8,14 @@ LICENSE = "CLOSED"
 DEPENDS = "sdbusplus ${PYTHON_PN}-sdbus++-native"
 
 # 程式在 git，不放進 layer。subpath：只要 repo 裡的這個目錄。
-# nobranch=1：不檢查 commit 在哪個分支上。合併之前它只在 step-7 上，還不在 main
+# nobranch=1：不檢查 commit 在哪個分支上。合併之前它只在 step 的分支上，還不在 main
 SRC_URI = "git://github.com/poyilee1030/learn-openbmc.git;protocol=https;nobranch=1;subpath=boot-counter;destsuffix=${BP} \
            file://boot-counter.service \
            file://io.github.poyilee1030.BootCounter.conf \
            "
 # 改了 boot-counter 之後，要先 commit、push，再把這裡換成新的 commit。
 # 忘了換不會有錯誤，只會編到舊的程式，tests/test_meta_learn.py 會抓出來
-SRCREV = "774178bd1d1da0200ca970b852226a3ca2bcda48"
+SRCREV = "029ba1e52715bdc6787b993d3d5ad525845285d2"
 PV = "1.0+git"
 
 inherit meson pkgconfig python3native systemd
