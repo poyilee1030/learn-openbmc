@@ -109,8 +109,8 @@ class AcceptStep05(unittest.TestCase):
         self.assertIn("heap-use-after-free", self.err)
 
     def test_tries_only_once_more(self):
-        # 在 timer 的 callback 裡做的話，再約的那一次會不見：callback 回去之後，sdbusplus 會把 timer 停掉
-        self.change("boot-counter/src/event_loop.hpp", "[this] { due = true; }", "[this] { std::exchange(task, nullptr)(); }")
+        # 用只有一次的 timer 的話，再約的那一次會不見：callback 回去之後，sdbusplus 會把 timer 停掉
+        self.change("boot-counter/src/event_loop.hpp", "timer.start(wait, true);", "timer.start(wait);")
         self.assertEqual(self.run_script(), 1)
         self.assertEqual(self.failed(), ["單元測試"])
 

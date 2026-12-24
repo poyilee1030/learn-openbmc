@@ -19,7 +19,17 @@ class EventLoop
 {
   public:
     // 這裡抓 this 沒有問題：timer 是成員，和這個物件一起消失，之後不會再叫了
-    EventLoop() : event(create()), timer(event.get(), [this] { due = true; }) {}
+    //
+    // 約好的事在 callback 裡就做，不留到迴圈裡。它丟出沒有人接的例外時，
+    // 在 BMC 上會當場結束，留下 core；留到迴圈裡的話，例外會傳到 main()，
+    // 只印一行字就結束，看不出是哪裡丟的（Step 16 實測）
+    EventLoop() :
+        event(create()), timer(event.get(), [this] {
+            timer.stop(); // 只要一次
+            // 先拿出來再執行，因為它可能會再約下一次，那會換掉 task
+            std::exchange(task, nullptr)();
+        })
+    {}
 
     // timer 記得這個物件在哪裡，所以不能複製，也不能搬走
     EventLoop(const EventLoop&) = delete;
@@ -29,8 +39,9 @@ class EventLoop
     void later(std::chrono::microseconds wait, std::function<void()> todo)
     {
         task = std::move(todo);
-        due = false;
-        timer.start(wait);
+        // true 是「每隔這麼久一次」，到了再自己停掉。用預設的「只有一次」的話，
+        // sdbusplus 執行完 callback 會把 timer 停掉，在裡面再約的那一次就不見了
+        timer.start(wait, true);
     }
 
     // 等到有事情，做完一件就回來
@@ -41,13 +52,6 @@ class EventLoop
         {
             throw std::system_error(-result, std::generic_category(),
                                     "sd_event_run");
-        }
-        // 約好的事在這裡做，不在 timer 的 callback 裡做：callback 回去之後，
-        // sdbusplus 會把 timer 停掉，在裡面再約的那一次就跟著不見
-        if (std::exchange(due, false))
-        {
-            // 先拿出來再執行，因為它可能會再約下一次，那會換掉 task
-            std::exchange(task, nullptr)();
         }
     }
 
@@ -80,7 +84,6 @@ class EventLoop
 
     Event event;
     std::function<void()> task;
-    bool due = false; // 時間到了，還沒做
     sdbusplus::Timer timer;
 };
 
