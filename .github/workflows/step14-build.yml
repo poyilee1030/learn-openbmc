@@ -76,7 +76,10 @@ jobs:
         run: timeout --signal=INT --kill-after=10m 80m scripts/build-image.sh -D learn-lm75 ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Logs and disk
         if: always()
-        run: tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/downloads
+        run: |
+          tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/downloads
+          # kernel 那一區只有 9 MB，打開 module 之後變大多少要看得到
+          ls -lL ~/bb/openbmc/build/evb-ast2600/tmp/deploy/images/evb-ast2600 | grep -E 'fitImage-|zImage|squashfs'
       - name: Keep the images
         # 目錄/signing 裡的私鑰不上傳，跟著這台機器一起消失。沒編完的也留，才看得到原因
         if: always()
