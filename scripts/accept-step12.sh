@@ -118,7 +118,7 @@ row("五段都有起點", f"{runs} 次開機裡有 {count} 次", count == runs)
 # boot-bmc.sh 自己每 0.5 秒看一次登入提示，不看時間軸。Step 8 的秒數就是它量的
 differences("加起來就是登入提示", [b.said["login"] - sum(b.took.values()) if b.whole and "login" in b.said else None
                                     for b in boots], -1, 1, "boot-bmc.sh 看到的，比六段的總和晚")
-# 它問 Ready 要連一次 SSH，那時 BMC 正忙，所以一定比較晚。最久量過 15.81 秒
+# 它問 Ready 要連一次 SSH，那時 BMC 正忙，所以一定比較晚。最久量過 15.94 秒
 differences("Ready 對得上", [b.said["Ready"] - b.start["Ready"] if "Ready" in b.start and "Ready" in b.said else None
                              for b in boots], -0.5, 30, "boot-bmc.sh 問到的，比 BMC 自己記的晚")
 differences("systemd 的起點對得上", [b.early for b in boots], 0, 1, "console 上看到的，比 systemd 自己記的晚")

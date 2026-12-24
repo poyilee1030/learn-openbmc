@@ -1097,7 +1097,7 @@ Step 8 留下的問題。連續改溫度約三分鐘，同時錄 bmcweb 在 D-Bu
 - **三個標準是量了才改的，** 都是我一開始定得太緊：
   - 第二次開機時 `dropbearkey.service` 要在 5 秒內。EPYC 7763 上要 9.1 秒，它什麼都沒產生，只是在排隊等 CPU，所以[紅了](https://github.com/poyilee1030/learn-openbmc/actions/runs/51502022486)。改成比 `Ready`。
   - 第二次開機要比每一次第一次開機都早到 `Ready`。[有一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51507607936)第一次開機只要 49.05 秒，第二次是 48.64 秒，差一點就紅。改成和中位數比。
-  - `boot-bmc.sh` 問到 `Ready` 最多晚 15 秒。量到 15.81 秒，改成 30 秒。這一列要抓的是時鐘換算錯，那樣會早十秒左右，靠的是下限。
+  - `boot-bmc.sh` 問到 `Ready` 最多晚 15 秒。[有一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51505529561) 15.94 秒，紅了，改成 30 秒。這一列要抓的是時鐘換算錯，那樣會早十秒左右，靠的是下限。
 - **容差：** 同一台機器上，前四段每次最多差 0.74 秒，之後改到 bootloader、kernel 或 device tree，超過 1 秒就要說得出原因。`systemd` 那一段和 `Ready` 沿用 Step 1 的。
 
 ### BMC 的時鐘比外面慢
