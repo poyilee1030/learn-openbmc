@@ -643,7 +643,7 @@ scripts/accept-step07.sh qemu-system-arm ~/openbmc-lab/build/romulus.static.mtd 
 | 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
 | openbmc | `851a1c4d56`，和 Step 6、7 相同 |
 | machine | `evb-ast2600`，QEMU 用 `-M ast2600-evb`，記憶體 1 GiB、兩顆 CPU |
-| image | SHA-256 `e8a20e4ebf7b06dbde6068822a57909658f82cb2795be2edb20074c48444f23b`。簽章的私鑰每次編譯都不同，所以重編的 SHA-256 也會不同 |
+| image | SHA-256 `e8a20e4ebf7b06dbde6068822a57909658f82cb2795be2edb20074c48444f23b`。私鑰每次編譯都不同，但簽章不在這個檔案裡，只在更新用的 `.tar` 裡（Step 15 用三把不同的私鑰編 `learn-board`，SHA-256 都相同） |
 
 留在 [Actions 的 artifact](https://github.com/poyilee1030/learn-openbmc/actions/runs/51427644439)，到 2027-03-24。
 
@@ -1416,3 +1416,147 @@ Xeon Platinum 8573C。這個分支原本什麼快取都沒有，前面幾次沒�
 | 廠商寫自己的，型號就可以叫 `lm75` | I2C 配對時也會只比逗號後面，內建的驅動先拿走了，沒有錯誤訊息 |
 | 載入了驅動，感測器就會出現 | 讀溫度的服務只在啟動時找一次。晚到的驅動，要重新啟動它 |
 | 「kernel 拒絕這個 `.ko`」就是版本不合 | 也可能是 CPU 不對。`insmod` 兩種都說同一句，`dmesg` 才分得出來 |
+
+## Step 15：移植一個新 machine
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-25 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 14 相同。kernel 是 6.18.68（`5127917e`） |
+| machine | `learn-board`，在 QEMU 的 `ast2600-evb` 上跑 |
+| `learn-board` | SHA-256 `60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95` |
+| 對照用的三個 | `learn-board-lm75`、`learn-board-no-lm75`、`learn-board-tmp105`，只差 device tree 的感測器那一段，給 Step 13 和 14 的驗收用 |
+
+四個 image 是[同一次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51649091749)編的，用同一把私鑰簽，留到 2027-03-25。
+
+`learn-board` 前後編了三次（兩次用 `build-image.sh`，一次照 README 手動編），每次產生的私鑰都不同，SHA-256 都相同。簽章不在這個檔案裡，只在更新用的 `.tar` 裡。所以自己從這個版本編出來的，可以拿 SHA-256 來比對。
+
+### 編譯時間
+
+AMD EPYC 9V74 80-Core Processor，依序編：
+
+| image | 花多久 | 沿用快取的 task | 多用多少硬碟 |
+| --- | --- | --- | --- |
+| `learn-board` | 14 分鐘 | 3,351 / 3,404 | 5 GB |
+| `learn-board-lm75` | 26 分鐘 | 559 / 604 | 17 GB |
+| `learn-board-no-lm75` | 17 分鐘 | 555 / 600 | 10 GB |
+| `learn-board-tmp105` | 16 分鐘 | 555 / 600 | 10 GB |
+
+[更早的一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51631920087)只有 Step 6 和 14 留下的一部分快取，`learn-board` 花了 42 分鐘。從乾淨的 clone 照 README 編，在另一台機器上、沿用這一次的快取，11 分鐘。
+
+### 這塊板子自己的檢查
+
+`scripts/accept-step15.sh -s 15`，[兩種 QEMU 各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51660531426)，約三分鐘：
+
+| 檢查 | 官方 QEMU | Ubuntu 的 QEMU | 符合 |
+| --- | --- | --- | --- |
+| 說自己是誰 | OPENBMC_TARGET_MACHINE 和主機名稱：learn-board learn-board | 相同 | ✅ ✅ |
+| 自己的 device tree | Learn Board BMC poyilee1030,learn-board aspeed,ast2600 | 相同 | ✅ ✅ |
+| 只有板子上有的 | 網路和 I2C：eth0 lo i2c-7 i2c-8 | 相同 | ✅ ✅ |
+| 開機計數器 | Count 是 1 | 相同 | ✅ ✅ |
+| 自己的驅動，溫度走到 Redfish | 管那顆晶片的，和載入了幾支：learn-lm75 1 | 相同 | ✅ ✅ |
+| 驅動比服務早 | 驅動第 29.4 秒載入，服務第 47.0 秒啟動 | 驅動第 31.5 秒載入，服務第 53.0 秒啟動 | ✅ ✅ |
+| 重新啟動服務，驅動就回來 | rmmod 之後重新啟動，管那顆晶片的，和載入了幾支：learn-lm75 1 | 相同 | ✅ ✅ |
+| 主機開機失敗，程式沒有當掉 | 關電的服務跑過了，管主機狀態的重新啟動過 0 次 | 相同 | ✅ ✅ |
+| 這次開機順利 | 到了 Ready，沒有服務失敗 | 相同 | ✅ ✅ |
+
+### 前面每一步的驗收
+
+同一次執行，分成六份同時跑。每一格是那一步的驗收表，符合的項數：
+
+| Step | 看什麼 | 官方 QEMU | Ubuntu 的 QEMU |
+| --- | --- | --- | --- |
+| 1 | 開機五次，再開一個弄壞的 | 8 項 ✅ | 8 項 ✅ |
+| 7 | 計數器，重開機兩次、`kill -9`、在寫入途中斷電，再加 Step 3 和 4 的 | 9 項 ✅ | 9 項 ✅ |
+| 8 | 溫度從 QEMU 走到 Redfish | 10 項 ✅ | 10 項 ✅ |
+| 9 | 超過門檻時發出警告 | 9 項 ✅ | 9 項 ✅ |
+| 10 | EEPROM 的內容決定要不要用這份設定 | 11 項 ✅ | 11 項 ✅ |
+| 11 | Redfish 上的開機次數 | 6 項 ✅ | 6 項 ✅ |
+| 12 | 開機時間軸 | 7 項 ✅ | 7 項 ✅ |
+| 13 | device tree 加減感測器，三個 image | 15 項 ✅ | 15 項 ✅ |
+| 14 | 自己的驅動和內建的比 | 20 項 ✅ | 20 項 ✅ |
+
+- **「前面所有 step」不包括三個：** Step 2 和 5 只用到電腦，Step 6 是拿自己編的 Romulus 和官方的比，都和 machine 無關。
+- **Step 7 少比三項：** 多了哪些檔案、image 大多少、開機晚多少，都要有一個「沒有計數器的 image」才能比，這塊板子一定有計數器。換成看每次都開得起來。
+- **Step 13 和 14 用的是另外三個 image，** 和原本一樣，一個 device tree 一個。
+
+### 開機時間
+
+這塊板子的第一份基線，是 Step 1 的驗收量的，乾淨的 flash 各開五次，從啟動 QEMU 算起的秒數：
+
+| QEMU | CPU | 登入提示 | `Ready` |
+| --- | --- | --- | --- |
+| 官方 11.0.2 | AMD EPYC 9V45 96-Core Processor | 44.8 到 49.3 | 50.6 到 52.6 |
+| Ubuntu 8.2.2 | AMD EPYC 7763 64-Core Processor | 71.1 到 75.2 | 81.6 到 97.1 |
+
+容差沿用 Step 1：和同一顆 CPU、同一種 QEMU 的中位數比，登入提示 2.5 秒，`Ready` 15 秒。比之前的 `evb-learn-lm75` 有沒有變快，沒有放在同一台機器上比過。
+
+### 驗收腳本改了什麼
+
+原本寫死 Romulus，換一塊板子就不對的地方。改過之後在 Romulus 上也重跑了 Step 1、3、4、7、10、14 的驗收，全部通過：
+
+| 哪一支 | 原本 | 現在 | 為什麼 |
+| --- | --- | --- | --- |
+| Step 1、3、4 | QEMU 一定開 `romulus-bmc` | 看環境變數 `BMC_MACHINE`，沒有就是 Romulus | 換一塊板子 |
+| Step 1 | 清掉 1 MiB 處的 64 KiB，把 kernel 弄壞 | 清 2 MiB 處的 | AST2600 的 kernel 從 1 MiB 開始，那裡是檔頭，U-Boot 說的原因就不同 |
+| Step 3 | 剛到 `Ready` 就要問得到 | 最多等 60 秒，等了多久寫在表裡。兩邊說的不同不等，馬上算錯 | 機殼要等 entity-manager 認出板子才有 |
+| Step 4 | 機殼叫 `chassis`，韌體問 `Software.BMC.Updater` | 都從 Redfish 和 bmcweb 問的對象查出來 | 這塊板子是 `QEMU_Board` 和 `Software.Manager` |
+| Step 7 | 一定要兩個 image | `-M` 換板子時只要一個 | 沒有「沒有計數器的」可以比 |
+
+### 開機為什麼變慢
+
+Step 14 量到登入提示晚了 3 到 5 秒，猜是 udev 為每個 I2C 裝置跑一次 `modprobe`。拿 Step 13、14 編好的 image，只改根目錄裡的檔案，再開機比。
+
+[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51634665200)：四個 image 各開 12 次，QEMU 8.2.2，Xeon 6975P-C。秒數是 BMC 的時鐘，中位數和範圍：
+
+| 什麼時候 | Step 13 的 `evb-learn` | 打開 module | 同左，拿掉 `modprobe` 和 udev 規則 | 真的用自己的驅動 |
+| --- | --- | --- | --- | --- |
+| `sysinit.target` | 18.3（17.8 到 18.8） | 19.8（19.5 到 20.8） | 19.4（19.1 到 20.1） | 20.0（19.5 到 20.6） |
+| `basic.target` | 24.2（23.5 到 25.2） | 26.3（25.5 到 26.9） | 25.6（25.3 到 26.6） | 27.8（25.1 到 29.2） |
+| 登入提示的服務啟動 | 33.4（32.0 到 34.9） | 35.1（34.3 到 36.6） | 34.7（33.7 到 36.7） | 37.2（35.5 到 38.4） |
+
+[第二次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51630315270)：兩種 QEMU 各開 10 次，從通電算起的秒數，中位數。「服務自己載入」是拿掉 udev 規則，改成 `ExecStartPre=modprobe`：
+
+| | 官方：Step 13 | 自己的驅動，udev 載入 | 服務自己載入 | Ubuntu：Step 13 | udev 載入 | 服務自己載入 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 登入提示 | 70.5 | 74.0 | 72.4 | 65.9 | 70.7 | 68.7 |
+| `Ready` | 92.4 | 94.2 | 97.2 | 80.0 | 93.0 | 94.0 |
+
+- **打開 module：多 1.7 秒，** 分散在整段開機，不集中在哪一支服務。整套 `modprobe` 都拿掉只快 0.4 秒，所以不是它跑很多次。數過，為 I2C 裝置跑的只有 6 次。
+- **載入自己的驅動：再多 2.1 秒，** 從載入的那幾秒開始。讓服務自己載入，登入提示就快 1.6 和 2.0 秒，因為載入移到登入提示之後了。
+- **沒有改：** `Ready` 沒有變快，留著 udev 規則，別的裝置也用得到。
+- **還沒確定的：** 為什麼載入一個 7 KB 的檔案要兩秒。可能是 QEMU 要重新翻譯 kernel 的程式，這是推測，真的板子要重量。
+
+### 主機開機失敗，程式當掉
+
+`evb-learn-lm75` 上，`obmcutil poweron` 之後六秒，`phosphor-host-state-manager` 記了 `NoSuchUnit: Unit phosphor-wait-power-off@0.service not found`，接著 `terminate called`、`code=dumped, status=6/ABRT`，十秒後重新啟動完。那十秒 Redfish 的 `Systems/system` 回 500。
+
+| | `evb-learn-lm75` | 加上那支服務 |
+| --- | --- | --- |
+| Step 3 的驗收 | 「開機過程」1 次問不到 | 全部符合，0 次問不到 |
+| `NRestarts` | 1 | 0 |
+| 停下來之後 | 機殼卡在 `TransitioningToOn` | 機殼是 `Off` |
+
+`Romulus` 沒有這個問題，它裝的 `phosphor-skeleton-control-power` 裡有這支服務。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的板子。`docs/porting.md` 是讀原始碼整理的。
+- 完全沒有快取時，從乾淨的 clone 編要多久。這裡沿用了編好的 sstate。
+- 主機的電源。沒有接，`obmcutil poweron` 一定失敗。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 編得過、到得了 `Ready`，板子就算好了 | 少一支服務，要到主機開機失敗時才會當掉。是 Step 3 的驗收抓到的 |
+| `systemctl --failed` 是空的，就沒有服務出事 | 當掉又自己好的不會在裡面，要看 `NRestarts` |
+| 開機變慢是 udev 一直跑 `modprobe` | 大半不是。`modprobe` 全部拿掉只快 0.4 秒，載入驅動本身要 2.1 秒，打開 module 之後 kernel 整體又慢了 1.3 秒 |
+| `. oe-init-build-env build/learn-board` 會自己建目錄 | 上一層的 `build/` 要先在。自己的電腦上早就有了，全新的 clone 才會停下來 |
+| Step 14 編完時，快取有存好 | 沒有。bitbake 的 hash server 還沒關，打包到一半檔案不見，整份都沒存到，執行頁面還是綠的。現在會先等它關 |
+| `devtool modify` 拿到的原始碼，就是這塊板子編的那一份 | patch 寫了 `:learn-board`，它就另開一個分支放，拿到的是沒有套的那一份，自己的 device tree 不在裡面。加 `-O` 才會全部套好 |
+| 把 `meta-learn-openbmc` 做成連結，`. setup` 就找得到 | `setup` 用 `find`，不跟著連結走。腳本改成直接呼叫 `oe-init-build-env` |

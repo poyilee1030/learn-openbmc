@@ -1,6 +1,6 @@
 #!/bin/bash
 # Step 15 的驗收：自己的 machine learn-board 是不是自己的，驅動是不是一定比讀溫度的服務早，
-# 再把前面每一步的驗收在它上面跑一次。全部約兩個半小時。結果是 Markdown 表格，印在 stdout。
+# 再把前面每一步的驗收在它上面跑一次。全部要一個半到兩個小時。結果是 Markdown 表格，印在 stdout。
 #
 #   scripts/accept-step15.sh [-c CHECKPATCH] [-s "步 步..."] QEMU 目錄
 #

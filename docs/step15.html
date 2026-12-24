@@ -232,9 +232,9 @@ i2c-8 <b class="n">2</b>
 8-004d learn-lm75 <b class="n">3</b>
 設成 42.3 度，每一層都該是 42 度
 QEMU     42.296 度
-sysfs    42 度  0.12 秒
-D-Bus    42 度  0.54 秒
-Redfish  42 度  0.62 秒 <b class="n">4</b></pre></div>
+sysfs    42 度  0.07 秒
+D-Bus    42 度  0.30 秒
+Redfish  42 度  0.19 秒 <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>一個網路孔。評估板有四個。<code>lo</code> 是本機自己用的，每台 Linux 都有。</span></li>
 <li><b class="n">2</b><span><strong>只有兩條 I2C，各一顆晶片。</strong>評估板的 device tree 開了 14 條。沒有寫的，kernel 就當作不存在。</span></li>
@@ -262,8 +262,8 @@ Redfish  42 度  0.62 秒 <b class="n">4</b></pre></div>
 <div class="out"><span class="cap">輸出的最後（GitHub 的機器）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
 版本: 3.2.0-dev-412-g851a1c4d56
 CPU: AMD EPYC 9V74 80-Core Processor，4 核心
-時間: 11 分鐘
-磁碟: 最多比開始前多用了 4 GB
+時間: 14 分鐘
+磁碟: 最多比開始前多用了 5 GB
 沿用的快取: 3351 項，總共需要 3404 項
 image: ~/openbmc-lab/build/learn-board.static.mtd
 SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95</pre></div>
@@ -301,12 +301,12 @@ bmc 'dmesg | grep learn_lm75'</pre></div>
 ExecStart=/usr/libexec/dbus-sensors/hwmontempsensor
 # /usr/lib/systemd/system/xyz.openbmc_project.hwmontempsensor.service.d/10-learn-lm75.conf <b class="n">1</b>
 ExecStartPre=-/sbin/modprobe learn-lm75 <b class="n">2</b>
-[   52.573804] learn-board systemd[1]: Starting Hwmon Temp Sensor...
-[   59.266877] learn-board systemd[1]: Started Hwmon Temp Sensor.
-[   59.962978] learn-board hwmontempsensor[385]: error getting SpecialMode status: 'No route to host'
+[   36.562145] learn-board systemd[1]: Starting Hwmon Temp Sensor...
+[   39.824011] learn-board hwmontempsensor[371]: error getting SpecialMode status: 'No route to host'
+[   39.894042] learn-board systemd[1]: Started Hwmon Temp Sensor.
 path=/sbin/modprobe
 status=0 <b class="n">3</b>
-[   32.494605] learn_lm75: loading out-of-tree module taints kernel. <b class="n">4</b></pre></div>
+[   24.499769] learn_lm75: loading out-of-tree module taints kernel. <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>drop-in 的檔案。原本的服務一個字都沒改，systemd 把兩份合起來看。</span></li>
 <li><b class="n">2</b><span><strong>主程式啟動之前，先把 <code>modprobe</code> 做完。</strong>驅動已經在的話，它馬上就結束。</span></li>
@@ -430,7 +430,7 @@ ExecStart=/bin/rm -f /run/openbmc/host@%i-request /run/openbmc/mpreboot@%i <b cl
 <h3>先跑一次：這塊板子自己的檢查</h3>
 <p>先離開前面的 shell。約三分鐘：</p>
 <div class="cmd"><pre>scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: Intel(R) Xeon(R) 6975P-C
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: AMD EPYC 7763 64-Core Processor
 QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
 SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95
 
@@ -441,13 +441,25 @@ SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95
 | 只有板子上有的 | 網路和 I2C：eth0 lo i2c-7 i2c-8 | ✅ |
 | 開機計數器 | Count 是 1 | ✅ |
 | 自己的驅動，溫度走到 Redfish | 管那顆晶片的，和載入了幾支：learn-lm75 1 | ✅ |
-| 驅動比服務早 | 驅動第 23.536060 秒載入，服務第 39.7 秒啟動 | ✅ |
+| 驅動比服務早 | 驅動第 31.799640 秒載入，服務第 55.3 秒啟動 | ✅ |
 | 重新啟動服務，驅動就回來 | rmmod 之後重新啟動，管那顆晶片的，和載入了幾支：learn-lm75 1 | ✅ |
 | 主機開機失敗，程式沒有當掉 | 關電的服務跑過了，管主機狀態的重新啟動過 0 次 | ✅ |
 | 這次開機順利 | 到了 Ready，沒有服務失敗 | ✅ |</pre></div>
 <h3>全部跑一次</h3>
-<p>拿掉 <code>-s 15</code> 就是全部，要〔HOURS〕。Step 9 和 14 的驗收要多裝幾個套件，寫在腳本的開頭，少了一開始就會說。GitHub 上分成六份同時跑，兩種 QEMU 的結果：</p>
-〔ALLTABLE〕
+<p>拿掉 <code>-s 15</code> 就是全部，要一個半到兩個小時。Step 9 和 14 的驗收要多裝幾個套件，寫在腳本的開頭，少了一開始就會說。GitHub 上分成六份同時跑，兩種 QEMU 的結果：</p>
+<table>
+<thead><tr><th>Step</th><th>看什麼</th><th>符合的項數（官方／Ubuntu 的 QEMU）</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>開機五次，再開一個弄壞的</td><td>8／8，全部符合</td></tr>
+<tr><td>7</td><td>計數器，重開機兩次、<code>kill -9</code>、在寫入途中斷電，再加 Step 3 和 4 的</td><td>9／9，全部符合</td></tr>
+<tr><td>8</td><td>溫度從 QEMU 走到 Redfish</td><td>10／10，全部符合</td></tr>
+<tr><td>9</td><td>超過門檻時發出警告</td><td>9／9，全部符合</td></tr>
+<tr><td>10</td><td>EEPROM 的內容決定要不要用這份設定</td><td>11／11，全部符合</td></tr>
+<tr><td>11</td><td>Redfish 上的開機次數</td><td>6／6，全部符合</td></tr>
+<tr><td>12</td><td>開機時間軸</td><td>7／7，全部符合</td></tr>
+<tr><td>13</td><td>device tree 加減感測器，三個 image</td><td>15／15，全部符合</td></tr>
+<tr><td>14</td><td>自己的驅動和內建的比</td><td>20／20，全部符合</td></tr>
+</tbody></table>
 <ul>
 <li><strong>Step 2、5、6 不在裡面。</strong>前兩個只用到你的電腦，Step 6 是拿 Romulus 和官方的比，都和是哪一塊板子無關。</li>
 <li><strong>驗收腳本有改，但沒有放寬。</strong>改的都是原本寫死 Romulus 的地方，見下表。改過的也在 Romulus 上重跑過，都通過。</li>

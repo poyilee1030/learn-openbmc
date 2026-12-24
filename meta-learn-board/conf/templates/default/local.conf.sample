@@ -21,5 +21,5 @@ require conf/machine/include/obmc-bsp-common.inc
 # 簽 image 用的私鑰，一定要用自己的，不然編到最後會停下來。scripts/build-image.sh 會產生一把，寫在 auto.conf。
 # 自己下 bitbake 的話，先產生一把，再把下面這行打開：
 #   (umask 077 && openssl genrsa -out ~/learn-board-1.pem 2048)
-# 以後換一把，檔名也要換（-2、-3）：bitbake 只看檔名，名稱沒變的話，image 裡會是舊的公鑰
+# 以後換一把，檔名也要換（-2、-3）：bitbake 只看檔名，名稱沒變的話，更新用的 .tar 裡會附上舊的公鑰
 #SIGNING_KEY = "/home/你的帳號/learn-board-1.pem"

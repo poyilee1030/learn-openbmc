@@ -82,7 +82,7 @@ scripts/accept-step14.sh qemu-system-arm LEARN LEARN_LM75   # Step 14 驗收，�
 scripts/build-image.sh -B DIR                        # 自己的 machine learn-board。接著加 -D lm75、no-lm75、tmp105 是 Step 13、14 要對照的
 python3 tests/test_learn_board.py                    # Step 15 的 layer：名稱、範本、device tree，不用 bitbake，不到一秒
 python3 tests/test_accept_step15.py                  # Step 15 驗收腳本自己的測試，約十秒
-scripts/accept-step15.sh -s 15 qemu-system-arm DIR   # 只看 learn-board 自己的，約三分鐘。不給 -s 會把前面每一步的驗收都跑一次，約兩個半小時
+scripts/accept-step15.sh -s 15 qemu-system-arm DIR   # 只看 learn-board 自己的，約三分鐘。不給 -s 會把前面每一步的驗收都跑一次，要一個半到兩個小時
 BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒有 -M 的驗收（Step 1、3、4）換一塊板子
 ```
 
