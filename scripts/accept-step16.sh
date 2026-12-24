@@ -50,6 +50,9 @@ restarted() { # restarted <服務>：等它當掉又被 systemd 拉起來，最�
     done
     return 1
 }
+stored() { # stored：最後一次當掉的有沒有存到 core
+    [[ $(bmc coredumpctl list --no-legend --no-pager | tail -n 1) != *" none "* ]]
+}
 trace() { # trace：最後一次當掉的，gdb 怎麼說。放在 $DIR/trace
     "$HERE/../tools/crash-trace" -d "$DEBUG" > "$DIR/trace"
     local code=$?
@@ -60,15 +63,21 @@ trace() { # trace：最後一次當掉的，gdb 怎麼說。放在 $DIR/trace
 ours() { sed -n '/^自己的程式/,$s/^  \([^ ].*\)/\1/p' "$DIR/trace"; }
 
 with_the_bug() {
-    local a b code callback up before
+    local a b code callback up before tries
 
     # --- 當掉 ---
-    block "$RESET" >&2 && restarted $SERVICE
-    code=$?
-    a=$(bmc "journalctl -b -o cat -u $SERVICE" | sed -n 's/.*Main process exited, \(code=dumped, .*\)/\1/p' | head -n 1)
+    # 壞掉的長度偶爾會讓它配置很多記憶體，core 大到 flash 放不下，那就再來一次
+    for tries in 1 2 3; do
+        block "$RESET" >&2 && restarted $SERVICE
+        code=$?
+        stored && break
+        echo "第 $tries 次沒有存到 core" >&2
+    done
+    a=$(bmc "journalctl -b -o cat -u $SERVICE" | sed -n 's/.*Main process exited, \(code=dumped, .*\)/\1/p' | tail -n 1)
     # 碰到還回去的記憶體之後會怎樣，看那裡剛好是什麼：多半是 SEGV，也可能丟出沒有人接的例外，變成 ABRT
     [ $code -eq 0 ] && [[ $a = "code=dumped, status=11/SEGV" || $a = "code=dumped, status=6/ABRT" ]]
     code=$?
+    [ "$tries" -eq 1 ] || a+="，前 $((tries - 1)) 次的 core 太大，沒有存到"
     row "等著再存的時候呼叫 Reset" "${a:-沒有當掉}" $code
 
     # 只看表面的話，什麼事都沒有：這就是要會看 core 的原因

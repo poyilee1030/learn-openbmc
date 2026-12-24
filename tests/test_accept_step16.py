@@ -28,6 +28,7 @@ FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-
 #   again     修好的也當掉                          stale     修好的把舊的次數寫回去
 #   nosave    之後可以寫入了，也不補存               other     修好的那次開機，有別的程式當掉
 #   hostlog   它的 log 沒有說原因                  hostcheck 沒有核對過它的除錯資訊
+#   full      第一次的 core 太大，沒有存到，不算錯    never     每次都沒有存到
 #   hostleft  stack 的殘留裡沒有丟例外的那一行
 #   asked     問失敗的服務時斷線了                  wrong     修好的檔案對了，D-Bus 上的次數不對
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
@@ -66,6 +67,7 @@ elif tool == "busctl":
         (state / "count").write_text("0 boot-a\n")
         if (crash and bug != "nocrash") or bug == "again":
             write("boot-counter.crashes", 1)
+            write("cores", int(read("cores")) + 1)
             restart("boot-counter")
         if bug == "stale" and not crash:
             (state / "count").write_text("1 boot-a\n")
@@ -79,6 +81,9 @@ elif tool == "journalctl":
         print("Started Counts how many times this BMC has booted.")
         print("boot-counter.service: Main process exited, code=" + ("exited, status=1/FAILURE" if bug == "exited" else "dumped, status=11/SEGV"))
 elif tool == "coredumpctl":
+    for n in range(int(read("cores"))):
+        stored = "none" if bug == "never" or (bug == "full" and n == 0) else "missing"
+        print(f"Thu 2026-12-24 21:22:0{n} UTC 22{n} 0 0 SIGSEGV {stored} /usr/bin/boot-counter -")
     if bug == "other":
         print("Thu 2026-12-24 21:22:05 UTC 227 0 0 SIGSEGV missing /usr/bin/bmcweb -")
 elif tool == "obmcutil":
@@ -120,6 +125,8 @@ elif tool == "crash-trace":
     if bug == "down":
         sys.exit(2)
     host = read("xyz.openbmc_project.State.Host@0.crashes") != "0" and bug != "hostold"
+    if not host and (bug == "never" or (bug == "full" and read("cores") == "1")):
+        sys.exit(2)
     if not host and bug == "nolines":
         print("core：images/obmcdump_1_2.tar.xz")
         sys.exit(1)
@@ -149,7 +156,7 @@ else:
         sys.exit(2)
     for name in ("var", "usr/lib/systemd"):
         shutil.rmtree(here / name, ignore_errors=True)
-    for old in here.glob("*.crashes"):
+    for old in (*here.glob("*.crashes"), *here.glob("cores")):
         old.unlink()
     state.mkdir(parents=True)
     (state / "count").write_text("1 boot-a\n")
@@ -177,6 +184,7 @@ RED = {
     "line": [BAD[2]],
     "caller": [BAD[2]],
     "nolines": [BAD[2]],
+    "never": [BAD[2], BAD[3]],
     "program": [BAD[2]],
     "unchecked": [BAD[2]],
     "stays": [BAD[3]],
@@ -191,7 +199,7 @@ RED = {
     "hostcheck": [BAD[5]],
     "asked": [BAD[1]],
     "wrong": [GOOD[0]],
-    "again": [GOOD[0]],
+    "again": [GOOD[0], GOOD[2]],
     "stale": [GOOD[0]],
     "nosave": [GOOD[1]],
     "other": [GOOD[2]],
@@ -271,6 +279,11 @@ class AcceptStep16(unittest.TestCase):
                 self.assertEqual(runs[bug].red, names, runs[bug].out + runs[bug].err)
                 self.assertEqual(runs[bug].code, 1)
                 self.assertEqual(len(runs[bug].rows), len(BAD + GOOD))
+
+    def test_core_that_was_too_big(self):
+        run = Run("full")
+        self.assertEqual((run.code, run.red), (0, []), run.out + run.err)
+        self.assertIn("前 1 次的 core 太大", run.out)
 
     def test_no_connection_is_never_good(self):
         run = Run("down")

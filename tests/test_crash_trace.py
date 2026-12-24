@@ -302,6 +302,7 @@ case "$FAKE_HALF$last" in 1cat*) [ -e {self.tmp}/half ] || {{ touch {self.tmp}/h
 sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g; s|/var/lib/systemd/coredump/|{self.tmp}/coredump/|g; s|/usr/bin/sensor-daemon|{self.tmp}/on-the-bmc|g')"
 """,
                  "journalctl": f"""#!/bin/sh
+case "$*" in *"-t systemd-coredump"*) echo "Cannot store coredump of 9 (sensor-daemon): No space left on device"; exit ;; esac
 case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
 [ -z "{last}" ] && [ {lost} = False ] || echo '{json.dumps(entry)}'
 """}
@@ -385,6 +386,7 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
         # 最後一次當掉的沒有存到 core，不能拿更早的那一次來充數
         self.assertEqual(self.trace("-d", self.tar, **self.bmc(*self.dumps(), lost=True)), 2, self.out)
         self.assertIn("/usr/bin/sensor-daemon", self.err)
+        self.assertIn("No space left on device", self.err)
 
     def test_missing_gdb(self):
         self.assertEqual(self.trace("-d", self.tar, self.cores["segv"], GDB="no-such-gdb"), 2)
