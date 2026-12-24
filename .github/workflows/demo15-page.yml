@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
         with: {ref: "step-15", path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: learn-board, run-id: "51638318086", github-token: "${{ github.token }}", path: image}
+        with: {name: learn-board, run-id: "51649091749", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
@@ -35,4 +35,4 @@ jobs:
                   bash $V/vars.sh 2>&1 < /dev/null | tag ;;
             setup) oe $HOME/by-hand/openbmc; bash $V/setup.sh 2>&1 < /dev/null | tag ;;
           esac
-# 1798137151
+# 1798143636
