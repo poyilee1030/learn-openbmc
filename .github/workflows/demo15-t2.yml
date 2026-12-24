@@ -1,0 +1,28 @@
+name: demo15 t2
+on:
+  push:
+    branches: [step-15-demo]
+    paths: [.github/workflows/demo15-t2.yml]
+permissions: {}
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {copy: [1, 2, 3, 4]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: new}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-dts, run-id: "51519377500", github-token: "${{ github.token }}", path: old}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm squashfs-tools > /dev/null
+          Q=qemu-system-arm; grep -m1 'model name' /proc/cpuinfo
+          R=usr/lib/udev/rules.d/80-learn-modprobe.rules
+          bash demo/repack.sh old/evb-learn.static.mtd s13.mtd "ls usr/sbin/modprobe* usr/bin/kmod usr/lib/modules || true"
+          bash demo/repack.sh new/evb-learn-lm75.static.mtd s14.mtd true
+          bash demo/repack.sh new/evb-learn.static.mtd mod.mtd true
+          bash demo/repack.sh new/evb-learn.static.mtd nomp.mtd "rm $R; ls -l usr/sbin/modprobe; rm usr/sbin/modprobe"
+          for i in 1 2 3; do for f in s13 mod nomp s14; do echo "=== $f $i"; scripts/boot-bmc.sh -M ast2600-evb -q $Q $f.mtd -- bash demo/units.sh 2>&1; done; done
