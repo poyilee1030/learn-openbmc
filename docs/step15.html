@@ -108,7 +108,7 @@ bmc 'cat /proc/device-tree/model; echo; tr "\0" "\n" &lt; /proc/device-tree/comp
 <li><b class="n">2</b><span>這一行是 device tree 寫的。它和上面的名稱<strong>是兩套，彼此不會檢查</strong>：把評估板的 device tree 配上自己的 machine，一樣編得過、開得起來。</span></li>
 <li><b class="n">3</b><span>由具體到籠統。kernel 沒有 <code>poyilee1030,learn-board</code> 專屬的程式，所以真正用到的是下一行，晶片的名稱。</span></li>
 </ol>
-<h3>六個 layer，各管一段</h3>
+<h3>每個 layer 各管一段</h3>
 <figure class="fig">
 <svg viewBox="0 0 900 350" role="img" aria-label="五層 layer。最上面是 meta-learn-board，只有這塊板子要；往下是 meta-learn、meta-aspeed、meta-phosphor、Yocto，越下面越多板子共用"><rect x="16" y="12" width="640" height="52" rx="10" class="s-box b-ok"/>
 <text class="s-key" x="32" y="34">meta-learn-board</text>
@@ -276,25 +276,25 @@ bmc 'dmesg | grep learn_lm75'</pre></div>
 <svg viewBox="0 0 900 240" role="img" aria-label="三種順序。上一章是 udev 先載入驅動，服務後來才啟動，靠運氣；運氣不好時服務先找晶片，找不到；這塊板子的服務要等 modprobe 做完才啟動"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <text class="s-lbl" x="16" y="34" font-weight="700">上一章</text>
 <text class="s-sm" x="16" y="54">各走各的</text>
-<rect x="436" y="12" width="90" height="46" rx="10" class="s-box b-linux"/>
-<text class="s-sm" x="481" y="40" text-anchor="middle">udev 載入</text>
-<rect x="644" y="12" width="150" height="46" rx="10" class="s-box b-obmc"/>
-<text class="s-sm" x="719" y="40" text-anchor="middle">服務啟動，找晶片</text>
-<text class="s-sm" x="542" y="32">早十幾秒，</text>
-<text class="s-sm" x="542" y="50">剛好夠</text>
+<rect x="190" y="12" width="90" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="235" y="40" text-anchor="middle">udev 載入</text>
+<rect x="510" y="12" width="150" height="46" rx="10" class="s-box b-obmc"/>
+<text class="s-sm" x="585" y="40" text-anchor="middle">服務啟動，找晶片</text>
+<text class="s-sm" x="296" y="32">早十幾秒，</text>
+<text class="s-sm" x="296" y="50">剛好夠</text>
 <text class="s-lbl" x="16" y="106" font-weight="700">運氣不好時</text>
 <text class="s-sm" x="16" y="126">沒有人保證</text>
-<rect x="644" y="84" width="150" height="46" rx="10" class="s-box b-bad"/>
-<text class="s-sm" x="719" y="112" text-anchor="middle">找晶片，沒看到</text>
-<rect x="813" y="84" width="84" height="46" rx="10" class="s-box b-linux"/>
-<text class="s-sm" x="855" y="112" text-anchor="middle">udev 載入</text>
+<rect x="510" y="84" width="150" height="46" rx="10" class="s-box b-bad"/>
+<text class="s-sm" x="585" y="112" text-anchor="middle">找晶片，沒看到</text>
+<rect x="770" y="84" width="84" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="812" y="112" text-anchor="middle">udev 載入</text>
 <text class="s-lbl" x="16" y="178" font-weight="700">這塊板子</text>
 <text class="s-sm" x="16" y="198">寫成順序</text>
-<rect x="514" y="156" width="110" height="46" rx="10" class="s-box b-linux"/>
-<text class="s-sm" x="569" y="184" text-anchor="middle">modprobe</text>
-<rect x="652" y="156" width="150" height="46" rx="10" class="s-box b-obmc"/>
-<text class="s-sm" x="727" y="184" text-anchor="middle">服務啟動，找晶片</text>
-<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="626" y1="179" x2="648" y2="179" marker-end="url(#m3)"/></g>
+<rect x="310" y="156" width="110" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="365" y="184" text-anchor="middle">modprobe</text>
+<rect x="518" y="156" width="150" height="46" rx="10" class="s-box b-obmc"/>
+<text class="s-sm" x="593" y="184" text-anchor="middle">服務啟動，找晶片</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="422" y1="179" x2="514" y2="179" marker-end="url(#m3)"/></g>
 <text class="s-sm" x="150" y="226">ExecStartPre 沒做完，主程式不會開始。udev 還是會先載入，那時它馬上就做完</text></svg>
 <figcaption>圖 15.3 — 第一列和第三列平常看起來一樣，差在第二列會不會發生。（示意，長度不照比例）</figcaption>
 </figure>
@@ -316,7 +316,7 @@ bmc 'dmesg | grep learn_lm75'</pre></div>
 <tr><td>能載入 module，沒有用到自己的驅動</td><td>35.1</td><td>1.7 秒，平均分散在整段開機。連 <code>modprobe</code> 都拿掉，也只快 0.4 秒</td></tr>
 <tr><td>真的載入自己的驅動</td><td>37.2</td><td>再多 2.1 秒，集中在載入的那幾秒</td></tr>
 </tbody></table>
-<p>不讓 udev 載入、等服務自己載入的話，登入提示會快 1.6 到 2 秒，因為載入移到登入提示之後了；到 <code>Ready</code> 的時間沒有變快，所以沒有這樣改。QEMU 要翻譯剛載入的程式，可能因此特別慢，這一點是推測，真的板子要重量</p></div>
+<p>不讓 udev 載入、等服務自己載入的話，登入提示會快 1.6 到 2 秒，因為載入移到登入提示之後了；到 <code>Ready</code> 的時間沒有變快，所以沒有這樣改。QEMU 要翻譯剛載入的程式，可能因此特別慢，這一點是推測，真的板子要重量。</p></div>
 
 <h2 id="s6">15.6 少一支服務，管主機狀態的程式就當掉</h2>
 <h3>先跑一次：讓主機開機失敗</h3>
@@ -350,22 +350,22 @@ bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div
 <figure class="fig">
 <svg viewBox="0 0 900 274" role="img" aria-label="主機開機失敗之後的關電流程。host-state-manager 請 systemd 啟動 host-reboot，它需要 obmc-powered-off，再需要 phosphor-wait-power-off。少了最後一支，整個請求被拒絕，程式結束"><defs><marker id="m4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <text class="s-lbl" x="16" y="28" font-weight="700">主機開機失敗之後</text>
-<rect x="16" y="44" width="190" height="74" rx="10" class="s-box b-obmc"/>
-<text class="s-key" x="111" y="74" text-anchor="middle">host-state-manager</text>
-<text class="s-sm" x="111" y="98" text-anchor="middle">決定重試，先關電</text>
-<rect x="242" y="44" width="190" height="74" rx="10" class="s-box b-linux"/>
-<text class="s-key" x="337" y="74" text-anchor="middle">systemd</text>
-<text class="s-sm" x="337" y="98" text-anchor="middle">要啟動 host-reboot</text>
-<rect x="468" y="44" width="190" height="74" rx="10" class="s-box b-obmc"/>
-<text class="s-key" x="563" y="74" text-anchor="middle">obmc-powered-off@0</text>
-<text class="s-sm" x="563" y="98" text-anchor="middle">「電關好了」的通知</text>
-<rect x="694" y="44" width="190" height="74" rx="10" class="s-box b-bad" stroke-dasharray="6 5"/>
-<text class="s-key" x="789" y="74" text-anchor="middle">phosphor-wait-power-off@0</text>
-<text class="s-sm" x="789" y="98" text-anchor="middle">等電關好</text>
-<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="208" y1="81" x2="238" y2="81" marker-end="url(#m4)"/><line x1="434" y1="81" x2="464" y2="81" marker-end="url(#m4)"/><line x1="660" y1="81" x2="690" y2="81" marker-end="url(#m4)"/></g>
-<text class="s-sm" x="224" y="138" text-anchor="middle">請求</text>
-<text class="s-sm" x="450" y="138" text-anchor="middle">需要</text>
-<text class="s-sm" x="676" y="138" text-anchor="middle">需要</text>
+<rect x="16" y="44" width="176" height="74" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="104.0" y="74" text-anchor="middle">host-state-manager</text>
+<text class="s-sm" x="104.0" y="98" text-anchor="middle">決定重試，先關電</text>
+<rect x="228" y="44" width="160" height="74" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="308.0" y="74" text-anchor="middle">systemd</text>
+<text class="s-sm" x="308.0" y="98" text-anchor="middle">要啟動 host-reboot</text>
+<rect x="424" y="44" width="184" height="74" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="516.0" y="74" text-anchor="middle">obmc-powered-off@0</text>
+<text class="s-sm" x="516.0" y="98" text-anchor="middle">「電關好了」的通知</text>
+<rect x="644" y="44" width="240" height="74" rx="10" class="s-box b-bad" stroke-dasharray="6 5"/>
+<text class="s-key" x="764.0" y="74" text-anchor="middle">phosphor-wait-power-off@0</text>
+<text class="s-sm" x="764.0" y="98" text-anchor="middle">等電關好</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="194" y1="81" x2="224" y2="81" marker-end="url(#m4)"/><line x1="390" y1="81" x2="420" y2="81" marker-end="url(#m4)"/><line x1="610" y1="81" x2="640" y2="81" marker-end="url(#m4)"/></g>
+<text class="s-sm" x="210" y="138" text-anchor="middle">請求</text>
+<text class="s-sm" x="406" y="138" text-anchor="middle">需要</text>
+<text class="s-sm" x="626" y="138" text-anchor="middle">需要</text>
 <rect x="16" y="160" width="868" height="46" rx="10" class="s-box b-bad"/>
 <text class="s-sm" x="450" y="188" text-anchor="middle">沒有這一支：systemd 拒絕整個請求 → 例外沒有人接 → 程式結束 → 十秒後重新啟動，這段時間 Redfish 回 500</text>
 <rect x="16" y="216" width="868" height="46" rx="10" class="s-box b-ok"/>
@@ -427,7 +427,7 @@ bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div
 <rect x="604" y="12" width="134" height="84" rx="10" class="s-box b-obmc"/>
 <text class="s-key" x="671" y="34" text-anchor="middle">5</text>
 <text class="s-lbl" x="671" y="58" text-anchor="middle">感測器、風扇</text>
-<text class="s-sm" x="671" y="80" text-anchor="middle">entity-manager 的 JSON</text>
+<text class="s-sm" x="671" y="80" text-anchor="middle">寫進 JSON 設定</text>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="590" y1="54" x2="602" y2="54" marker-end="url(#m5)"/></g>
 <rect x="753" y="12" width="134" height="84" rx="10" class="s-box b-bad"/>
 <text class="s-key" x="820" y="34" text-anchor="middle">6</text>
