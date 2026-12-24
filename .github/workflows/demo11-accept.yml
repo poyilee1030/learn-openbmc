@@ -1,0 +1,48 @@
+name: accept11
+on: {push: {branches: [step-11-demo], paths: [.github/workflows/demo11-accept.yml]}}
+permissions: {}
+defaults: {run: {shell: bash}}
+jobs:
+  accept:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+        what: [romulus-11, evb-11]
+        try: [1, 2, 3]
+        exclude: [{what: romulus-11, try: 2}, {what: romulus-11, try: 3}]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: step-11
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 squashfs-tools g++ meson libgtest-dev > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ startsWith(matrix.what, 'evb') && 'evb-learn' || 'romulus-learn' }}
+          path: images
+          run-id: 51485774779
+          github-token: ${{ github.token }}
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          sed -n 's/^model name.*: /CPU: /p' /proc/cpuinfo | head -1
+          case ${{ matrix.what }} in
+            # 斷電只試五個位置：這一步沒有動到計數器，全部試過一次是在 Step 7
+            romulus-07) args=(-c 5 "$Q" images/romulus.static.mtd images/romulus-learn.static.mtd) ;;
+            romulus-11) args=("$Q" images/romulus-learn.static.mtd) ;;
+            evb-11) args=(-M ast2600-evb "$Q" images/evb-learn.static.mtd) ;;
+            evb-*) args=("$Q" images/evb-learn.static.mtd) ;;
+          esac
+          what=${{ matrix.what }}
+          scripts/accept-step"${what#*-}".sh "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
