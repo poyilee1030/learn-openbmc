@@ -33,6 +33,7 @@ export BMC=$FAKE_DIR/bmc FAKE_FLASH=$image
 if [ -z "$keep" ]; then cp "$image" "$FAKE_DIR/copy"; FAKE_FLASH=$FAKE_DIR/copy; fi
 read -r kind _ < "$FAKE_FLASH"
 echo "$kind $(basename "$image")${keep:+ kept}" >> "$FAKE_DIR/boots"
+echo "$BMC_MACHINE" >> "$FAKE_DIR/machines" # 真的那一支沒有 -M 時會看它
 [ "$kind" != "$FAKE_NOT_READY" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
 n=$(grep -c "^$kind $(basename "$image")" "$FAKE_DIR/boots")
 [ "$(basename "$image")$n" != "${FAKE_FLAKY}2" ] || { echo "等了 300 秒還沒到 Ready" >&2; exit 1; }
@@ -132,6 +133,7 @@ exit 1
 
 ACCEPT = r"""#!/bin/bash
 echo "$(basename "$0") $2" >> "$FAKE_DIR/accepts"
+echo "$BMC_MACHINE" >> "$FAKE_DIR/machines"
 echo "| 前一步的表 | x | ✅ |"
 [ "$(basename "$0")" != "$FAKE_BROKEN_STEP" ] || exit "${FAKE_CODE:-1}"
 """
@@ -190,6 +192,28 @@ class AcceptStep07(unittest.TestCase):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assert_only()
         self.assertIn("1、2、3", self.out)
+
+    def test_other_board(self):
+        # Step 15。自己的 machine 一定有開機計數器，沒有「沒有它的 image」可以比，其他的都要做
+        self.assertEqual(self.run_script("-M", "ast2600-evb", images=(self.learn,)), 0, self.out + self.err)
+        self.assert_only()
+        rows = [line.split("|")[1].strip() for line in self.out.splitlines() if line.endswith("| ✅ |")]
+        self.assertEqual(rows, ["每次都開得起來", "它自己花的時間", "第一次開機", "重開機兩次", "kill -9 之後", "Reset 之後馬上斷電",
+                                "在 Reset 的每一筆寫入之間斷電", "Step 3 的驗收", "Step 4 的驗收"])
+        self.assertEqual(set(self.lines("machines")), {"ast2600-evb"})
+        self.assertEqual([line for line in self.lines("boots") if line.startswith("plain")], [])
+
+    def test_other_board_that_does_not_boot(self):
+        self.assertEqual(self.run_script("-M", "ast2600-evb", "-n", "2", images=(self.learn,), FAKE_FLAKY="learn.mtd"), 1)
+        self.assertIn("每次都開得起來", self.failed())
+
+    def test_other_board_takes_one_image(self):
+        for options, images in ((("-M", "ast2600-evb"), None), ((), (self.learn,)), (("-M", ""), (self.learn,))):
+            self.assertEqual(self.run_script(*options, images=images), 2)
+
+    def test_romulus_is_the_default(self):
+        self.assertEqual(self.run_script("-n", "1", BMC_MACHINE="something"), 0, self.out + self.err)
+        self.assertEqual(set(self.lines("machines")), {"romulus-bmc"})
 
     def test_original_images_are_not_touched(self):
         before = self.plain.read_bytes(), self.learn.read_bytes()

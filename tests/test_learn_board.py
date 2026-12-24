@@ -182,5 +182,22 @@ class Driver(unittest.TestCase):
                     self.assertRegex(line, r":learn-board( :?=|\(\) \{)", append.name)
 
 
+class PowerOff(unittest.TestCase):
+    """主機開不起來時，要先關電再重試。關電少了一支服務的話，管主機狀態的程式會直接當掉"""
+
+    def test_there_is_a_service_that_waits_for_the_power_to_go_off(self):
+        append = (LAYER / "recipes-phosphor/state/phosphor-state-manager_%.bbappend").read_text()
+        name = "phosphor-wait-power-off@.service"  # obmc-powered-off@.service 指名要這一支
+        self.assertIn(f"file://{name}", append)
+        self.assertRegex(append, r"FILES:\$\{PN\}-chassis:append:learn-board = .*/" + re.escape(name))
+        unit = (LAYER / f"recipes-phosphor/state/phosphor-state-manager/{name}").read_text()
+        # 主機的開機要求留著的話，關完電會以為主機還要開
+        self.assertRegex(unit, r"\nExecStart=/bin/rm -f .*/run/openbmc/host@%i-request")
+        self.assertIn("\nType=oneshot\n", unit)
+        # 不能假裝有電源可以控制：會問它、會等它的都不能有
+        self.assertNotIn("org/openbmc/control", unit)
+        self.assertNotIn("org-openbmc-control", unit)
+
+
 if __name__ == "__main__":
     unittest.main()

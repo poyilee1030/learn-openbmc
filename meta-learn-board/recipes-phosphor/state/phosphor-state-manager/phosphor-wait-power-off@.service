@@ -1,0 +1,19 @@
+# 等主機的電源關掉。obmc-powered-off@.service 指名要這一支，但 OpenBMC 沒有附：
+# 它要看板子怎麼控制電源。少了它，主機開機失敗、要先關電再重試的時候，
+# systemd 說找不到這支服務，phosphor-host-state-manager 就當掉。
+#
+# 這塊板子沒有接電源控制，電從來沒有開過，所以不用等，只收掉開機的要求。
+# 真的板子接了電源，就要在這裡等到 power good 的 GPIO 放掉
+[Unit]
+Description=Wait for Power%i to turn off
+Wants=obmc-power-stop-pre@%i.target
+After=obmc-power-stop-pre@%i.target
+Wants=obmc-power-stop@%i.target
+Before=obmc-power-stop@%i.target
+Before=obmc-power-off@%i.target
+Conflicts=obmc-chassis-poweron@%i.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/rm -f /run/openbmc/host@%i-request /run/openbmc/mpreboot@%i

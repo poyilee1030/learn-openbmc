@@ -112,6 +112,20 @@ class AcceptStep03(unittest.TestCase):
     def test_first_answer_must_be_off(self):
         self.rejected("剛到 Ready", answers=("On On on 0", MOVING, OFF))
 
+    def test_first_answer_may_come_late(self):
+        # 板子的資料要認出來才有的 BMC，到 Ready 之後還要幾秒，Redfish 才說得出機殼
+        self.assertEqual(self.accept(("- - off 2", "- - off 2", OFF, MOVING, OFF)), 0, self.out + self.err)
+        self.assertRegex(self.out, r"\| 剛到 Ready \| 等了 \d+ 秒才問得到.*✅")
+        self.accept()
+        self.assertNotIn("才問得到", self.out)
+
+    def test_first_answer_must_come(self):
+        self.assertEqual(self.accept(["- - off 2"] * 40, args=("-s", "2", "-w", "2", "qemu", "image")), 1, self.out)
+        self.assertRegex(self.out, r"\| 剛到 Ready \|.*❌")
+
+    def test_waiting_does_not_hide_a_mismatch(self):
+        self.rejected("剛到 Ready", answers=(QUIESCED, OFF, MOVING, OFF))
+
     def test_first_answer_must_match_the_bmc(self):
         self.rejected("剛到 Ready", before="Running/On")
 
@@ -153,7 +167,7 @@ class AcceptStep03(unittest.TestCase):
         self.rejected("停下來之後", after="/Off")  # 只問到機殼，不能當成主機關著
 
     def test_usage(self):
-        for args in ([], ["qemu"], ["-s", "0", "qemu", "image"], ["-m", "x", "qemu", "image"], ["-z"]):
+        for args in ([], ["qemu"], ["-s", "0", "qemu", "image"], ["-m", "x", "qemu", "image"], ["-w", "x", "qemu", "image"], ["-z"]):
             with self.subTest(args=args):
                 self.assertEqual(self.accept(args=args), 2)
 

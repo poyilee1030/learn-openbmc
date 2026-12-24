@@ -4,6 +4,10 @@
 #
 #   scripts/accept-step07.sh [-n 次數] [-c 幾處] QEMU 沒有它的IMAGE 有它的IMAGE
 #
+#   scripts/accept-step07.sh -M MACHINE [-n 次數] [-c 幾處] QEMU IMAGE
+#
+#   -M MACHINE   換一塊板子，和 boot-bmc.sh 的相同。自己的 machine 一定有計數器，沒有「沒有它的」可以比，
+#             所以只給一個 image，不比內容、大小和開機時間，其他的都一樣
 #   -n 次數   比開機時間時，兩個各開機幾次，預設 3
 #   -c 幾處   Reset 途中的斷電要試幾個位置，最少 2。預設每一筆寫入前後都試，約二十處，一處要開機一次
 #
@@ -111,26 +115,36 @@ fi
 # ---------------------------------------------------------------------------
 RUNS=3
 CUTS=999
-while getopts n:c: opt; do
+MACHINE=romulus-bmc
+while getopts M:n:c: opt; do
     case $opt in
+        M) MACHINE=$OPTARG ;;
         n) RUNS=$OPTARG ;;
         c) CUTS=$OPTARG ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
-[[ $# -eq 3 && $RUNS =~ ^[1-9][0-9]*$ && $CUTS =~ ^[1-9][0-9]*$ && $CUTS -ge 2 ]] || usage
+PLAIN=
+if [ "$MACHINE" = romulus-bmc ]; then
+    [ $# -eq 3 ] || usage
+    PLAIN=$2
+    LEARN=$3
+else
+    [[ $# -eq 2 && -n $MACHINE ]] || usage
+    LEARN=$2
+fi
+[[ $RUNS =~ ^[1-9][0-9]*$ && $CUTS =~ ^[1-9][0-9]*$ && $CUTS -ge 2 ]] || usage
 QEMU=$1
-PLAIN=$2
-LEARN=$3
+export BMC_MACHINE=$MACHINE # boot-bmc.sh 會看它，後面 Step 3 和 4 的驗收也就跟著換
 # 後面幾步的驗收才用到的也先看，不然要等前面都跑完才知道少了什麼
 for tool in sshpass ipmitool curl; do
     command -v $tool > /dev/null || { echo "找不到 $tool，要裝哪些套件見 $0 的開頭" >&2; exit 2; }
 done
-for image in "$PLAIN" "$LEARN"; do
+for image in ${PLAIN:+"$PLAIN"} "$LEARN"; do
     [ -f "$image" ] || { echo "找不到 image：$image" >&2; exit 2; }
 done
-[ ! "$PLAIN" -ef "$LEARN" ] || { echo "兩個 image 是同一個檔案" >&2; exit 2; }
+[ -z "$PLAIN" ] || [ ! "$PLAIN" -ef "$LEARN" ] || { echo "兩個 image 是同一個檔案" >&2; exit 2; }
 
 DIR=$(mktemp -d) || exit 2
 trap 'rm -rf "$DIR"' EXIT
@@ -170,31 +184,39 @@ within() {
 }
 
 # 1. 內容先比，只要幾秒。少了工具或拿錯檔案，不用等開完機才知道
-"$HERE/../tools/image-diff" "$PLAIN" "$LEARN" | tee "$DIR/diff" >&2
-[ "${PIPESTATUS[0]}" -ne 2 ] || exit 2
-more=$(sed -n 's/^只在後者  \([^ ]*\).*/\1/p' "$DIR/diff" | LC_ALL=C sort)
-other=$(sed -n 's/^\(不同\|只在前者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' ')
-[ "$more" = "$ADDED" ] && [ "$other" = "$CHANGED" ]
-ok=$?
-row "多了哪些檔案" "$(paste -sd' ' <<< "$more")；原本就有卻不同的：${other:-沒有}" $ok
+if [ -n "$PLAIN" ]; then
+    "$HERE/../tools/image-diff" "$PLAIN" "$LEARN" | tee "$DIR/diff" >&2
+    [ "${PIPESTATUS[0]}" -ne 2 ] || exit 2
+    more=$(sed -n 's/^只在後者  \([^ ]*\).*/\1/p' "$DIR/diff" | LC_ALL=C sort)
+    other=$(sed -n 's/^\(不同\|只在前者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' ')
+    [ "$more" = "$ADDED" ] && [ "$other" = "$CHANGED" ]
+    ok=$?
+    row "多了哪些檔案" "$(paste -sd' ' <<< "$more")；原本就有卻不同的：${other:-沒有}" $ok
 
-# squashfs 的開頭寫著自己用了多大。整個 image 永遠是 32 MiB，看不出來
-used() { od -An -t u8 -j $((4864 * 1024 + 40)) -N 8 "$1" | tr -d ' '; }
-grown=$(($(used "$LEARN") - $(used "$PLAIN")))
-[ $grown -ge 0 ] && [ $grown -le $SIZE_LIMIT ]
-ok=$?
-row "image 大了多少" "根目錄從 $(used "$PLAIN") 變成 $(used "$LEARN") byte，多 $grown" $ok
+    # squashfs 的開頭寫著自己用了多大。整個 image 永遠是 32 MiB，看不出來
+    used() { od -An -t u8 -j $((4864 * 1024 + 40)) -N 8 "$1" | tr -d ' '; }
+    grown=$(($(used "$LEARN") - $(used "$PLAIN")))
+    [ $grown -ge 0 ] && [ $grown -le $SIZE_LIMIT ]
+    ok=$?
+    row "image 大了多少" "根目錄從 $(used "$PLAIN") 變成 $(used "$LEARN") byte，多 $grown" $ok
+fi
 
 # 2. 輪流開機：機器忽快忽慢時，兩邊會一起受影響
 plain=0
 learn=0
 for ((i = 1; i <= RUNS; i++)); do
-    boot plain -q "$QEMU" "$PLAIN" -- true && plain=$((plain + 1))
+    [ -z "$PLAIN" ] || { boot plain -q "$QEMU" "$PLAIN" -- true && plain=$((plain + 1)); }
     boot learn -q "$QEMU" "$LEARN" -- "$HERE/accept-step07.sh" -x look && learn=$((learn + 1))
 done
-[ "$plain" -eq "$RUNS" ] && [ "$learn" -eq "$RUNS" ] && within login $LOGIN_SLACK && within Ready $READY_SLACK
-ok=$?
-row "開機時間" "登入提示：沒有它 $(list plain login)，有它 $(list learn login)；Ready：沒有它 $(list plain Ready)，有它 $(list learn Ready)" $ok
+if [ -n "$PLAIN" ]; then
+    [ "$plain" -eq "$RUNS" ] && [ "$learn" -eq "$RUNS" ] && within login $LOGIN_SLACK && within Ready $READY_SLACK
+    ok=$?
+    row "開機時間" "登入提示：沒有它 $(list plain login)，有它 $(list learn login)；Ready：沒有它 $(list plain Ready)，有它 $(list learn Ready)" $ok
+else
+    [ "$learn" -eq "$RUNS" ]
+    ok=$?
+    row "每次都開得起來" "$RUNS 次裡有 $learn 次；登入提示 $(list learn login)，Ready $(list learn Ready)" $ok
+fi
 own=$(sed -n 's/^started: //p' "$DIR/learn" | awk 'NF == 2 { printf "第 %.1f 秒啟動，%.2f 秒後登記好名稱\n", $1 / 1e6, ($2 - $1) / 1e6 }')
 [ "$(grep -c . <<< "$own")" -eq "$RUNS" ]
 ok=$?
@@ -264,7 +286,7 @@ done
 
 echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)"
 grep -h '^QEMU: ' "$DIR/learn" | head -n 1
-echo "SHA-256: 沒有它 $(sha256sum < "$PLAIN" | cut -c1-12)，有它 $(sha256sum < "$LEARN" | cut -c1-12)"
+echo "SHA-256: ${PLAIN:+沒有它 $(sha256sum < "${PLAIN:-/dev/null}" | cut -c1-12)，}有它 $(sha256sum < "$LEARN" | cut -c1-12)"
 echo
 echo "| 檢查 | 結果 | 符合 |"
 echo "| --- | --- | --- |"
