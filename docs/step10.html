@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><span class="off">Step 11 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><a href="step11.html">Step 11 →</a></nav>
 
 <header>
 <span class="badge">Step 10</span>
@@ -653,7 +653,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 <details><summary>要讓這份設定同時支援「QEMU Learn Board」和「QEMU Learn Board 2」，<code>Probe</code> 怎麼寫？</summary><p>可以寫 <code>'^QEMU Learn Board( 2)?$'</code>，或用 <code>OR</code> 接兩個條件。不要只是把 <code>$</code> 拿掉，那樣第三代也會一起符合。</p></details>
 <details><summary>把 PRODUCT 的名稱改掉，感測器會不會不見？</summary><p>不會。<code>Probe</code> 看的是 BOARD 那一個。用 <code>tools/fru -o /tmp/p.bin PRODUCT_PRODUCT_NAME='Other'</code> 產生一份寫進去，就看得到。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><span class="off">Step 11 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step09.html">← Step 9</a><a href="step11.html">Step 11 →</a></nav>
 </div>
 </body>
 </html>

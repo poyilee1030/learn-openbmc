@@ -27,7 +27,11 @@ ADDED="/etc/systemd/system/multi-user.target.wants/$SERVICE.service
 /usr/bin/$SERVICE
 /usr/lib/systemd/system-preset/98-$SERVICE.preset
 /usr/lib/systemd/system/$SERVICE.service
-/usr/share/dbus-1/system.d/$NAME.conf"
+/usr/share/dbus-1/system.d/$NAME.conf
+/usr/share/www/redfish/v1/JsonSchemas/poyilee1030_github_io_BootCounter.v1_0_0.json
+/usr/share/www/redfish/v1/schema/poyilee1030_github_io_BootCounter_v1.xml"
+# Step 11 起，layer 也改了 bmcweb：上面最後兩個是它的，它自己的執行檔也會不同。別人的檔案都不能動到
+CHANGED=/usr/bin/bmcweb
 
 usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
@@ -170,9 +174,9 @@ within() {
 [ "${PIPESTATUS[0]}" -ne 2 ] || exit 2
 more=$(sed -n 's/^只在後者  \([^ ]*\).*/\1/p' "$DIR/diff" | LC_ALL=C sort)
 other=$(sed -n 's/^\(不同\|只在前者\)  \([^ ]*\).*/\2/p' "$DIR/diff" | paste -sd' ')
-[ "$more" = "$ADDED" ] && [ -z "$other" ]
+[ "$more" = "$ADDED" ] && [ "$other" = "$CHANGED" ]
 ok=$?
-row "多了哪些檔案" "$(paste -sd' ' <<< "$more")${other:+；原本就有卻不同的：$other}" $ok
+row "多了哪些檔案" "$(paste -sd' ' <<< "$more")；原本就有卻不同的：${other:-沒有}" $ok
 
 # squashfs 的開頭寫著自己用了多大。整個 image 永遠是 32 MiB，看不出來
 used() { od -An -t u8 -j $((4864 * 1024 + 40)) -N 8 "$1" | tr -d ' '; }

@@ -62,6 +62,9 @@ scripts/boot-bmc.sh -M ast2600-evb -e FILE IMAGE -- bash   # 開機後把 FILE �
 python3 tests/test_fru.py                            # Step 10 的工具，約十秒
 python3 tests/test_accept_step10.py                  # Step 10 驗收腳本自己的測試，約一分鐘
 scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約七分鐘
+scripts/test-bmcweb.sh DIR                           # Step 11 給 bmcweb 的 patch，在電腦上編它的單元測試，第一次約十分鐘
+python3 tests/test_accept_step11.py                  # Step 11 驗收腳本自己的測試，約半分鐘
+scripts/accept-step11.sh qemu-system-arm IMAGE       # Step 11 驗收，約七分鐘，包含 Step 4 的。evb-ast2600 加 -M ast2600-evb
 ```
 
 ## 慣例
@@ -83,7 +86,7 @@ scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約七�
 - 不要替使用者關掉 AppArmor 的限制。`image/bitbake.apparmor` 只放行一份 openbmc 裡的 bitbake 和 devtool。
 - 改了 `boot-counter/`，要先 commit、push，再把 `meta-learn` 裡 recipe 的 `SRCREV` 換成那個 commit。忘了換編得過，但 image 裡是舊的程式，`tests/test_meta_learn.py` 會抓。
 - 自己的東西放 `meta-learn`，不改 openbmc 的 layer。拿掉這個 layer，image 要和 Step 6 的每個 byte 都相同。
-- `meta-learn` 兩個 machine 共用。只給 `evb-ast2600` 的都要加 `:evb-ast2600`，`step08-build.yml` 到 `step10-build.yml` 會確認 Romulus 的 image 沒有變。
+- `meta-learn` 兩個 machine 共用。只給 `evb-ast2600` 的都要加 `:evb-ast2600`。`accept-step07.sh` 會拆開 Romulus 的 image，只准多出名單上的檔案，加了新的要一起改名單。
 - `evb-ast2600` 的 image 要用自己的私鑰簽，放在編譯目錄的 `signing/`。不要 commit，也不要放進 artifact。
 - BMC 到不了 `Ready` 時，先看 `systemctl list-jobs` 裡狀態是 `running` 的。等不到東西的服務不會出現在 `--failed`，也不會有 log。
 - 比溫度時用 0.5 度一格往下捨去的值，不要用「差不到一度」。感測器的解析度由 kernel 驅動決定，不是 JSON 的 `Type`。
@@ -96,4 +99,7 @@ scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約七�
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。
 - 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 30 秒。BMC 還沒看完時，看起來也像沒有。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step10-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml` 在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- 改 bmcweb 的 patch：在 `scripts/test-bmcweb.sh` 的目錄裡改，再跑一次測試，它不會蓋掉你改的。過了就 `git commit --amend`，用 `git format-patch -1` 換掉 `meta-learn` 裡的那一份。要留著 `Upstream-Status:` 那一行。
+- Redfish 自訂的欄位放在 `Oem.poyilee1030_github_io`，不碰 `Oem.OpenBmc`。名稱、`@odata.type`、JSON schema 和 CSDL 要一起改，`tests/test_meta_learn.py` 會比。
+- bmcweb 的 callback 一律把 `asyncResp` 複製進去（`std::bind_front` 或 `[asyncResp]`），不能寫 `[&asyncResp]`：編得過，沒有警告，D-Bus 回答時才當掉。
