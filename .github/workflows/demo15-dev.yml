@@ -1,0 +1,30 @@
+name: demo15 devtool
+on:
+  push:
+    branches: [step-15-demo]
+    paths: [.github/workflows/demo15-dev.yml]
+permissions: {}
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {m: [learn-board, evb-ast2600]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: step-15, persist-credentials: false}
+      - shell: bash {0}
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null; sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          mkdir -p ~/bb
+          for from in "51630008360 evb-sstate" "51375131914 sstate"; do read -r run name <<< "$from"
+            gh run download "$run" -n "$name" -D ~/older; tar -C ~/bb -xf ~/older/sstate.tar --skip-old-files; rm -r ~/older; done
+          M=${{ matrix.m }}; O=-B; [ $M = learn-board ] || O=-E
+          sed 's/^run bitbake obmc-phosphor-image.*/exit 0/' scripts/build-image.sh > scripts/config-only.sh; bash scripts/config-only.sh $O ~/bb 2>&1 | tail -n 5
+          cd ~/bb/openbmc; . ./oe-init-build-env build/$M > /dev/null
+          look() { git -C workspace/sources/linux-aspeed branch -vv | cut -c1-150; git -C workspace/sources/linux-aspeed log --oneline -4 --stat | cut -c1-150; ls workspace/sources/linux-aspeed/arch/arm/boot/dts/aspeed/ | grep -c .; ls workspace/sources/linux-aspeed/arch/arm/boot/dts/aspeed/aspeed-bmc-learn-board.dts; }
+          date; devtool modify linux-aspeed 2>&1 | tail -n 15; look
+          date; devtool reset -r linux-aspeed 2>&1 | tail -n 3
+          devtool modify -O linux-aspeed 2>&1 | tail -n 15; look; date
