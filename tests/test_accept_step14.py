@@ -89,6 +89,8 @@ elif tool == "systemctl":
     if bug == "sick":
         print("xyz.service loaded failed failed Something")
 elif tool == "sensor-path":
+    if os.environ.get("BMC_PASSWORD", "0penBmc") != "0penBmc":
+        sys.exit(2)
     args = sys.argv[1:]
     assert args[0] == "--sysfs"
     if args[1:2] == ["-t"]:
@@ -183,7 +185,7 @@ RED = {
 class Run:
     """跑一次驗收，全部放在自己的目錄裡，所以可以好幾個一起跑。"""
 
-    def __init__(self, bug="", args=None, headers=True):
+    def __init__(self, bug="", args=None, headers=True, password="0penBmc"):
         with tempfile.TemporaryDirectory() as folder:
             here = Path(folder)
             for name, text in (("scripts/accept-step14.sh", (ROOT / "scripts/accept-step14.sh").read_text()),
@@ -206,7 +208,7 @@ class Run:
             done = subprocess.run([here / "scripts/accept-step14.sh", *args], text=True, capture_output=True, timeout=120,
                                   cwd=here, env=os.environ | {"PATH": f"{here}/bin:{os.environ['PATH']}", "FAKE_BUG": bug,
                                                               "FAKE_DIR": folder, "HEADERS": f"{here}/src",
-                                                              "TMPDIR": f"{here}/tmp"})
+                                                              "TMPDIR": f"{here}/tmp", "BMC_PASSWORD": password})
             self.code, self.out, self.err = done.returncode, done.stdout, done.stderr
             self.left = list((here / "tmp").iterdir())
             boots = here / "boots"
@@ -257,6 +259,19 @@ class AcceptStep14(unittest.TestCase):
         # 錯的是哪一支、哪一個檔案，看表就要知道
         row, = Run("limits").red
         self.assertIn("讀回 80500 -10500 125000 -55000 80500 -10500 125000 -55000，內建的是 80500 -10500 200000", row)
+
+    def test_red_rows_say_why(self):
+        # 紅的那一列，寫的不能和通過時一樣
+        for bug, check, why in (("static", "開機就用", "learn_lm75 0"), ("stuck", "卸載之後", "rmmod 之後 hwmon 還在"),
+                                ("cached", "卸載之後", "溫度還讀得到"), ("vanish", "卸載之後", "驅動是 問不到"),
+                                ("after", "再載入", "61.5 度讀不對")):
+            with self.subTest(bug):
+                self.assertIn(why, next(row for row in Run(bug).red if check in row))
+
+    def test_password_of_another_bmc(self):
+        # 你的 shell 裡可能設了別台 BMC 的密碼
+        run = Run(password="another-bmc")
+        self.assertEqual(run.code, 0, run.out + run.err)
 
     def test_second_boot_fails(self):
         run = Run("half")

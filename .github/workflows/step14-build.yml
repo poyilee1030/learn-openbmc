@@ -62,7 +62,7 @@ jobs:
       - name: Get the tools that Step 6 built
         # 在編譯的電腦上跑的工具（nodejs、rust），兩個 machine 共用，自己編要好幾個小時。
         # Step 6 build 留的這一份到 2027-01-06。過期、拿不到都沒關係，只是比較久
-        if: ${{ !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-evb-learn-') }}
+        if: ${{ !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-evb-learn-') && !startsWith(steps.cache.outputs.cache-matched-key, 'sstate-both-learn-') }}
         continue-on-error: true
         run: |
           gh run download 51375131914 -n sstate -D ~/step06

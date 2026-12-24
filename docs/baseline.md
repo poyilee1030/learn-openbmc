@@ -1382,6 +1382,7 @@ Xeon Platinum 8573C。這個分支原本什麼快取都沒有，前面幾次沒�
 | `rmmod` 之後看 Redfish | 感測器還在，`Reading` 是 `null`，D-Bus 是 `nan` |
 | 再 `modprobe` | sysfs 馬上讀得到，Redfish 還是 `null`，要重新啟動 `hwmontempsensor` |
 | 沒有驅動時把晶片設成休眠，再載入 | 設定暫存器從 `0x01` 變回 `0x00` |
+| 那顆被叫醒的晶片，再卸載一次 | 還是醒著。內建的 `lm75` 卸載時會放回原本的設定，自己的沒有（讀原始碼，沒有實測） |
 | 在沒有晶片的 `0x4e` 加一個裝置 | probe 失敗，dmesg 說 `error -ENXIO: the chip does not answer`，沒有 hwmon。內建的在 Step 13 是一行都沒有 |
 | 對 `temp1_max` 寫 `abc` | `Invalid argument`，暫存器沒變 |
 | 寫 `temp1_input` | `Permission denied`，root 也一樣 |

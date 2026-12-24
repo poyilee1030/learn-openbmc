@@ -118,6 +118,7 @@ if [ -z "$INSIDE" ]; then
 fi
 
 # --- 從這裡開始，BMC 已經到 Ready ---
+export BMC_PASSWORD=0penBmc # 你的 shell 裡可能設了別台 BMC 的密碼
 bmc() { # 選項的理由見 boot-bmc.sh
     timeout --foreground 60 sshpass -p 0penBmc ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=no \
         -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o PubkeyAuthentication=no -o ConnectTimeout=20 \
@@ -127,7 +128,7 @@ CHIP=/sys/bus/i2c/devices/8-004d
 who() { # 現在是誰在管這顆晶片：驅動的名稱，和 device tree 寫的型號。沒有驅動就是 none。問不到是空的
     # compatible 的結尾有一個 0，要去掉
     # shellcheck disable=SC2016 # 在 BMC 上展開
-    bmc 'cd '$CHIP' && d=$(readlink driver); d=${d##*/}; echo ${d:-none} $(tr -d "\000" < of_node/compatible)'
+    bmc 'cd '$CHIP' || exit 1; d=$(readlink driver); d=${d##*/}; echo ${d:-none} $(tr -d "\000" < of_node/compatible)'
 }
 temperatures() { # 設成十個溫度，每個印一行 kernel 讀到的值。工具自己也會檢查是不是往下捨去到那一格
     local said code
@@ -159,7 +160,8 @@ case $INSIDE in
         name=$(bmc "cat $CHIP/hwmon/hwmon*/name && grep -c '^learn_lm75 ' /proc/modules")
         [ "$said" = "learn-lm75 poyilee1030,learn-lm75" ] && [ "$(xargs <<< "$name")" = "learn_lm75 1" ]
         ok=$?
-        row "開機就用自己的驅動，沒有人動手" "${said:-問不到}" $ok
+        [ $ok -eq 0 ] || said="${said:-問不到}；hwmon 的名稱，和載入了幾支：$(xargs <<< "$name")"
+        row "開機就用自己的驅動，沒有人動手" "$said" $ok
         temperatures && cmp -s "$DIR/ours" "$DIR/built-in"
         ok=$?
         same=$(paste -d' ' "$DIR/built-in" "$DIR/ours" 2> /dev/null | awk 'NF == 2 && $1 == $2' | wc -l)
@@ -179,13 +181,18 @@ case $INSIDE in
         said=$(who)
         [ "$gone" = gone ] && [ $code -eq 2 ] && [ "$said" = "none poyilee1030,learn-lm75" ]
         ok=$?
-        row "卸載之後，裝置還在，讀不到溫度" "驅動是 $(cut -d' ' -f1 <<< "${said:-問不到}")" $ok
+        said="驅動是 $(cut -d' ' -f1 <<< "${said:-問不到}")"
+        [ "$gone" = gone ] || said+="，rmmod 之後 hwmon 還在，或 rmmod 失敗"
+        [ $code -ne 0 ] || said+="，溫度還讀得到"
+        row "卸載之後，裝置還在，讀不到溫度" "$said" $ok
         bmc 'modprobe learn-lm75' && "$HERE/../tools/sensor-path" --sysfs 61.5 >&2
-        ok=$?
+        code=$?
         said=$(who)
-        [ $ok -eq 0 ] && [ "$said" = "learn-lm75 poyilee1030,learn-lm75" ]
+        [ $code -eq 0 ] && [ "$said" = "learn-lm75 poyilee1030,learn-lm75" ]
         ok=$?
-        row "再載入就回來了" "驅動是 $(cut -d' ' -f1 <<< "${said:-問不到}")" $ok
+        said="驅動是 $(cut -d' ' -f1 <<< "${said:-問不到}")"
+        [ $code -eq 0 ] || said+="，modprobe 失敗，或 61.5 度讀不對"
+        row "再載入就回來了" "$said" $ok
         ;;
     *) usage ;;
 esac

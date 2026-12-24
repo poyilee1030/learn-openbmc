@@ -244,4 +244,4 @@ scripts/build-image.sh -D learn-lm75 ~/openbmc-lab/build
 scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn-lm75.static.mtd -- tools/sensor-path 42.3
 ```
 
-讀到的和內建的驅動一樣，四層都是 42 度。
+讀到的和內建的驅動一樣：QEMU 說 42.296，其他三層都是 42 度，因為這顆晶片 0.5 度一格。
