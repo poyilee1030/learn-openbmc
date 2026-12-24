@@ -22,7 +22,8 @@
 | 9 溫度門檻與事件 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只測過太熱，沒有測太冷。警告只在 D-Bus 和 Redfish 的狀態上，沒有存成事件紀錄 |
 | 10 FRU 資料 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。EEPROM 是 QEMU 模擬的，只有一顆。Redfish 上還看不到廠牌和序號 |
 | 11 在 bmcweb 加一個欄位 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只是自己的 image 裡有，上游不收自訂的欄位。沒有用官方的 Redfish 檢查工具驗過 |
-| 12 到 18 | 還沒開始 |
+| 12 開機流程時間軸 | 完成。用 Step 11 的 image，在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。比例是 QEMU 的，真的板子會不同。只找出慢在哪裡，沒有改快 |
+| 13 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -200,3 +201,22 @@ sudo apt install git curl g++ meson cmake pkg-config libssl-dev libpam0g-dev lib
     python3-yaml python3-mako python3-inflection python3-jsonschema
 scripts/test-bmcweb.sh ~/openbmc-lab/bmcweb
 ```
+
+## 看開機的時間花在哪裡
+
+每一段是哪一支程式、花多久，從通電算到 `Ready`。image 用上面 `-E` 編的，或從 Step 11 build 下載 `evb-learn`：
+
+```bash
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/boot-timeline
+```
+
+想知道哪一支服務最慢、是誰擋住 `Ready`，就開一個 shell，在裡面執行 `systemd-analyze`。它在你的電腦上跑，隔著 SSH 問 BMC：
+
+```bash
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- bash
+tools/bmc-analyze blame | head              # 每個服務花多久，由慢到快
+tools/bmc-analyze critical-chain            # 最後好的那一個在等誰
+tools/bmc-analyze plot > ~/openbmc-lab/boot.svg
+```
+
+Romulus 沒有 SPL，`tools/boot-timeline` 後面要加 `--no-spl`。

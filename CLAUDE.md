@@ -65,6 +65,11 @@ scripts/accept-step10.sh qemu-system-arm IMAGE       # Step 10 驗收，約七�
 scripts/test-bmcweb.sh DIR                           # Step 11 給 bmcweb 的 patch，在電腦上編它的單元測試，第一次約十分鐘
 python3 tests/test_accept_step11.py                  # Step 11 驗收腳本自己的測試，約半分鐘
 scripts/accept-step11.sh qemu-system-arm IMAGE       # Step 11 驗收，約七分鐘，包含 Step 4 的。evb-ast2600 加 -M ast2600-evb
+tools/boot-timeline                                  # 在 boot-bmc.sh 的 shell 裡看每一段開機花多久。Romulus 加 --no-spl。給檔案就看存下來的 console
+tools/bmc-analyze blame                              # 對 BMC 執行 systemd-analyze，後面的參數原封不動交給它。一次十幾秒到一分鐘
+python3 tests/test_boot_timeline.py                  # Step 12 的兩支工具，用錄下來的 console，約十秒
+python3 tests/test_accept_step12.py                  # Step 12 驗收腳本自己的測試，約半分鐘
+scripts/accept-step12.sh qemu-system-arm IMAGE       # Step 12 驗收，約十五分鐘，IMAGE 是 evb-learn
 ```
 
 ## 慣例
@@ -94,6 +99,7 @@ scripts/accept-step11.sh qemu-system-arm IMAGE       # Step 11 驗收，約七�
 - JSON 的門檻一定要寫 `Hysteresis`，同一個 `Severity` 加 `Direction` 只能有一個。重複的話，讀溫度的服務會當掉，所有溫度感測器都不見。
 - entity-manager 放上 D-Bus 的清單，裡面的數字一律是小數，`Severity` 也是 `0.0`。
 - 在 BMC 上用 `busctl monitor` 時，斷線前要自己把它關掉，不然會一直留著。
+- QEMU 的 `ast2600-evb`，BMC 的時鐘比外面慢，它走 1 秒，外面是 1.2 秒。在 BMC 上量的秒數（journal、`systemctl`、`/proc/uptime`）要乘 1.2 才能和外面的比。Romulus 沒有這個問題。
 - 量時間時看中位數。最慢的那一次，BMC 到 `Ready` 後的頭一分鐘不算：有兩支 systemd 的服務會自己結束，那幾秒整台都很慢。
 - 板子的名稱寫在兩個地方：`tools/fru` 的 `IDENTITY` 和 `qemu-ast2600-evb.json` 的 `Probe`，要一起改，`tests/test_meta_learn.py` 會比。`Probe` 的內容是 regular expression，前後要有 `^` 和 `$`。
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。

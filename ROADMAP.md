@@ -503,13 +503,22 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 
 **內容**
 
-- [ ] 工具：讀 console log，標出 SPL、U-Boot、kernel、initramfs、systemd 的起點
-- [ ] 用 `systemd-analyze` 找出最慢的幾個服務
+- [x] 工具：讀 console log，標出 SPL、U-Boot、kernel、initramfs、systemd 的起點：[`tools/boot-timeline`](tools/boot-timeline)。每一行是第幾秒，由 `boot-bmc.sh` 從外面記
+- [x] 用 `systemd-analyze` 找出最慢的幾個服務：[`tools/bmc-analyze`](tools/bmc-analyze) 在電腦上執行它，隔著 SSH 問 BMC，不用改 image
 
 **驗收標準**
 
-- [ ] 量測端是 console log：五段都有起點，加起來和 Step 8 量到的開機時間相符
-- [ ] 重跑五次，每一段都寫下範圍
+- [x] 量測端是 console log：五段都有起點，加起來和 Step 8 量到的開機時間相符。「相符」這裡定為：同一次開機，和 `boot-bmc.sh` 看到登入提示的時間差 1 秒以內。Step 8 的秒數就是它量的，但換一台機器就不能比
+- [x] 重跑五次，每一段都寫下範圍
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/boot-timeline
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- tools/bmc-analyze blame
+```
+
+**結果：** 兩種 QEMU 都全部符合。前四段很穩，同一台機器上每段最多差 0.74 秒；從通電到 Ready，約八成的時間在 systemd 啟動服務。官方 QEMU 上五次是 63.90 到 69.12 秒，Ubuntu 的 QEMU 加另一種 CPU 是 90.55 到 93.43 秒。QEMU 的 `ast2600-evb` 裡，BMC 的時鐘比外面慢，它走 1 秒，外面是 1.2 秒。數據在 [docs/baseline.md](docs/baseline.md#step-12開機流程時間軸)，教學頁是 [docs/step12.html](docs/step12.html)。
 
 ---
 
@@ -698,7 +707,7 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 12 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 13 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -765,6 +774,9 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 | 2026-12-24 | 改 bmcweb 用 patch 放在 `meta-learn`，不另外 fork | 上游不收自訂欄位，所以一定要自己留著。patch 只有五個新檔案和四行接線，換版本時容易看出衝突 |
 | 2026-12-24 | 兩個 machine 的 bmcweb 都加，所以 `romulus-learn` 不再和 Step 7 的相同 | 開機計數器兩邊都有，Step 4 的驗收也只認得 Romulus。拿掉 layer 還是會回到 Step 6 的 image，每個 byte 都相同 |
 | 2026-12-24 | 不檢查次數是誰給的 | 能搶走這個名稱的人，也能搶走 `State.Host` 或別的，只防這一個沒有用。要擋的話，該改的是登記名稱的那一方，見後續清單 |
+| 2026-12-24 | 每一段的時間從外面量，不用 BMC 的 log | SPL 和 U-Boot 印的字沒有時間，kernel 的時鐘從它醒來才開始走，而且在這個 QEMU 裡走得比外面慢 |
+| 2026-12-24 | 「和 Step 8 相符」定為同一次開機裡，各段加起來和 `boot-bmc.sh` 看到登入提示的時間差 1 秒以內 | Step 8 的秒數就是 `boot-bmc.sh` 量的，但秒數跟著 CPU 走，GitHub 每次給的機器不同，直接比兩次會時好時壞。碰到同一種 CPU 時另外比過，也相符 |
+| 2026-12-24 | `systemd-analyze` 在電腦上執行，不裝進 image | 多裝一支程式就要重編 image，之前量的基準值也不能再比 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -775,7 +787,7 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 - [x] Step 7：次數檔的目錄要先存在，服務不會自己建。可以用 systemd 的 `StateDirectory=`（Step 5 發現）。**結果：** 用了，目錄是 `/var/lib/boot-counter`
 - [x] Step 7：斷電只推論過，沒有實測。放進 image 之後，可以在呼叫 `Reset` 的途中直接關掉 QEMU，再開機看次數檔（Step 5 發現）。**結果：** 每一筆 flash 寫入之間都試過，次數不是舊的就是新的，沒有壞過
 - [x] Step 7：sdbusplus 的 `request_name()` 會把名稱從舊的那一支搶過來，兩支都不會報錯。`Type=dbus` 的服務被搶走名稱時，systemd 會怎麼做要看一次（Step 5 實測到兩支都還活著）。**結果：** systemd 還是說 `active (running)`，客戶端卻在跟另一支說話。等搶名稱的那支結束，名稱沒有人用了，systemd 才重新啟動原本的服務
-- [ ] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）
+- [x] Step 12：Romulus 和 `evb-ast2600` 的 image 都沒有 `systemd-analyze`，改用 `journalctl` 和 `systemctl show` 的時間（Step 1 發現）。**結果：** 不用改。它可以在電腦上執行，隔著 SSH 問，BMC 只要有 `systemd-stdio-bridge`，兩個 image 都有
 - [x] Step 8：`boot-bmc.sh` 寫死 `romulus-bmc` 和 256 MiB，換 `evb-ast2600` 時要加選項（Step 1 發現）。**結果：** 加了 `-M`，不是 Romulus 時用 QEMU 預設的記憶體大小
 - [x] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）。**結果：** 有兩個原因。LED 服務沒有設定檔，會一直逾時、重來；另外 `phosphor-reset-chassis-running@0` 在等 D-Bus 上的 `/org/openbmc/control/power0`，這塊板子沒有人提供，也沒有時限。只修 LED 還是 `NotReady`，兩個都從 `meta-learn` 處理之後就到得了
 - [x] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）。**結果：** 事件，IPMI 讀 D-Bus 的 `Logging`，Redfish 讀 `/var/log/redfish*`，這台沒有那種檔案。感測器，IPMI 用編 image 時寫好的清單，Redfish 找掛在機殼底下的，這台的四個感測器都沒有掛上去
@@ -789,7 +801,7 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 - [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
 - [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
 - [ ] Step 6 的驗收比開機時間，還是每一次都要在容差裡，偶爾會因為一次特別慢而紅。改成和 Step 7 一樣比中位數（Step 7 發現）
-- [ ] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）
+- [x] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）。**結果：** 只有第一次開機會這樣，同一份 flash 再開就穩定。忽快忽慢的是產生 SSH 金鑰，要靠運氣；固定變慢的主要是 `/etc` 裡第一次才建立的檔案。慢 20 秒的那次還是沒有重現，見 `docs/baseline.md`
 - [ ] 選一個授權，放 `LICENSE` 檔案。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
 - [x] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）。**結果：** bmcweb 這邊不管。實測過，被搶走時 Redfish 會說別人給的數字，沒有任何警告
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
@@ -808,6 +820,9 @@ scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
+- [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
+- [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
+- [ ] 之後在 BMC 上計時的驗收，如果用的是 `ast2600-evb`，要記得換算，或改成在電腦上計時（Step 12 發現時鐘差 1.2 倍）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

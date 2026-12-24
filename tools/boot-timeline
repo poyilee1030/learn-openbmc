@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""BMC 從通電到 Ready，每一段是誰在做事、花多久。看的是 console 上每一段的第一行，出現在第幾秒。
+
+    scripts/boot-bmc.sh -M ast2600-evb IMAGE -- tools/boot-timeline
+        剛開好的那一台。連 multi-user 和 Ready 也列，那兩個 console 上沒有，是問 BMC 的
+
+    scripts/boot-bmc.sh -M ast2600-evb IMAGE -- bash -c 'cp $BMC_CONSOLE boot.log'
+    tools/boot-timeline boot.log
+        存下來的 console，不用有 BMC
+
+    --no-spl   這塊板子沒有 SPL，例如 Romulus。它的晶片（AST2500）直接從 U-Boot 開始
+
+重開過機的話，算最後一次。那時沒有「通電」，從 SPL 的第一行起算。
+
+結束碼：0 = 每一段都看到了，1 = 少了一段，或還沒到 Ready，2 = 用法有問題，或問不到 BMC
+
+問 BMC 的密碼用 0penBmc，要換就設環境變數 BMC_PASSWORD。需要 sshpass。
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+
+# (名稱, 怎麼認出它的第一行, 誰在做事)。順序就是開機的順序
+STAGES = [
+    ("SPL", rb"^U-Boot SPL \d", "flash 開頭的小程式，把記憶體準備好，再叫起 U-Boot"),
+    ("U-Boot", rb"^U-Boot \d", "倒數兩秒等人按鍵，再從 flash 讀出 kernel，檢查有沒有壞"),
+    ("kernel", rb"^Starting kernel ", "先把自己解壓縮，再認出每一個硬體"),
+    ("initramfs", rb"Run /init as init process", "一支 shell script，把唯讀和可寫的兩塊 flash 疊成根目錄"),
+    # systemd 說「running in system mode」之前，會先問終端機幾個問題，等一秒多。那一行的第一個字就是它印的
+    ("systemd", rb"systemd\[1\]: ", "啟動全部的服務"),
+    ("登入提示", rb"^\S+ login: ", ""),
+]
+PATIENCE = 60  # 問 BMC 最多等幾秒。平常幾秒就問完，它忙的時候要十幾秒
+FIRST = {True: "SPL", False: "U-Boot"}  # 有沒有 SPL → 開機從哪一段開始
+
+# 在 BMC 上一次問完。前五行是它的時鐘，每一行到的時候，這一端也記下自己的時間，才知道兩邊怎麼換算。
+# 服務重新啟動時會再說一次 BMC_READY，所以只要第一個
+ASK = """for i in 1 2 3 4 5; do cat /proc/uptime; sleep 0.2; done
+systemctl show -p UserspaceTimestampMonotonic
+systemctl show multi-user.target -p ActiveEnterTimestampMonotonic
+journalctl -b --no-pager -o short-monotonic -u xyz.openbmc_project.State.BMC.service | grep BMC_READY"""
+
+
+class NoAnswer(Exception):
+    pass
+
+
+def follow(path):
+    """一直讀 path，把每一行出現的時間寫在前面，印到 stdout。boot-bmc.sh 在背景執行它，開好機就關掉。
+
+    時間是那一行的第一個字出現的時候，不是換行的時候：U-Boot 倒數那一行要兩秒才印完，登入提示永遠不換行。"""
+    parent = os.getppid()
+    zero = time.time()
+    out = sys.stdout.buffer
+    out.write(b"# 0 = %.3f\n" % zero)
+    out.flush()
+    fresh = True  # 下一個字是不是一行的開頭
+    with open(path, "rb") as console:
+        while os.getppid() == parent:  # 叫它的腳本被 kill -9 時，沒有人會來關它
+            data = console.read()
+            if not data:
+                time.sleep(0.005)
+                continue
+            stamp = b"%.3f\t" % (time.time() - zero)
+            for line in data.splitlines(keepends=True) if b"\n" in data else [data]:
+                out.write(stamp + line if fresh else line)
+                fresh = line.endswith(b"\n")
+            out.flush()
+
+
+def read_log(path):
+    """回傳 (第 0 秒是什麼時刻, [(秒數, 那一行)])。"""
+    with open(path, "rb") as f:
+        data = f.read()
+    header = re.match(rb"# 0 = (\d+\.\d+)\n", data)
+    lines = []
+    for line in data.split(b"\n"):
+        if m := re.match(rb"(\d+\.\d+)\t(.*)", line, re.S):
+            lines.append((float(m[1]), m[2].strip(b"\r")))
+    if not header or not lines:
+        raise ValueError(f"{path} 裡沒有每一行的秒數，不是 boot-bmc.sh 的 BMC_CONSOLE 那一份")
+    return float(header[1]), lines
+
+
+def find_stages(lines, spl):
+    """回傳 ([(名稱, 開始的秒數)], 少了哪一個)。每一段都要在前一段之後。"""
+    first = next(pattern for name, pattern, _ in STAGES if name == FIRST[spl])
+    starts = [i for i, (_, text) in enumerate(lines) if re.search(first, text)]
+    if not starts:
+        return [], FIRST[spl]
+    at = starts[-1]
+    found = [("通電", 0.0)] if len(starts) == 1 else []
+    for name, pattern, _ in STAGES:
+        if name == "SPL" and not spl:
+            continue
+        at = next((i for i in range(at, len(lines)) if re.search(pattern, lines[i][1])), None)
+        if at is None:
+            return found, name
+        found.append((name, lines[at][0]))
+    return found, None
+
+
+def ask_bmc(password):
+    """回傳 ([(這一端的時刻, BMC 的秒數)], systemd 的起點, multi-user, Ready)。後三個是 BMC 的秒數，沒有就是 None。"""
+    # 選項的理由見 scripts/boot-bmc.sh
+    ssh = ["timeout", "--foreground", str(PATIENCE), "sshpass", "-p", password, "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
+           "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
+           "-o", "ConnectTimeout=20", "root@127.0.0.1", ASK]
+    clock, said = [], []
+    try:
+        with subprocess.Popen(ssh, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True) as proc:
+            for line in proc.stdout:
+                if m := re.match(r"(\d+\.\d+) \d+\.\d+$", line):
+                    clock.append((time.time(), float(m[1])))
+                else:
+                    said.append(line)
+            error = proc.stderr.read().strip()
+    except FileNotFoundError as missing:
+        raise NoAnswer(f"找不到 {missing.filename}") from None
+    if proc.returncode == 127:
+        raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass")
+    if proc.returncode == 124:
+        raise NoAnswer(f"問不到 BMC：等了 {PATIENCE} 秒，它沒有回答完")
+    said = "".join(said)
+    systemd = re.search(r"^UserspaceTimestampMonotonic=(\d+)$", said, re.M)
+    # 不看結束碼：還沒到 Ready 時 grep 找不到，也是 1
+    if len(clock) < 2 or not systemd:
+        raise NoAnswer(f"問不到 BMC：{error or '回答看不懂'}")
+    multi = re.search(r"^ActiveEnterTimestampMonotonic=(\d+)$", said, re.M)
+    ready = re.search(r"^\[ *(\d+\.\d+)\] .*BMC_READY$", said, re.M)
+    return clock, int(systemd[1]) / 1e6, multi and int(multi[1]) / 1e6, ready and float(ready[1])
+
+
+def bmc_clock(lines, clock, zero):
+    """BMC 的時鐘怎麼換成這一端的秒數。回傳 (它走 1 秒，外面過幾秒；把 BMC 的秒數換過來的函式)。
+
+    kernel 印的每一行都帶著它自己的時間，我們又記了那一行幾秒出現。印出來只會晚，不會早，
+    所以真正的關係是一條直線，每一個點都在線上或線的上面。直線的一端是現在，另一端是開機時最準的那一行。"""
+    points = []
+    for seconds, text in lines:
+        if m := re.match(rb"\[ *(\d+\.\d+)\] ", text):
+            points.append((float(m[1]), seconds))
+    now, own = min(((t - zero, up) for t, up in clock), key=lambda p: p[0] - p[1])
+    if not any(up < own / 2 for up, _ in points):
+        raise NoAnswer("console 裡沒有 kernel 剛開機時的時間，換算不了 BMC 的時鐘")
+    # 只用前半段的點。離現在太近的，兩邊相差的那幾十毫秒除以很短的一段時間，比例就歪了
+    rate = max((now - seconds) / (own - up) for up, seconds in points if up < own / 2)
+    return rate, lambda up: now - (own - up) * rate
+
+
+def pad(text, width):
+    """中文字佔兩格，用 ljust 會對不齊。"""
+    return text + " " * (width - sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--no-spl", action="store_true", help="這塊板子沒有 SPL")
+    parser.add_argument("--follow", metavar="CONSOLE", help=argparse.SUPPRESS)
+    parser.add_argument("log", nargs="?", help="存下來的 console。不給就用 BMC_CONSOLE，並問 BMC")
+    args = parser.parse_args()
+    if args.follow:
+        return follow(args.follow)
+    path = args.log or os.environ.get("BMC_CONSOLE")
+    if not path:
+        parser.error("沒有 BMC_CONSOLE。在 scripts/boot-bmc.sh ... -- 後面執行，或給一份存下來的 console")
+
+    zero, lines = read_log(path)
+    whole_spl = any(re.search(STAGES[0][1], text) for _, text in lines)
+    if args.no_spl and whole_spl:
+        print("說好沒有 SPL，console 裡卻有", file=sys.stderr)
+        return 1
+    found, missing = find_stages(lines, not args.no_spl)
+    # 重開機時沒有「通電」那一刻，從第一段的第一行起算
+    origin = found[0][1] if found else 0.0
+    who = {name: text for name, _, text in STAGES} | {"通電": "晶片開始執行，還沒有東西印出來"}
+    if found:
+        print(f"{pad('', 12)}{pad('第幾秒', 9)}{pad('花多久', 9)}誰在做事")
+    for i, (name, start) in enumerate(found):
+        took = f"{found[i + 1][1] - start:6.2f}" if i + 1 < len(found) else ""
+        print(f"{pad(name, 12)}{start - origin:6.2f}   {took:6}   {who[name]}".rstrip())
+    if missing:
+        hint = "。Romulus 這種沒有 SPL 的板子要加 --no-spl" if missing == "SPL" else ""
+        print(f"沒有看到 {missing} 的第一行{hint}", file=sys.stderr)
+        return 1
+    if args.log:
+        return 0
+
+    clock, systemd, multi, ready = ask_bmc(os.environ.get("BMC_PASSWORD", "0penBmc"))
+    first = next(i for i, (seconds, _) in enumerate(lines) if seconds == origin) if origin else 0
+    rate, outside = bmc_clock(lines[first:], clock, zero)
+    if not multi or not ready:
+        print("BMC 還沒到 Ready", file=sys.stderr)
+        return 1
+    times = dict(found)
+    print(f"{pad('multi-user', 12)}{outside(multi) - origin:6.2f}{' ' * 12}每一支開機要啟動的服務都好了")
+    after = outside(ready) - times["登入提示"]  # 不用再產生 SSH 金鑰的那幾次，它會比登入提示早
+    print(f"{pad('Ready', 12)}{outside(ready) - origin:6.2f}{' ' * 12}登入提示之{'後' if after >= 0 else '前'} {abs(after):.2f} 秒")
+    print()
+    print(f"BMC 的時鐘走 1 秒，外面過了 {rate:.3f} 秒。最後兩列是 BMC 記的，已經換算過")
+    print(f"systemd 說自己從第 {outside(systemd) - origin:.2f} 秒開始，比 console 上看到的早 "
+          f"{times['systemd'] - outside(systemd):.2f} 秒")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (NoAnswer, OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)

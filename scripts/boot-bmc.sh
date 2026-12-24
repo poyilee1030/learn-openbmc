@@ -12,7 +12,8 @@
 #   -t 秒     最多等幾秒，預設 300
 #   -- 指令   到 Ready 之後，在這台電腦上執行的指令，跑完才關機。
 #             例如 -- bash 會開一個 shell，離開它就關機。
-#             環境變數 BMC_QMP 是 QEMU 的控制 socket，用 QMP 可以改模擬的硬體，例如感測器的溫度
+#             環境變數 BMC_QMP 是 QEMU 的控制 socket，用 QMP 可以改模擬的硬體，例如感測器的溫度。
+#             BMC_CONSOLE 是 console 的內容，每一行前面是啟動 QEMU 之後的秒數，給 tools/boot-timeline 看
 #
 # 開機後的連線方式（只聽 127.0.0.1，帳號 root，密碼 0penBmc）：
 #   SSH 2222、HTTPS（Redfish）2443、IPMI 2623/udp
@@ -36,6 +37,7 @@ KEEP=
 WORK=    # 暫存目錄，建立之後才有值
 QPID=    # QEMU 的 PID，也是它的 process group 編號（見下面的 setsid）
 CMD=     # -- 後面那個指令的 PID
+CLOCK=   # 替 console 每一行記時間的那支程式的 PID
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 bad_env() { echo "$*" >&2; exit 2; }
@@ -110,6 +112,7 @@ cleanup() {
             code=1
         fi
     fi
+    [ -z "$CLOCK" ] || kill "$CLOCK" 2> /dev/null
     if [ -n "$WORK" ]; then
         rm -f "$WORK/run.mtd"
         # 沒開起來才留下 console，路徑在 fail 裡印過了
@@ -194,6 +197,24 @@ if [ "$MACHINE" = ast2600-evb ]; then
         FRU=$WORK/fru.bin
         "$(dirname "$0")/../tools/fru" -o "$FRU" || bad_env "產生不了 FRU"
     fi
+fi
+
+# console 上只有 kernel 之後的行有時間，而且是 BMC 自己的時鐘。所以另外記一份：每一行出現時，外面是第幾秒
+if command -v python3 > /dev/null; then
+    export BMC_CONSOLE=$WORK/console.times
+    "$(dirname "$0")/../tools/boot-timeline" --follow "$WORK/console.log" < /dev/null > "$BMC_CONSOLE" 2> "$WORK/clock.err" &
+    CLOCK=$!
+    # 它說好了才開 QEMU，不然 python 還在啟動時，前面那幾行就過去了
+    for _ in {1..500}; do
+        if [ -s "$BMC_CONSOLE" ] || ! kill -0 "$CLOCK" 2> /dev/null; then break; fi
+        sleep 0.01
+    done
+    if [ ! -s "$BMC_CONSOLE" ]; then
+        echo "這次不記 console 每一行的時間，其他的不受影響：$(tail -n 1 "$WORK/clock.err")" >&2
+        unset BMC_CONSOLE
+    fi
+else
+    echo "找不到 python3，這次不記 console 每一行的時間，其他的不受影響" >&2
 fi
 
 START=$(now_ms)
