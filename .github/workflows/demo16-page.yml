@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
         with: {ref: "step-16", path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: learn-board, run-id: "51668821886", github-token: "${{ github.token }}", path: image}
+        with: {name: learn-board, run-id: "51686332079", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
@@ -27,4 +27,4 @@ jobs:
             page) bash $V/outer.sh 2>&1 < /dev/null | tag ;;
             accept) sudo apt-get install -y -qq qemu-system-arm sshpass gdb-multiarch zstd > /dev/null; bash $V/accept.sh 2>&1 < /dev/null | tag ;;
           esac
-# 1798154526
+# 1798155621
