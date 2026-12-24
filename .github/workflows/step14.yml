@@ -14,6 +14,7 @@ on:
       # 改了 learn-lm75 或 recipe，要先跑 Step 14 build，再把兩處的編號換掉。不然驗收到的還是舊的驅動
       - learn-lm75/**
       - meta-learn/recipes-kernel/**
+      - meta-learn/recipes-learn/images/**
       - image/evb-learn-lm75.patch
       - tools/sensor-path
       - scripts/boot-bmc.sh

@@ -253,6 +253,11 @@ class AcceptStep14(unittest.TestCase):
         # 兩邊都問不到，不能算「相同」
         self.assertNotIn("✅", run.out.partition("| 檢查 |")[0])
 
+    def test_wrong_limits_are_shown(self):
+        # 錯的是哪一支、哪一個檔案，看表就要知道
+        row, = Run("limits").red
+        self.assertIn("讀回 80500 -10500 125000 -55000 80500 -10500 125000 -55000，內建的是 80500 -10500 200000", row)
+
     def test_second_boot_fails(self):
         run = Run("half")
         self.assertEqual(run.code, 1)
