@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   never      認得板子，裝置也不會自己回來          stays     換成別的板子，自己加的還留著
 #   sick       有服務失敗                            leftover  都做完了，QEMU 卻關不掉
 #   known      空的 EEPROM 也認得                    down      一直連不上
+#   cut        每次問裝置在不在，都只回第一行就斷線  no-bus    整條 bus 8 都不見了
 #   half       做到一半斷線，之後都連不上            busy      一開始就說環境有問題
 BOARD = r"""#!/usr/bin/env python3
 import json, os, shutil, subprocess, sys
@@ -81,7 +82,14 @@ if "sshpass" in sys.argv[0]:
         if bug != "away":
             boot(json.loads(state.read_text())["kind"], again=True)
         sys.exit(255)  # 連線被重開機切斷
+    if bug == "cut" and "else echo" in command:
+        print("none")
+        sys.exit(255)
+    if bug == "no-bus":
+        shutil.rmtree(bus, ignore_errors=True)
     code = subprocess.run(["sh", "-c", command.replace("/sys/", f"{here}/sys/").replace("/run/", f"{here}/run/")]).returncode
+    if bug == "no-bus":
+        sys.exit(code)
     new, old = (bus / "new_device").read_text().split(), (bus / "delete_device").read_text().split()
     if new:
         assert new[1] == "0x4d", new
@@ -229,9 +237,12 @@ class AcceptStep13(unittest.TestCase):
                                  "--step 0.0625 42.3 -10.3"])
 
     def test_no_connection_is_never_good(self):
-        # 「不在」和「問不到」是兩回事
+        # 「不在」和「問不到」是兩回事。bus 整條不見的話，也不能說是裝置不在
         self.assertEqual(self.accept(bug="down"), 1)
         self.assertNotIn("| ✅ |", self.out)
+        for bug in ("cut", "no-bus"):
+            self.assertEqual(self.accept(bug=bug), 1)
+            self.assertRegex(self.out, r"就沒有裝置 .*❌")
         self.assertEqual(self.accept(bug="half"), 1)
         self.assertGreater(self.out.count("| ❌ |"), 5, self.out)
 
