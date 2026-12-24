@@ -1,0 +1,51 @@
+name: Step 11
+
+# 編 bmcweb 的單元測試，加上 meta-learn 的 patch 之後執行，再跑工具和腳本自己的檢查。不編 image，也不開機。
+# 編譯 image 和驗收在 step11-build.yml。只在手動觸發，或相關檔案改動時才跑。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/step11.yml
+      - image/openbmc.commit
+      - meta-learn/recipes-phosphor/interfaces/**
+      - scripts/test-bmcweb.sh
+      - scripts/accept-step11.sh
+      - scripts/accept-step07.sh
+      - tests/test_accept_step11.py
+      - tests/test_accept_step07.py
+      - tests/test_meta_learn.py
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # test_meta_learn.py 要看 SRCREV 那個 commit
+      - run: shellcheck scripts/accept-step11.sh scripts/accept-step07.sh scripts/test-bmcweb.sh
+      - run: python3 tests/test_meta_learn.py
+      - run: python3 tests/test_accept_step11.py
+      - run: python3 tests/test_accept_step07.py
+
+  bmcweb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git curl g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev \
+            zlib1g-dev python3-yaml python3-mako python3-inflection python3-jsonschema > /dev/null
+      - run: scripts/test-bmcweb.sh ~/bmcweb-test
