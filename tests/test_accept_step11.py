@@ -33,7 +33,7 @@ esac
 """
 
 # 假的 BMC：一支當 sshpass，一支當 curl。FAKE_BUG 是它哪裡不對：
-#   old          舊的 bmcweb，沒有這個欄位
+#   old          舊的 bmcweb，沒有這個欄位     late         第一次開機時沒有，重開機之後才有
 #   stale        第一次問到的次數一直記著         text         次數是文字，不是數字
 #   zero         問不到時說 0                     half         問不到時留下只有 @odata.type 的一塊
 #   500          問不到時整頁 500                 poor         問不到時別的欄位也少一個
@@ -65,7 +65,7 @@ def manager():
     page = {"Id": "bmc", "DateTime": str(os.times().elapsed), "LastResetTime": "2026-12-22",
             "Oem": {"OpenBmc": {"@odata.type": "#OpenBMCManager.v1_1_0.Manager"}}}
     kind = {"@odata.type": f"#{SCHEMA}.v1_0_0.BootCounter"}
-    if bug == "old":
+    if bug == "old" or bug == "late" and state["boot"] == 1:
         return 200, page
     if state["running"]:
         if state["shown"] is None or bug != "stale":
@@ -193,6 +193,10 @@ class AcceptStep11(unittest.TestCase):
 
     def test_field_that_does_not_exist(self):
         self.assertEqual(self.rejected("old"), [FIRST, DESCRIBED, REBOOT, BACK, ZERO])
+
+    def test_field_that_comes_late(self):
+        # 之前的次數不是數字，算不出「加 1」，也要照樣印出每一列（自審發現）
+        self.assertEqual(self.rejected("late"), [FIRST, DESCRIBED, REBOOT, BACK])
 
     def test_value_that_is_not_the_one_on_dbus(self):
         self.assertEqual(self.rejected("stale"), [REBOOT, BACK, ZERO])

@@ -27,7 +27,7 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 360 # GitHub 的上限。下面三次編譯的時限加起來要比它少，不然整個工作被砍掉，快取也存不到
     permissions:
       contents: read
     steps:
@@ -62,12 +62,12 @@ jobs:
           STEP6: 23a6b7fc
         run: |
           echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
-          timeout --signal=INT --kill-after=10m 240m scripts/build-image.sh ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout --signal=INT --kill-after=10m 180m scripts/build-image.sh ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
           # 拿掉 meta-learn，就要和 Step 6 的每個 byte 都相同
           grep "^SHA-256: $STEP6" ~/bb/romulus.txt
       - name: Build Romulus with the layer
         id: learn
-        run: timeout --signal=INT --kill-after=10m 60m scripts/build-image.sh -L ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+        run: timeout --signal=INT --kill-after=10m 40m scripts/build-image.sh -L ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the Romulus images
         uses: actions/upload-artifact@v4
         with:
@@ -80,7 +80,7 @@ jobs:
           retention-days: 90
       - name: Build evb-ast2600 with the layer
         id: evb
-        run: timeout --signal=INT --kill-after=10m 120m scripts/build-image.sh -E ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+        run: timeout --signal=INT --kill-after=10m 90m scripts/build-image.sh -E ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save shared state
         # 一份好幾 GB，整個 repo 只有 10 GB，所以有了就不再存。沒編完也要存，不然下次又從頭開始，
         # 但名稱要不同：當成編完的話，之後每次都拿到這一份，缺的部分每次都要重編

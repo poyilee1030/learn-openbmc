@@ -93,6 +93,7 @@ look() { # 兩邊各問一次：REDFISH 是 Redfish 說的次數，沒有欄位�
 }
 said() { echo "Redfish 說 ${REDFISH:-看不懂}，busctl 說 ${DBUS:-問不到}"; }
 same() { [ "$CODE" = 200 ] && [ "$REDFISH" = "$DBUS" ]; } # 都問不到時也相同，所以每次還要比是多少
+one_more() { [[ $before =~ ^[0-9]+$ ]] && [ "$REDFISH" = $((before + 1)) ]; } # 比第一次多 1。那時沒有問到的話，就算不符合
 others() { pick '{k: v for k, v in page.items() if k != "DateTime"} | {"Oem": {k: v for k, v in page["Oem"].items() if k != sys.argv[1]}}'; }
 
 # 1. 全新的 image 第一次開機
@@ -128,9 +129,9 @@ for ((i = 0; i < 300; i++)); do
     sleep 1
 done
 look
-[ $back -eq 0 ] && same && [ "$REDFISH" = $((before + 1)) ]
+[ $back -eq 0 ] && same && one_more
 ok=$?
-row "重開機之後加 1" "從 $before 變成 ${REDFISH:-看不懂}，busctl 說 ${DBUS:-問不到}" $ok
+row "重開機之後加 1" "從 ${before:-看不懂} 變成 ${REDFISH:-看不懂}，busctl 說 ${DBUS:-問不到}" $ok
 
 # 4. 停掉它：頁面照樣 200，少的只有我們的那一塊，別的欄位一個都沒變
 all=$(others)
@@ -146,7 +147,7 @@ row "停掉開機計數器" "Managers/bmc 回 $CODE，次數是 ${REDFISH/None/�
 # 5. 啟動回來，同一次開機不會多算
 bmc systemctl start $SERVICE
 look
-same && [ "$REDFISH" = $((before + 1)) ]
+same && one_more
 ok=$?
 row "啟動回來" "$(said)" $ok
 

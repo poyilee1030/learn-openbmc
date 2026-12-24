@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/step11.yml
       - image/openbmc.commit
+      - boot-counter/subprojects/sdbusplus.wrap
       - meta-learn/recipes-phosphor/interfaces/**
       - scripts/test-bmcweb.sh
       - scripts/accept-step11.sh

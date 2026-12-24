@@ -14,7 +14,9 @@ booted on D-Bus. Show it on /redfish/v1/Managers/bmc:
   }
 
 The object is left out when the count can't be read, for example because
-the counter is not running. The rest of the page does not depend on it.
+the counter is not running. The rest of the page stays complete. A counter
+that hangs still delays it until the D-Bus call times out, like every
+other daemon this page asks.
 
 It is not under Oem.OpenBmc: docs/OEM_SCHEMAS.md asks for another
 namespace when a system ships a schema that upstream does not have.

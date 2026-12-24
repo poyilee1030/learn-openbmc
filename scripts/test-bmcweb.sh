@@ -3,7 +3,7 @@
 #
 #   scripts/test-bmcweb.sh 目錄 [測試的名稱...]
 #
-#   目錄       放原始碼和編譯結果。留著的話，下次只編改過的
+#   目錄       放原始碼和編譯結果。留著的話，下次只編改過的。想改 patch 就改這裡的 bmcweb/，再執行一次
 #   測試的名稱   預設是 boot_counter_test（這個 repo 加的）和 openbmc_managers_test（同一頁的另一個 Oem 欄位）
 #
 # bmcweb 的版本就是 image/openbmc.commit 那版 openbmc 用的。函式庫由 Meson 自動下載，也開 ASan 和 UBSan。
@@ -34,18 +34,36 @@ COMMIT=$(curl -sSfL "$RECIPE" | sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"$/\1/p')
 cd "$SOURCE" || exit 2
 git cat-file -e "$COMMIT^{commit}" 2> /dev/null ||
     git fetch -q --depth 1 https://github.com/openbmc/bmcweb.git "$COMMIT" || bad_env "bmcweb 下載失敗"
-# 每次都從乾淨的那一版開始套，不會套兩次。先在另一份索引裡組好，再一次換過去：
-# 內容沒變的檔案不會動到，也就不用重編
+
+# 應該長什麼樣子，先在另一份索引裡組好。工作目錄這時還沒有動到
+PATCHES=("$REPO"/meta-learn/recipes-phosphor/interfaces/bmcweb/*.patch)
+WRAP=$(git hash-object -w "$REPO/boot-counter/subprojects/sdbusplus.wrap") || exit 2
 export GIT_INDEX_FILE=.git/next
-git read-tree "$COMMIT" || exit 2
-for patch in "$REPO"/meta-learn/recipes-phosphor/interfaces/bmcweb/*.patch; do
-    git apply --cached "$patch" || { echo "套不上去：$patch" >&2; exit 1; }
-done
 # sdbusplus 用 openbmc 的那一版，和 Step 5 相同。bmcweb 自己寫的是 HEAD，每天都可能不同
-WRAP=$(git hash-object -w "$REPO/boot-counter/subprojects/sdbusplus.wrap") &&
-    git update-index --cacheinfo "100644,$WRAP,subprojects/sdbusplus.wrap" && TREE=$(git write-tree) || exit 2
+git read-tree "$COMMIT" && git update-index --cacheinfo "100644,$WRAP,subprojects/sdbusplus.wrap" &&
+    BASE=$(git write-tree) || exit 2
+git apply --cached "${PATCHES[@]}" || { echo "patch 套不上去" >&2; exit 1; }
+TREE=$(git write-tree) || exit 2
 unset GIT_INDEX_FILE
-git read-tree --reset -u "$TREE" || exit 2
+
+READY=$(cat .git/ready 2> /dev/null) # 上次放好的樣子
+now=$(git rev-parse -q --verify 'HEAD^{tree}')
+if [ "$TREE" = "$READY" ]; then
+    # 你可能正在這裡改 patch，所以不動任何檔案，照現在的樣子測
+    [ "$now" = "$TREE" ] && [ -z "$(git status --porcelain)" ] || echo "$SOURCE 裡有你改過的，照改過的測" >&2
+else
+    # patch 或版本換過了，要重新放。你改的還沒存起來的話就停，不能默默蓋掉
+    if [ -n "$READY" ] && { [ -n "$(git status --porcelain)" ] || [[ $now != "$READY" && $now != "$TREE" ]]; }; then
+        bad_env "$SOURCE 裡有你改過的，但 meta-learn 的 patch 或版本也換過了。先把改的存到別的地方，再刪掉這個目錄重來"
+    fi
+    # 函式庫的版本換過的話，下載過的和編過的都不能沿用，Meson 不會自己發現
+    [ -z "$READY" ] || git diff --quiet "$READY" "$TREE" -- subprojects ||
+        { rm -rf build && git clean -qfdx subprojects; } || exit 2
+    # patch 是最後一個 commit，改完可以 git commit --amend，再 git format-patch -1 拿出來
+    me=(-c user.name=learn-openbmc -c user.email=learn-openbmc@localhost -c commit.gpgsign=false)
+    git checkout -q --detach "$(git "${me[@]}" commit-tree -p "$COMMIT" -m "Use the sdbusplus of openbmc" "$BASE")" &&
+        git "${me[@]}" am -q "${PATCHES[@]}" && echo "$TREE" > .git/ready || exit 2
+fi
 
 # 關掉 LTO：image 裡為了小才開，測試只要編得快
 [ -e build/build.ninja ] || meson setup build -Dtests=enabled --buildtype=debug -Db_lto=false \
