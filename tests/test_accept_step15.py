@@ -27,6 +27,7 @@ STEPS = (1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 #   unknown   問不到服務什麼時候啟動                 refused   重新啟動服務失敗
 #   crash     沒有關電的那支服務，管主機狀態的當掉     shaky     那支服務在，管主機狀態的還是當掉過
 #   idle      沒有當掉，可是根本沒走到關電那一步
+#   early     關電的服務是開機時跑的，不是這次
 #   stepN     Step N 的驗收有一項不符合             busyN     Step N 的驗收說環境有問題
 #   emptyN    Step N 的驗收什麼都沒印，卻說通過
 BOARD = r"""#!/usr/bin/env python3
@@ -77,7 +78,8 @@ elif tool == "systemctl":
     elif "ExecMainStartTimestampMonotonic" in sys.argv:
         print("" if bug == "unknown" else 45_500_000)
     elif "ExecMainExitTimestampMonotonic" in sys.argv:
-        print(90_000_000 if (here / "on").exists() and bug not in ("crash", "idle") else 0)
+        before = 30_000_000 if bug == "early" else 0  # 開機途中就有人跑過它
+        print(90_000_000 if (here / "on").exists() and bug not in ("crash", "idle", "early") else before)
     elif "NRestarts" in sys.argv:
         print(int((here / "on").exists() and bug in ("crash", "shaky")))
     elif "ExecStartPre" in sys.argv:
@@ -144,6 +146,7 @@ RED = {
     "stuck": ["重新啟動服務，驅動就回來"],
     "refused": ["重新啟動服務，驅動就回來"],
     "crash": ["主機開機失敗，程式沒有當掉"],
+    "early": ["主機開機失敗，程式沒有當掉"],
     "idle": ["主機開機失敗，程式沒有當掉"],
     "shaky": ["主機開機失敗，程式沒有當掉"],
     "sick": ["這次開機順利"],
@@ -154,7 +157,7 @@ RED = {
 class Run:
     """跑一次驗收，全部放在自己的目錄裡，所以可以好幾個一起跑。"""
 
-    def __init__(self, bug="", *args, images=("", "-lm75", "-no-lm75", "-tmp105"), password="0penBmc"):
+    def __init__(self, bug="", *args, images=("", "-lm75", "-no-lm75", "-tmp105"), password="0penBmc", without=""):
         with tempfile.TemporaryDirectory() as folder:
             here = Path(folder)
             for name in ("scripts/boot-bmc.sh", "tools/sensor-path", *(f"scripts/accept-step{step:02}.sh" for step in STEPS),
@@ -163,8 +166,17 @@ class Run:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(BOARD)
                 path.chmod(0o755)
-            (here / "bin/sleep").write_text("#!/bin/sh\n")
-            (here / "bin/sleep").chmod(0o755)
+            for tool in ("sleep", "curl", "ipmitool", "meson", "g++"):  # 後四個只看在不在
+                (here / "bin" / tool).write_text("#!/bin/sh\n")
+                (here / "bin" / tool).chmod(0o755)
+            path = os.environ["PATH"]
+            if without:  # 這台電腦可能真的有裝，所以另外做一個沒有它的 /usr/bin
+                (here / "bin" / without).unlink()
+                path = here / "usr"
+                path.mkdir()
+                for tool in Path("/usr/bin").iterdir():
+                    if tool.name != without:
+                        (path / tool.name).symlink_to(tool)
             shutil.copy(ROOT / "scripts/accept-step15.sh", here / "scripts")
             (here / "images").mkdir()
             (here / "tmp").mkdir()
@@ -173,7 +185,7 @@ class Run:
             env = {name: value for name, value in os.environ.items() if name != "BMC_MACHINE"}
             done = subprocess.run([here / "scripts/accept-step15.sh", *(args or ("my-qemu", "images"))], text=True,
                                   capture_output=True, timeout=120, cwd=here,
-                                  env=env | {"PATH": f"{here}/bin:{os.environ['PATH']}", "FAKE_BUG": bug,
+                                  env=env | {"PATH": f"{here}/bin:{path}", "FAKE_BUG": bug,
                                              "FAKE_DIR": folder, "TMPDIR": f"{here}/tmp", "BMC_PASSWORD": password})
             self.code, self.out, self.err = done.returncode, done.stdout, done.stderr
             self.left = list((here / "tmp").iterdir())
@@ -240,7 +252,16 @@ class AcceptStep15(unittest.TestCase):
 
     def test_environment(self):
         self.assertEqual(Run("busy", "-s", "15", "my-qemu", "images").code, 2)
-        self.assertEqual(Run("busy8", "-s", "8 9", "my-qemu", "images").code, 2)
+        run = Run("busy9", "-s", "8 9 10", "my-qemu", "images")
+        self.assertEqual(run.code, 2)
+        self.assertEqual(len(run.boots), 2)
+        self.assertEqual(len(run.rows), 1, run.out)  # 前面跑了一個小時的，不能跟著不見
+
+    def test_missing_tool_is_said_at_once(self):
+        run = Run("", "-s", "8 9", "my-qemu", "images", without="meson")
+        self.assertEqual((run.code, run.boots), (2, []))
+        self.assertIn("meson", run.err)
+        self.assertEqual(Run("", "-s", "8", "my-qemu", "images", without="meson").code, 0)
 
     def test_missing_image_is_said_at_once(self):
         run = Run(images=("", "-lm75", "-tmp105"))

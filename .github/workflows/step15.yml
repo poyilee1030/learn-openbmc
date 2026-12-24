@@ -17,8 +17,11 @@ on:
       # 這裡會跑到的每一支。其他的驗收只在 Romulus 或 evb-ast2600 上跑
       - scripts/accept-step*.sh
       - scripts/boot-bmc.sh
-      - tools/redfish-trace
-      - tools/sensor-path
+      - tools/**
+      - threshold/**
+      # 編的指令也在這裡測，範本改了它會先知道
+      - scripts/build-image.sh
+      - tests/test_build_image.py
       - tests/test_learn_board.py
       - tests/test_accept_step15.py
 
@@ -40,6 +43,7 @@ jobs:
       - run: shellcheck scripts/accept-step15.sh scripts/build-image.sh scripts/boot-bmc.sh scripts/accept-step0[1347].sh scripts/accept-step11.sh
       - run: python3 tests/test_learn_board.py
       - run: python3 tests/test_accept_step15.py
+      - run: python3 tests/test_build_image.py
       - name: Compile the device tree
         # 在編一個多小時的 image 之前，先看語法對不對。用編 image 的那一版 kernel 的 dtsi
         run: |
@@ -81,7 +85,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null # 後三個是 Step 9 的
+          sudo apt-get install -y -qq sshpass ipmitool qemu-system-arm libfdt1 g++ meson libgtest-dev > /dev/null
           wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
           chmod u+x qemu-system-arm
       - name: Get checkpatch.pl

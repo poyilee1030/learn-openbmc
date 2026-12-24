@@ -55,4 +55,12 @@ OpenBMC 的開關機流程指名要一支 `phosphor-wait-power-off@.service`，�
 
 `learn-board.conf` 用 `MACHINEOVERRIDES =. "evb-ast2600:"`，把 `meta-learn` 寫給 EVB 的設定都拿來用。這塊板子和 EVB 有同樣的晶片，才可以這樣。
 
-換成真的板子，就一項一項搬進自己的 layer：感測器的 JSON、LED、電源控制。都搬完之後，拿掉那一行。
+換成真的板子，就一項一項搬進自己的 layer，都搬完之後，拿掉那一行：
+
+- 感測器的 JSON
+- LED 的設定
+- 遮掉的電源控制服務
+- kernel 能載入 module 的設定（`modules.cfg`）
+- image 裡要裝的套件，溫度驅動 `learn-lm75` 是在這裡裝的
+
+漏了也編得過，沒有錯誤訊息。後兩項漏了，溫度感測器就不見了。`grep -r evb-ast2600 meta-learn` 找得到全部。

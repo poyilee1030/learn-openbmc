@@ -4,14 +4,15 @@
 #
 #   scripts/accept-step15.sh [-c CHECKPATCH] [-s "步 步..."] QEMU 目錄
 #
-#   -s "步..."   只跑這幾個，例如 -s "15 8"。15 是這一步自己的檢查，約兩分鐘；其他是那一步的驗收。
+#   -s "步..."   只跑這幾個，例如 -s "15 8"。15 是這一步自己的檢查，約三分鐘；其他是那一步的驗收。
 #                預設 "15 1 7 8 9 10 11 12 13 14"，Step 3 和 4 的在 7 裡面會跑到。
 #                Step 2 和 5 只用到電腦，Step 6 是和官方的 Romulus 比，都和 machine 無關，不在這裡
 #   -c CHECKPATCH   給 Step 14 的，見 scripts/accept-step14.sh
 #
 # 目錄裡要有 scripts/build-image.sh 編的 learn-board.static.mtd（-B）。Step 13 和 14 還要另外三種：
 # learn-board-lm75、learn-board-no-lm75、learn-board-tmp105（-B -D lm75，依此類推）
-# 需要：sudo apt install qemu-system-arm sshpass ipmitool curl
+# 需要：sudo apt install qemu-system-arm sshpass ipmitool curl g++ meson libgtest-dev linux-headers-generic
+# 後面四個是 Step 9 和 14 的驗收用的，只跑別的就不用裝。給了 -c 也不用 linux-headers-generic
 #
 # 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題，130 = 按了 Ctrl+C
 set -u
@@ -43,6 +44,7 @@ if [ -z "$INSIDE" ]; then
     QEMU=$1
     BOARD=$2/learn-board
     need=
+    tools="sshpass"
     for step in $STEPS; do
         case $step in
             15 | 1 | 3 | 4 | 7 | 8 | 9 | 10 | 11 | 12) need+=" $BOARD" ;;
@@ -52,6 +54,13 @@ if [ -z "$INSIDE" ]; then
         esac
     done
     [ -n "$need" ] || usage
+    # Step 4、7 之後都用 curl 問 Redfish，Step 3 用 ipmitool，Step 9 要編函式庫
+    [[ " $STEPS " =~ \ (3|7)\  ]] && tools+=" ipmitool curl"
+    [[ " $STEPS " =~ \ (15|4|8|9|10|11|12|13|14)\  ]] && tools+=" curl"
+    [[ " $STEPS " =~ \ 9\  ]] && tools+=" meson g++"
+    for tool in $tools; do
+        command -v "$tool" > /dev/null || { echo "找不到 $tool，要裝哪些套件見 $0 的開頭" >&2; exit 2; }
+    done
     # 缺了哪個現在就說，不要等前面跑了兩個小時才知道
     for image in $need; do
         [ -r "$image.static.mtd" ] || { echo "找不到 image：$image.static.mtd" >&2; exit 2; }
@@ -63,13 +72,27 @@ if [ -z "$INSIDE" ]; then
     trap 'exit 143' TERM
     # learn-board 在 QEMU 裡用的是 ast2600-evb 這塊板子。Step 1、3、4 的驗收沒有 -M，靠這個環境變數
     export DIR BMC_MACHINE=ast2600-evb
+    report() { # 到目前為止的表
+        echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)"
+        echo "QEMU: $("$QEMU" --version 2> /dev/null | head -n 1)"
+        echo "SHA-256: $(sha256sum < "$BOARD.static.mtd" 2> /dev/null | cut -d' ' -f1)"
+        echo
+        echo "| 檢查 | 結果 | 符合 |"
+        echo "| --- | --- | --- |"
+        cat "$DIR/table"
+    }
+    give_up() { # 環境有問題，後面不跑了。已經跑完的照樣印出來，那可能是一個小時的結果
+        echo "Step $step 的環境有問題，停在這裡。原因在上面" >&2
+        [ ! -s "$DIR/table" ] || report
+        exit 2
+    }
 
     for step in $STEPS; do
         echo "=== Step $step" >&2
         if [ "$step" = 15 ]; then
             "$HERE/boot-bmc.sh" -M ast2600-evb -q "$QEMU" "$BOARD.static.mtd" -- "$HERE/accept-step15.sh" -x >&2
             code=$?
-            [ $code -ne 2 ] || exit 2
+            [ $code -ne 2 ] || give_up
             # 開不起來的話，表裡一列都沒有，所以一定要有這一列
             said="到了 Ready，沒有服務失敗"
             [ $code -eq 0 ] || said="沒到 Ready、有服務失敗，或 QEMU 關不掉"
@@ -86,7 +109,7 @@ if [ -z "$INSIDE" ]; then
         "$HERE/accept-step$(printf %02d "$step").sh" "${options[@]}" "$QEMU" "${images[@]}" > "$DIR/said"
         code=$?
         cat "$DIR/said" >&2
-        [ $code -ne 2 ] || exit 2
+        [ $code -ne 2 ] || give_up
         good=$(grep -c '| ✅ |' "$DIR/said")
         # 一項都沒有卻說通過，也不算
         [ $code -eq 0 ] && [ "$good" -gt 0 ]
@@ -94,13 +117,7 @@ if [ -z "$INSIDE" ]; then
         row "Step $step 的驗收" "$good 項符合，$(grep -c '| ❌ |' "$DIR/said") 項不符合" $ok
     done
 
-    echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)"
-    echo "QEMU: $("$QEMU" --version 2> /dev/null | head -n 1)"
-    echo "SHA-256: $(sha256sum < "$BOARD.static.mtd" 2> /dev/null | cut -d' ' -f1)"
-    echo
-    echo "| 檢查 | 結果 | 符合 |"
-    echo "| --- | --- | --- |"
-    cat "$DIR/table"
+    report
     ! grep -q '❌' "$DIR/table"
     exit
 fi
@@ -174,12 +191,15 @@ failed=$(bmc 'systemctl --failed --no-legend --no-pager') || failed=問不到
 
 # 這塊板子沒有接主機，開機一定失敗。要看的是之後要先關電、再重試的時候，管主機狀態的程式還在不在。
 # 當掉的會被 systemd 拉起來，--failed 看不出來，所以看它重新啟動過幾次
+ran() { bmc systemctl show phosphor-wait-power-off@0 -p ExecMainExitTimestampMonotonic --value; }
+before=$(ran) # 開機途中可能就有人跑過它，那次不算
 bmc obmcutil poweron >&2
 for _ in {1..20}; do
-    said=$(bmc systemctl show phosphor-wait-power-off@0 -p ExecMainExitTimestampMonotonic --value)
-    [ "${said:-0}" = 0 ] || break
+    said=$(ran)
+    [ "${said:-0}" = "${before:-0}" ] || break
     sleep 3
 done
+[ "${said:-0}" != "${before:-0}" ] || said=0
 again=$(bmc systemctl show xyz.openbmc_project.State.Host@0 -p NRestarts --value)
 [ "${said:-0}" != 0 ] && [ "$again" = 0 ]
 ok=$?
