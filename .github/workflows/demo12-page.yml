@@ -31,4 +31,4 @@ jobs:
                    { sed -n '1p' /tmp/m.sh; sed -n '3,$p' /tmp/m.sh > /tmp/in.sh; echo "$(sed -n 2p /tmp/m.sh) /tmp/in.sh"; } >> /tmp/r.sh
                    cat /tmp/r.sh; bash -x /tmp/r.sh; echo "@@EXIT $?"; ls -la ~/openbmc-lab ;;
           esac
-# 1798084667
+# 1798085482
