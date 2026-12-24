@@ -11,7 +11,7 @@ bmc 'systemctl reset-failed boot-counter; systemctl restart boot-counter
 echo "@@EXIT $?"
 echo '@@BLOCK 12'
 bmc 'rm /usr/lib/systemd/system/phosphor-wait-power-off@.service; systemctl daemon-reload; obmcutil poweron'
-sleep 15
+sleep 40
 tools/crash-trace -d ~/openbmc-lab/build/learn-board.debug.tar.zst
 bmc 'journalctl -b -o cat --no-pager -u xyz.openbmc_project.State.Host@0 | grep -E "Failed to exec|terminate"'
 echo "@@EXIT $?"

@@ -22,3 +22,4 @@ jobs:
           if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv -P .. https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x ../qemu-system-arm; Q=../qemu-system-arm; fi
           scripts/boot-bmc.sh -M ast2600-evb -q $Q ~/openbmc-lab/build/learn-board.static.mtd -- bash ../demo/v/psm.sh 2>&1 | sed 's/^/@V /'
 # 2
+# 3
