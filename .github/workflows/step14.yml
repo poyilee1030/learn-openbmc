@@ -7,7 +7,7 @@ on:
     inputs:
       run:
         description: 有 evb-driver 的那一次執行，網址最後的數字
-        default: "51547639266"
+        default: "51603935178"
   push:
     paths:
       - .github/workflows/step14.yml
@@ -75,7 +75,7 @@ jobs:
         with:
           name: evb-driver
           # 過期之後到 Step 14 build 再編一次，手動觸發時填那次的編號
-          run-id: ${{ inputs.run || '51547639266' }}
+          run-id: ${{ inputs.run || '51603935178' }}
           github-token: ${{ github.token }}
           path: images
       - name: Accept
