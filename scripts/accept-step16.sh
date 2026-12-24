@@ -113,15 +113,18 @@ with_the_bug() {
     row "連續結束兩次之後" "${a:-問不到}（第幾次之後不再啟動、狀態、原因；直接 start 的結束碼；reset-failed 之後 start 的結束碼、狀態）" $code
 
     # --- 一個真的 crash：拿掉 Step 15 補上的那支服務，主機開機失敗時，管主機狀態的程式會當掉 ---
+    # 它的例外碰到 sdbusplus 的 noexcept 才結束，丟出來的那幾層已經收掉，所以 crash-trace 會說沒有行號，原因要看 log
     before=xyz.openbmc_project.State.Host@0
     bmc "rm /usr/lib/systemd/system/phosphor-wait-power-off@.service && systemctl daemon-reload && obmcutil poweron" >&2 &&
-        restarted $before && trace
+        restarted $before
     code=$?
-    a=$(ours | head -n 1)
-    [ $code -eq 0 ] && grep -q '^程式：.*/phosphor-host-state-manager，' "$DIR/trace" && grep -q '^原因：SIGABRT' "$DIR/trace" &&
-        [[ $a = *host_state_manager.cpp:* && $a = *executeTransition* ]]
+    trace
+    a=$(sed -n 's/^例外往外傳的時候\(.*\)結束的.*/，\1結束/p' "$DIR/trace")
+    b=$(bmc "journalctl -b -o cat -u $before" | sed -n 's/.*what():.*\(NoSuchUnit: .*\)/，\1/p' | tail -n 1)
+    [ $code -eq 0 ] && grep -q '^程式：.*/phosphor-host-state-manager，.*和除錯資訊相同' "$DIR/trace" && grep -q '^原因：SIGABRT' "$DIR/trace" &&
+        [ -n "$a" ] && [[ $b = *phosphor-wait-power-off@0.service* ]]
     code=$?
-    row "別人的程式當掉" "$(sed -n 's/^原因：//p' "$DIR/trace")，${a:-沒有行號}" $code
+    row "別人的程式當掉" "$(sed -n 's/^原因：//p' "$DIR/trace")${a:-，看不出怎麼結束的}${b:-，log 沒有說原因}" $code
 }
 
 without_the_bug() {

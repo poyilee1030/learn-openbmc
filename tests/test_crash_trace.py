@@ -40,8 +40,29 @@ struct Sensor
 };
 std::function<std::size_t()> later;
 std::size_t event_loop(std::function<std::size_t()>& todo); // in the library
+struct Cleanup
+{
+    [[gnu::noinline]] ~Cleanup()
+    {
+        later = nullptr;
+    }
+};
+[[gnu::noinline]] void transition()
+{
+    Cleanup cleanup;
+    throw std::string("stopped by noexcept");
+}
+[[gnu::noinline]] void callback() noexcept
+{
+    Cleanup cleanup;
+    transition();
+}
 int main(int argc, char**)
 {
+    if (argc > 3)
+    {
+        callback();
+    }
     if (argc > 2)
     {
         return read_register(nullptr);
@@ -119,7 +140,7 @@ class CrashTrace(unittest.TestCase):
         cls.root = cls.dir / "crash.debug"
         program = build(cls.dir / "work", SOURCE, cls.root)
         cls.cores = {}
-        for name, args in (("segv", []), ("abort", ["x"]), ("header", ["x", "x"])):
+        for name, args in (("segv", []), ("abort", ["x"]), ("header", ["x", "x"]), ("noexcept", ["x", "x", "x"])):
             core = cls.dir / f"core.{name}"
             # 這台電腦的 core 可能被別的程式收走，所以請 gdb 在當掉的時候寫一份
             run("gdb", "-nx", "-batch", "-ex", "run", "-ex", f"gcore {core}", "--args", program, *args)
@@ -202,6 +223,14 @@ class CrashTrace(unittest.TestCase):
         self.assertEqual(self.trace("-d", self.tar, self.cores["header"]), 0, self.out + self.err)
         self.assertEqual(self.ours()[0][:2], ("include/own.hpp", "3"))
         self.assertIn("return *address;", self.out)
+
+    def test_exception_stopped_by_noexcept(self):
+        # 丟出來的那一層已經收掉了，不能讓人以為剩下的那一層就是答案
+        self.trace("-d", self.tar, self.cores["noexcept"])
+        self.assertIn("noexcept", self.out)
+        self.assertIn("terminate called", self.out)
+        self.assertEqual(self.trace("-d", self.tar, self.cores["abort"]), 0)
+        self.assertNotIn("noexcept", self.out)
 
     def test_debug_information_of_another_build(self):
         # 最容易騙到人的：gdb 照樣印得出檔名和行號，只是不對

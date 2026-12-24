@@ -253,22 +253,22 @@ def plain_core(path, directory):
 # 在 gdb 裡執行的那一段。自己的程式：在執行檔裡，不在函式庫裡，而且不是從系統的標頭檔展開進來的
 FRAMES = """
 import gdb, json
-def ours(sal):
+def ours(symtab):
     # 自己的標頭檔也可能放在 include/，所以只排除系統的
-    return sal.symtab is not None and not any(part in sal.symtab.fullname() for part in ("/usr/include/", "/usr/lib/"))
+    return symtab is not None and not any(part in symtab.fullname() for part in ("/usr/include/", "/usr/lib/"))
 frame, rows = gdb.newest_frame(), []
 while frame is not None:
     sal, near = frame.find_sal(), False
     if gdb.solib_name(frame.pc()) is None and frame.function() is not None:
-        # 最佳化之後，一層可能剛好停在標準函式庫的程式碼上。往前找最近的一行自己的
+        # 最佳化之後，自己的函式可能剛好停在標準函式庫的程式碼上。往前找最近的一行自己的
         block = frame.block()
         while block.function is None:
             block = block.superblock
         pc = frame.pc() - 1
-        while not ours(sal) and frame.type() != gdb.INLINE_FRAME and block.start <= pc:
+        while not ours(sal.symtab) and ours(block.function.symtab) and frame.type() != gdb.INLINE_FRAME and block.start <= pc:
             sal, near = gdb.find_pc_line(pc), True
             pc = min(pc, sal.pc or pc) - 1
-        if ours(sal):
+        if ours(sal.symtab):
             rows.append([sal.symtab.filename, sal.symtab.fullname(), sal.line, frame.name() or "?", near])
     try:
         frame = frame.older()
@@ -347,9 +347,12 @@ def main():
     lines = said.stdout.partition("BACKTRACE\n")[2].splitlines()  # 前面是 gdb 載入 core 時說的
     print("\ngdb 的 backtrace：")
     print("\n".join(line for line in lines if line.startswith("#")))
+    if any("__cxa_call_terminate" in line for line in lines):
+        print("\n例外往外傳的時候碰到 noexcept 才結束的，中間經過的那幾層已經收掉了，"
+              "所以上面看不到是誰丟的。\n先看 log：journalctl 裡 terminate called 前後幾行，會說是什麼例外")
     frames = json.loads(next((line[7:] for line in lines if line.startswith("FRAMES ")), "[]"))
     if not frames:
-        print(f"沒有行號：backtrace 裡沒有一層是 {core.program} 自己的原始碼。除錯資訊可能不完整", file=sys.stderr)
+        print(f"沒有行號：backtrace 裡沒有一層是 {core.program} 自己的原始碼。除錯資訊不完整，或那幾層已經不在了", file=sys.stderr)
         return 1
     print("\n自己的程式，從當掉的地方往回：")
     # inline 的函式也各算一層，同一行就會連續出現好幾次。留最外面的那個名稱，但剛好在那一行的比附近的好

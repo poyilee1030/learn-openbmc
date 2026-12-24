@@ -23,11 +23,11 @@ FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-
 #   nolines   gdb 看不出是哪一行                    program   看到的是別的程式的 core
 #   stays     core 留在原來的地方
 #   nolimit   一直都能再啟動                        stuck     reset-failed 之後還是起不來
-#   hostok    管主機狀態的程式沒有當掉              hostline  它的 backtrace 沒有行號
+#   hostok    管主機狀態的程式沒有當掉              hostline  看不出它是碰到 noexcept 才結束的
 #   hostold   看到的還是上一次的 core               hostsignal  它當掉的原因不同
 #   again     修好的也當掉                          stale     修好的把舊的次數寫回去
 #   nosave    之後可以寫入了，也不補存               other     修好的那次開機，有別的程式當掉
-#   hostfile  它的 backtrace 在別的檔案            hostcall  它的 backtrace 在別的函式
+#   hostlog   它的 log 沒有說原因                  hostcheck 沒有核對過它的除錯資訊
 #   asked     問失敗的服務時斷線了                  wrong     修好的檔案對了，D-Bus 上的次數不對
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
 BOARD = r"""#!/usr/bin/env python3
@@ -70,6 +70,9 @@ elif tool == "busctl":
             (state / "count").write_text("1 boot-a\n")
     else:
         print("t 7" if bug == ("counted" if crash else "wrong") else "t 0")
+elif tool == "journalctl" and "Host@0" in args[-1]:
+    if bug != "hostlog":
+        print("  what():  sd_bus_call[noreply]: org.freedesktop.systemd1.NoSuchUnit: Unit phosphor-wait-power-off@0.service not found.")
 elif tool == "journalctl":
     if read("boot-counter.crashes") != "0":
         print("Started Counts how many times this BMC has booted.")
@@ -116,17 +119,19 @@ elif tool == "crash-trace":
     if bug == "down":
         sys.exit(2)
     host = read("xyz.openbmc_project.State.Host@0.crashes") != "0" and bug != "hostold"
-    if bug == ("hostline" if host else "nolines"):
+    if not host and bug == "nolines":
         print("core：images/obmcdump_1_2.tar.xz")
         sys.exit(1)
     name = "/usr/libexec/phosphor-state-manager/phosphor-host-state-manager" if host or bug == "program" else "/usr/bin/boot-counter"
-    print(f"core：images/obmcdump_1_2.tar.xz\n程式：{name}，" + ("core 裡沒有 build ID" if bug == "unchecked" and not host else "build ID 123456789abc，和除錯資訊相同"))
+    print(f"core：images/obmcdump_1_2.tar.xz\n程式：{name}，" + ("core 裡沒有 build ID" if bug == ("hostcheck" if host else "unchecked") else "build ID 123456789abc，和除錯資訊相同"))
     print("原因：SIGABRT" if host and bug != "hostsignal" else "原因：SIGSEGV，想碰的位址是 0x4e9")
-    print("\ngdb 的 backtrace：\n#0  x () at counter.cpp:1\n\n自己的程式，從當掉的地方往回：")
+    print("\ngdb 的 backtrace：\n#0  x () at counter.cpp:1\n")
     if host:
-        print("  " + ("other.cpp" if bug == "hostfile" else "host_state_manager.cpp") + ":161  phosphor::state::manager::Host::"
-              + ("other" if bug == "hostcall" else "executeTransition") + "\n      throw;")
+        if bug != "hostline":
+            print("例外往外傳的時候碰到 noexcept 才結束的，中間經過的那幾層已經收掉了")
+        sys.exit(1)
     else:
+        print("自己的程式，從當掉的地方往回：")
         print("  src/counter.cpp:80  bootcounter::Counter::save\n      if (damaged)")
         print(f"  src/counter.cpp:{use}  bootcounter::Counter::Retry::run\n      counter.save(counter.state);")
         if bug != "caller":
@@ -176,8 +181,8 @@ RED = {
     "hostline": [BAD[5]],
     "hostold": [BAD[5]],
     "hostsignal": [BAD[5]],
-    "hostfile": [BAD[5]],
-    "hostcall": [BAD[5]],
+    "hostlog": [BAD[5]],
+    "hostcheck": [BAD[5]],
     "asked": [BAD[1]],
     "wrong": [GOOD[0]],
     "again": [GOOD[0]],
