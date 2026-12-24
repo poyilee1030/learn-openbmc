@@ -1,0 +1,2 @@
+#!/bin/bash
+a=$EPOCHREALTIME; /usr/bin/sshpass "$@"; c=$?; echo "$a $EPOCHREALTIME $c ${*: -1}" >> $SSHLOG; exit $c
