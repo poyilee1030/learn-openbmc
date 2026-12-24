@@ -1,0 +1,30 @@
+name: page11
+on:
+  push:
+    branches: [step-11-demo]
+    paths: [.github/workflows/demo11-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {what: [page, readme]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: "step-11", path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: romulus-learn, run-id: "51480981124", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          cat ~/openbmc-lab/build/romulus-learn.txt; grep -m1 'model name' /proc/cpuinfo
+          case ${{ matrix.what }} in
+            page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            readme) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null
+                   sed -n '/^## Step 11/,/^## Step 12/p' ROADMAP.md | sed -n '/^```bash/,/^```/p' | grep -v '^```\|build-image' > /tmp/r.sh; cat /tmp/r.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
+          esac
+# 1798076561
