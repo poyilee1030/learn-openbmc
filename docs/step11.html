@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 11：在 bmcweb 加一個欄位</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><span class="off">Step 12 →</span></nav>
+
+<header>
+<span class="badge">Step 11</span>
+<h1>讓 Redfish 說出自己那支服務知道的事</h1>
+<p class="lead">Step 7 的開機計數器已經在 BMC 上跑，但只有 <code>busctl</code> 問得到。這一章改 bmcweb，讓外面的人用 Redfish 也看得到次數。難的不是讀一個數字，是讀不到的時候：答案還沒來時手上的東西不能先消失，計數器停了也不能拖垮整頁，更不能留下一個看起來像真的數字。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s4">11.4</a></td><td><code>…/interfaces/bmcweb_%.bbappend</code><span class="new">新增</span></td><td>告訴 bitbake：編 bmcweb 之前先套上我們的 patch</td></tr>
+<tr><td><a href="#s4">11.4</a>、<a href="#s5">11.5</a></td><td><code>…/bmcweb/0001-managers-Show-the-boot-count.patch</code><span class="new">新增</span></td><td>全部的修改：讀次數的程式、它的單元測試、欄位的說明書</td></tr>
+<tr><td><a href="#s4">11.4</a></td><td><code>scripts/test-bmcweb.sh</code><span class="new">新增</span></td><td>在電腦上編 bmcweb 的單元測試，不用編 image</td></tr>
+<tr><td><a href="#s8">11.8</a></td><td><code>scripts/accept-step11.sh</code><span class="new">新增</span></td><td>驗收：重開機、停掉計數器、歸零，再跑一次 Step 4 的</td></tr>
+<tr><td>—</td><td><code>scripts/accept-step07.sh</code></td><td>有 <code>meta-learn</code> 的 image 會不同的檔案，名單上多了這一章的三個</td></tr>
+<tr><td>—</td><td><code>.github/workflows/step11.yml</code>、<code>step11-build.yml</code>、<code>tests/test_accept_step11.py</code><span class="new">新增</span></td><td>在 GitHub 上編譯和驗收的設定，和驗收腳本自己的檢查</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>有人來問 Redfish 時，bmcweb 才去 D-Bus 問計數器，問到就多一塊，問不到就當作沒有這一塊。<br>
+<strong>誰和誰互動：</strong>curl 用 HTTPS 問 bmcweb，bmcweb 用 D-Bus 問 boot-counter，再把答案放進同一頁送回去。<br>
+<strong>這一步不做：</strong>不能從 Redfish 歸零，也不準備送給上游。上游通常不收自訂的欄位，理由在 <a href="#s3">11.3</a>。</div>
+</header>
+
+<h2 id="s1">11.1 一個數字從計數器走到 curl</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 372" role="img" aria-label="curl 問 Managers/bmc。bmcweb 的主 handler 先填好標準的欄位，再把 Oem 底下的兩塊各交給一個子 handler。我們的子 handler 用 D-Bus 問 boot-counter 的 Count，問完就回來。之後 boot-counter 回答，callback 被呼叫，把次數寫進自己那一塊。兩塊都好了才合併成一頁，送回 curl">
+<defs><marker id="h1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="206" y="14" width="462" height="344" rx="14" fill="none" stroke="#c7a8ff" stroke-width="1.5" stroke-dasharray="6 5"/><text class="s-lbl" x="222" y="36" font-weight="700">bmcweb，只有一條執行緒</text>
+<a href="#s2"><rect x="16" y="66" width="140" height="76" rx="10" class="s-box b-pc"/><text class="s-lbl" x="86" y="98" text-anchor="middle" font-weight="700">curl</text><text class="s-sm" x="86" y="120" text-anchor="middle">GET Managers/bmc</text></a>
+<rect x="226" y="60" width="190" height="88" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="321" y="88" text-anchor="middle" font-weight="700">① 主 handler</text><text class="s-sm" x="321" y="110" text-anchor="middle">填標準的欄位：</text><text class="s-sm" x="321" y="128" text-anchor="middle">Id、狀態、上次重開的時間</text>
+<a href="#s5"><rect x="456" y="60" width="196" height="88" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="554" y="88" text-anchor="middle" font-weight="700">② 我們的子 handler</text><text class="s-sm" x="554" y="110" text-anchor="middle">送出問題，馬上回來，</text><text class="s-sm" x="554" y="128" text-anchor="middle">不在這裡等</text></a>
+<rect x="716" y="60" width="170" height="88" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="801" y="88" text-anchor="middle" font-weight="700">③ boot-counter</text><text class="s-sm" x="801" y="110" text-anchor="middle">Step 5 寫的服務，</text><text class="s-sm" x="801" y="128" text-anchor="middle">Step 7 放進 image</text>
+<a href="#s5"><rect x="456" y="236" width="196" height="96" rx="10" class="s-box b-ok"/><text class="s-lbl" x="554" y="264" text-anchor="middle" font-weight="700">④ callback</text><text class="s-sm" x="554" y="286" text-anchor="middle">有答案：寫進自己那一塊</text><text class="s-sm" x="554" y="304" text-anchor="middle">有錯誤：什麼都不寫</text></a>
+<a href="#s6"><rect x="226" y="236" width="190" height="96" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="321" y="264" text-anchor="middle" font-weight="700">⑤ 合併，送出</text><text class="s-sm" x="321" y="286" text-anchor="middle">Oem 的每一塊都好了才送，</text><text class="s-sm" x="321" y="304" text-anchor="middle">空的那一塊不放進去</text></a>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="158" y1="104" x2="222" y2="104" marker-end="url(#h1)"/><line x1="418" y1="104" x2="452" y2="104" marker-end="url(#h1)"/><line x1="654" y1="104" x2="712" y2="104" marker-end="url(#h1)"/><path d="M801,150 V284 H658" marker-end="url(#h1)"/><line x1="454" y1="284" x2="420" y2="284" marker-end="url(#h1)"/><path d="M224,284 H86 V148" marker-end="url(#h1)"/></g>
+<text class="s-key" x="684" y="92" text-anchor="middle">Get</text><text class="s-key" x="792" y="222" text-anchor="end">Count = 1</text>
+<text class="s-sm" x="554" y="182" text-anchor="middle">②和④之間，bmcweb 去做別的事。</text><text class="s-sm" x="554" y="200" text-anchor="middle">這段時間裡，回應不能先消失</text>
+</svg>
+<figcaption>圖 11.1 — 問和答是分開的兩次執行。這一章的問題幾乎都出在 ② 和 ④ 之間的那段空白。</figcaption>
+</figure>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>handler</td><td>bmcweb 裡負責回答某個網址的函式</td><td><code>Managers/bmc</code> 有一個主的，<code>Oem</code> 底下每一塊各有一個子的</td></tr>
+<tr><td>非同步</td><td>送出問題之後不等，先做別的，答案來了再接著做</td><td>bmcweb 只有一條執行緒，等一個人就是所有人一起等</td></tr>
+<tr><td>callback</td><td>先交給別人保管、答案來時才會被呼叫的函式</td><td><code>afterGetBootCount()</code>，見 <a href="#s5">11.5</a></td></tr>
+<tr><td><code>Oem</code></td><td>Redfish 留給各家廠商放自己東西的位置。標準的欄位不能自己加，加在這裡就可以</td><td>底下多一塊 <code>poyilee1030_github_io</code></td></tr>
+<tr><td>schema</td><td>一份欄位的說明書：有哪些欄位、什麼型別、是什麼意思</td><td>跟著 patch 一起放進 BMC，見 <a href="#s3">11.3</a></td></tr>
+<tr><td><code>shared_ptr</code></td><td>會數「現在有幾個人握著」的指標，最後一個人放手時，東西才刪掉</td><td>握著的是還沒送出去的回應</td></tr>
+</tbody></table></div>
+
+<h2 id="s2">11.2 先看結果</h2>
+<h3>先跑一次：同一個次數，兩種問法</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51480981124">這一章用的那次執行</a>，下載最下面的 <code>romulus-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 7 的那一份，跳過下面第一塊指令。</li>
+<li><strong>自己編：</strong>Step 7 編過的話，只有 bmcweb 和打包要重做。</li>
+</ul>
+<p>在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>scripts/build-image.sh -L ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">最後的輸出（GitHub 的機器，已經有 Romulus 的快取）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: Intel(R) Xeon(R) 6975P-C，4 核心
+時間: 4 分鐘
+磁碟: 最多比開始前多用了 1 GB
+沿用的快取: 580 項，總共需要 610 項
+image: ~/openbmc-lab/build/romulus-learn.static.mtd
+SHA-256: 200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8</pre></div>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
+scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- bash</pre></div>
+<p>等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "$@" &lt; /dev/null; }
+N=io.github.poyilee1030.BootCounter
+O=/io/github/poyilee1030/boot_counter
+U=https://127.0.0.1:2443/redfish/v1
+redfish() { curl -sk -u root:0penBmc "$U/$1"; }
+look() {
+  redfish Managers/bmc | grep -A 3 '"poyilee1030' || echo 'Redfish 上沒有這一塊'
+  bmc busctl get-property $N $O $N Count
+}
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>    "poyilee1030_github_io": { <b class="n">1</b>
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter", <b class="n">2</b>
+      "BootCount": 1 <b class="n">3</b>
+    }
+t 1 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>我們的那一塊。名稱是一個網域，點換成底線，下一節說為什麼。</span></li>
+<li><b class="n">2</b><span>說這一塊的說明書是哪一份。看的程式不用猜 <code>BootCount</code> 是什麼。</span></li>
+<li><b class="n">3</b><span>Redfish 說的次數。</span></li>
+<li><b class="n">4</b><span>D-Bus 上的。<code>t</code> 是 <code>uint64</code>。兩邊相同。</span></li>
+</ol>
+<h3>重開機，兩邊都加 1</h3>
+<div class="cmd in"><pre>bmc reboot
+sleep 30
+until bmc obmcutil state 2&gt; /dev/null | grep -q BMCState.Ready; do sleep 5; done
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 2
+    }
+t 2</pre></div>
+<h3>bmcweb 真的去問了嗎</h3>
+<p>兩邊的值一樣，不代表是從那裡來的。Step 4 的工具可以列出 bmcweb 為了這一頁，在 D-Bus 上問過誰：</p>
+<div class="cmd in"><pre>tools/redfish-trace /redfish/v1/Managers/bmc | cut -c 1-130 | sed -n '1p;/BootCounter/p;/LastReboot/p'</pre></div>
+<div class="out"><span class="cap">輸出（全部有 11 次，這裡只留兩次）</span><pre>GET /redfish/v1/Managers/bmc 回 200，bmcweb 在 D-Bus 上問了 11 次：
+  Get xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime = 179
+  Get io.github.poyilee1030.BootCounter /io/github/poyilee1030/boot_counter io.github.poyilee1030.BootCounter Count = </pre></div>
+<p>Step 4 量的時候，這一頁問 10 次，現在是 11 次，多的就是我們的。</p>
+
+<h2 id="s3">11.3 欄位叫什麼名字，放在哪裡</h2>
+<h3>先跑一次：問 BMC，這個欄位是什麼意思</h3>
+<div class="cmd in"><pre>S=poyilee1030_github_io_BootCounter
+redfish JsonSchemas/$S | grep '"Uri"'
+redfish JsonSchemas/$S/$S.v1_0_0.json | sed -n '/"BootCount"/,/}/p'
+redfish '$metadata' | grep "Namespace=\"$S"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>      "Uri": "/redfish/v1/JsonSchemas/poyilee1030_github_io_BootCounter/poyilee1030_github_io_BootCounter.v1_0_0.json" <b class="n">1</b>
+                "BootCount": {
+                    "description": "The number of boots, including the current one.", <b class="n">2</b>
+                    "longDescription": "This property shall contain the number of boots since the count was last reset, including the current boot. Restarting a service shall not change it.",
+                    "minimum": 0,
+                    "readonly": true,
+                    "type": "integer"
+                }
+        &lt;edmx:Include Namespace="poyilee1030_github_io_BootCounter"/&gt; <b class="n">3</b>
+        &lt;edmx:Include Namespace="poyilee1030_github_io_BootCounter.v1_0_0"/&gt;</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><code>@odata.type</code> 說的那個名稱，去掉 <code>#</code> 和最後一段，就是檔名。BMC 自己就拿得出來，不用連到外面。</span></li>
+<li><b class="n">2</b><span>說明寫給人看，型別和最小值寫給程式看。「重新啟動服務不算」也寫在這裡。</span></li>
+<li><b class="n">3</b><span>同一份說明的 XML 寫法，叫 CSDL。<code>$metadata</code> 列出這台 BMC 懂的每一種東西。</span></li>
+</ol>
+<h3>為什麼不放在 OpenBmc 底下</h3>
+<p><code>Managers/bmc</code> 本來就有 <code>Oem.OpenBmc</code>，裡面是風扇和憑證。加在那裡比較省事，但那是別人的名稱：</p>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>規格怎麼說</td><td><a href="https://redfish.dmtf.org/schemas/DSP0266_1.19.0.html#oem-specified-object-naming">Redfish 規格的 9.8.3</a>：<code>Oem</code> 底下每一塊用自己組織的網域當名稱，點換成底線。<code>OpenBMC</code> 是保留給那個專案的</td></tr>
+<tr><td>上游怎麼說</td><td><a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/docs/OEM_SCHEMAS.md">bmcweb 的 OEM_SCHEMAS.md</a>：自己改過的 schema 一定要換名稱，不然同一個名稱會有兩種內容</td></tr>
+<tr><td>實際會壞在哪</td><td class="warn">上游哪天也加了一個 <code>BootCount</code>，意思不同，用的人分不出來</td></tr>
+<tr><td>這裡的選擇</td><td>Step 5 的 D-Bus 名稱是 <code>io.github.poyilee1030</code>，Redfish 用同一個網域，順序正著寫：<code>poyilee1030_github_io</code></td></tr>
+</tbody></table>
+<h3>為什麼上游通常不收</h3>
+<p>同一份文件說得很直接：加了就要一直維護，用的人又各寫各的，廠商之間不能互通。他們要你先去問制定規格的 DMTF，看能不能變成標準的欄位。所以這一章的 patch 只放在自己的 <code>meta-learn</code> 裡。</p>
+
+<h2 id="s4">11.4 怎麼改別人的程式，又不用整份搬過來</h2>
+<h3>先跑一次：在電腦上編 bmcweb 的單元測試</h3>
+<p>編 image 要好幾分鐘，還要一台 BMC 才試得到。只想知道程式對不對，可以先在電腦上編它的單元測試。離開剛才的 shell，在 repo 的根目錄執行，第一次約十分鐘，之後只編改過的：</p>
+<div class="cmd"><pre>sudo apt install git curl g++ meson cmake pkg-config \
+  libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
+  python3-yaml python3-mako python3-inflection python3-jsonschema
+scripts/test-bmcweb.sh ~/openbmc-lab/bmcweb</pre></div>
+<div class="out"><span class="cap">輸出（節錄：只留最後的結果）</span><pre>1/2 boot_counter_test  OK  0.15s
+2/2 openbmc_managers_test OK  0.17s
+Ok:  2
+Expected Fail:  0
+Fail:  0
+Unexpected Pass:  0
+Skipped:  0
+Timeout:  0</pre></div>
+<p>它做三件事：問 openbmc 的 recipe「bmcweb 是哪一個 commit」，下載那一版，再把 <code>meta-learn</code> 裡的 patch 套上去。所以測的就是 image 裡的那一份。之後想改 patch，也在那個目錄裡改。</p>
+<h3>patch 怎麼進到 image</h3>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/interfaces/bmcweb_%.bbappend:1–5</code> — 不改 openbmc 的 recipe，只在後面補兩行</div><pre data-src="meta-learn/recipes-phosphor/interfaces/bmcweb_%.bbappend" data-a="1" data-b="5"><span class="l" data-n="1"><span class="c"># 讓 Redfish 的 Managers/bmc 多一個欄位：開機次數。</span></span><span class="l" data-n="2"><span class="c"># 上游不收自訂的欄位（bmcweb 的 docs/OEM_SCHEMAS.md），所以放成 patch，只在自己的 image 裡有。</span></span><span class="l" data-n="3"><span class="c"># 兩個 machine 都要，所以沒有像 entity-manager 那樣限定 evb-ast2600</span></span><span class="l hl" data-n="4">FILESEXTRAPATHS:prepend := "${THISDIR}/${BPN}:"</span><span class="l hl" data-n="5">SRC_URI += "file://0001-managers-Show-the-boot-count.patch"</span></pre></figure>
+<table class="nw">
+<thead><tr><th>這一行</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td>檔名的 <code>%</code></td><td>不管 bmcweb 的 recipe 是第幾版都套用</td></tr>
+<tr><td><code>FILESEXTRAPATHS</code></td><td>找檔案時，也看我們這個目錄。<code>:=</code> 是馬上算出來，不然會變成別的目錄</td></tr>
+<tr><td><code>SRC_URI</code></td><td>多一個來源。副檔名是 <code>.patch</code> 的，bitbake 解開原始碼之後會自動套上去</td></tr>
+</tbody></table>
+<p>patch 動到八個檔案，其中五個是新的。改到上游原有檔案的只有四行，都是「多接一條線」，所以換新版時不容易衝突：</p>
+<table>
+<thead><tr><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><code>redfish-core/lib/boot_counter.hpp</code><span class="new">新增</span></td><td>三個函式：去問、收答案、登記網址</td></tr>
+<tr><td><code>redfish-core/schema/oem/poyilee1030/</code><span class="new">新增</span></td><td>說明書的兩種寫法，和安裝它們的 <code>meson.build</code></td></tr>
+<tr><td><code>test/redfish-core/lib/boot_counter_test.cpp</code><span class="new">新增</span></td><td>單元測試</td></tr>
+<tr><td><code>redfish-core/src/redfish.cpp</code></td><td>多兩行：引入上面的檔案、呼叫登記的函式</td></tr>
+<tr><td><code>redfish-core/schema/oem/meson.build</code>、<code>test/meson.build</code></td><td>各多一行：把新目錄和新測試加進去編</td></tr>
+</tbody></table>
+<h3>拆開 image，看多了什麼</h3>
+<p>這要兩個 image：不加 <code>-L</code> 編的，和加了的。下載的那一包兩個都有：</p>
+<div class="cmd"><pre>sudo apt install squashfs-tools
+tools/image-diff ~/openbmc-lab/build/romulus.static.mtd \
+  ~/openbmc-lab/build/romulus-learn.static.mtd | grep -E '^(不同|只在後者|檔案系統)'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>只在後者  /etc/systemd/system/multi-user.target.wants/boot-counter.service
+不同  /usr/bin/bmcweb  內容，大小 3618332 變成 3622532，有 3198842 個 byte 不同
+只在後者  /usr/bin/boot-counter
+只在後者  /usr/lib/systemd/system-preset/98-boot-counter.preset
+只在後者  /usr/lib/systemd/system/boot-counter.service
+只在後者  /usr/share/dbus-1/system.d/io.github.poyilee1030.BootCounter.conf
+只在後者  /usr/share/www/redfish/v1/JsonSchemas/poyilee1030_github_io_BootCounter.v1_0_0.json
+只在後者  /usr/share/www/redfish/v1/schema/poyilee1030_github_io_BootCounter_v1.xml
+檔案系統：總共 2665 個，2657 個相同，0 個只差編號，8 個不同</pre></div>
+<p>前五個「只在後者」是 Step 7 放進去的服務，這一章只多了兩份說明書，原有的檔案只動到 bmcweb 自己。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">要改 OpenBMC 裡別人的程式，你怎麼做？</p>
+<p>先問上游收不收。收的話就送上游，不要自己留著。像自訂欄位這種不收的，才在自己的 layer 用 <code>.bbappend</code> 加一個 patch，不動 openbmc 的 recipe。patch 盡量用新檔案，原有的檔案只接一兩行，換版時才不容易衝突。代價是每次換 bmcweb 的版本，都要自己確認套不套得上、行為有沒有變，所以單元測試也放在 patch 裡。</p></div>
+
+<h2 id="s5">11.5 答案還沒來，回應為什麼沒有先消失</h2>
+<h3>先跑一次：同一段程式，只差一個 &amp;</h3>
+<p>這支小程式把 bmcweb 的情況縮成三十行：<code>AsyncResp</code> 是還沒送出去的回應，<code>waiting</code> 假裝是 D-Bus。不需要 BMC：</p>
+<div class="cmd"><pre>cat &gt; /tmp/life.cpp &lt;&lt; 'END'
+#include &lt;functional&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+struct AsyncResp { // bmcweb 的也是這樣：解構的時候才把回應送出去
+    std::string json = "{}";
+    ~AsyncResp() { std::cout &lt;&lt; "送出 " &lt;&lt; json &lt;&lt; std::endl; }
+};
+std::function&lt;void(int)&gt; waiting; // 把 callback 收著，等一下才呼叫
+
+void handler(const std::shared_ptr&lt;AsyncResp&gt;&amp; asyncResp) {
+#ifdef BUG
+    waiting = [&amp;asyncResp](int count) { // 只記得變數在哪裡
+#else
+    waiting = [asyncResp](int count) { // 複製一份，多一個人握著
+#endif
+        asyncResp-&gt;json = "{BootCount: " + std::to_string(count) + "}";
+    };
+}
+int main() {
+    {
+        auto asyncResp = std::make_shared&lt;AsyncResp&gt;();
+        handler(asyncResp);
+        std::cout &lt;&lt; "handler 做完，有 " &lt;&lt; asyncResp.use_count() &lt;&lt; " 個人握著" &lt;&lt; std::endl;
+    } // 離開這裡，main 就放手了
+    std::cout &lt;&lt; "D-Bus 回答了" &lt;&lt; std::endl;
+    waiting(3);
+    waiting = nullptr; // 用完的 callback 會被丟掉
+}
+END
+OPT="-std=c++23 -Wall -Wextra -g -fsanitize=address"
+g++ $OPT /tmp/life.cpp -o /tmp/life &amp;&amp; /tmp/life
+echo ----
+g++ $OPT -DBUG /tmp/life.cpp -o /tmp/life-bug &amp;&amp; /tmp/life-bug 2&gt;&amp;1 | grep -v -e '^=*$' | cut -c 1-88 | head -n 4</pre></div>
+<div class="out"><span class="cap">輸出（橫線以下是寫錯的版本，記憶體位址每次不同）</span><pre>handler 做完，有 2 個人握著 <b class="n">1</b>
+D-Bus 回答了
+送出 {BootCount: 3} <b class="n">2</b>
+----
+handler 做完，有 1 個人握著 <b class="n">3</b>
+送出 {} <b class="n">4</b>
+D-Bus 回答了
+==11444==ERROR: AddressSanitizer: stack-use-after-scope on address 0x7f00b9d00020 at pc <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>兩個人握著：<code>main</code> 的變數，和 callback 自己那一份。</span></li>
+<li><b class="n">2</b><span><code>main</code> 早就放手了，回應還在。callback 寫好、被丟掉，它才送出去。</span></li>
+<li><b class="n">3</b><span>寫錯的版本，從頭到尾只有一個人握著。</span></li>
+<li><b class="n">4</b><span class="warn"><strong>答案還沒來，空的回應就送出去了。</strong></span></li>
+<li><b class="n">5</b><span>之後 callback 去碰一個已經不在的變數。AddressSanitizer 才抓得到，<strong>編譯器開了 <code>-Wall -Wextra</code> 也沒有警告</strong>。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 392" role="img" aria-label="兩條時間軸。上面是複製進 callback：handler 的變數先放手，callback 那一份一直握到 D-Bus 回答之後，回應才送出，內容有次數。下面是用參考：handler 一放手就沒有人握著，空的回應立刻送出，D-Bus 回答時 callback 碰到已經不在的東西">
+<text class="s-sm" x="20" y="28">時間</text><line x1="190" y1="24" x2="876" y2="24" stroke="#33466e" stroke-width="2"/>
+<g stroke="#a9b7d6" stroke-width="1" stroke-dasharray="3 4"><line x1="190" y1="18" x2="190" y2="372"/><line x1="370" y1="18" x2="370" y2="372"/><line x1="690" y1="18" x2="690" y2="372"/></g>
+<text class="s-sm" x="196" y="46">handler 開始</text><text class="s-sm" x="376" y="46">handler 結束</text><text class="s-sm" x="696" y="46">D-Bus 回答</text>
+<text class="s-lbl" x="20" y="84" font-weight="700">[asyncResp]</text><text class="s-sm" x="20" y="102">複製一份</text>
+<rect x="190" y="66" width="180" height="32" rx="7" class="s-box b-obmc"/><text class="s-sm" x="280" y="87" text-anchor="middle">handler 的變數握著</text>
+<rect x="290" y="108" width="470" height="32" rx="7" class="s-box b-ok"/><text class="s-sm" x="525" y="129" text-anchor="middle">callback 自己那一份握著</text>
+<text class="s-sm" x="20" y="172">幾個人握著</text><text class="s-key" x="240" y="172" text-anchor="middle">1</text><text class="s-key" x="330" y="172" text-anchor="middle">2</text><text class="s-key" x="530" y="172" text-anchor="middle">1</text><text class="s-key" x="725" y="172" text-anchor="middle">1</text><text class="s-key" x="776" y="172" text-anchor="middle">0</text>
+<rect x="766" y="184" width="112" height="28" rx="7" class="s-box b-ok"/><text class="s-sm" x="822" y="203" text-anchor="middle">送出，有次數</text>
+<line x1="20" y1="230" x2="876" y2="230" stroke="#33466e" stroke-width="1"/>
+<text class="s-lbl" x="20" y="268" font-weight="700">[&amp;asyncResp]</text><text class="s-sm" x="20" y="286">只記得在哪裡</text>
+<rect x="190" y="250" width="180" height="32" rx="7" class="s-box b-obmc"/><text class="s-sm" x="280" y="271" text-anchor="middle">handler 的變數握著</text>
+<rect x="290" y="292" width="470" height="32" rx="7" class="s-box b-bad" stroke-dasharray="6 5"/><text class="s-sm" x="525" y="313" text-anchor="middle">callback 指著那個變數，沒有握著回應</text>
+<text class="s-sm" x="20" y="352">幾個人握著</text><text class="s-key" x="280" y="352" text-anchor="middle">1</text><text class="s-key" x="390" y="352" text-anchor="middle">0</text>
+<rect x="410" y="336" width="112" height="28" rx="7" class="s-box b-bad"/><text class="s-sm" x="466" y="355" text-anchor="middle">送出，是空的</text>
+<rect x="696" y="336" width="182" height="28" rx="7" class="s-box b-bad"/><text class="s-sm" x="787" y="355" text-anchor="middle">碰到不在的東西，可能當掉</text>
+</svg>
+<figcaption>圖 11.2 — 誰最後放手，回應就在那一刻送出去。bmcweb 沒有一行寫著「現在送出」，靠的就是這個計數。</figcaption>
+</figure>
+<h3>bmcweb 裡真的程式</h3>
+<p>下面是 patch 的內容，每一行前面的 <code>+</code> 代表「新增的一行」，不是程式的一部分。先看問的那一個：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/interfaces/bmcweb/0001-managers-Show-the-boot-count.patch:85–95</code> — 去 D-Bus 問 Count，然後馬上結束</div><pre data-src="meta-learn/recipes-phosphor/interfaces/bmcweb/0001-managers-Show-the-boot-count.patch" data-a="85" data-b="95"><span class="l" data-n="85">+inline void handleGetManagerBootCounter(</span><span class="l" data-n="86">+    const SubRequest&amp; <span class="c">/*req*/,</span></span><span class="l" data-n="87">+    const std::shared_ptr&lt;bmcweb::AsyncResp&gt;&amp; asyncResp,</span><span class="l" data-n="88">+    const std::string&amp; <span class="c">/*managerId*/)</span></span><span class="l" data-n="89">+{</span><span class="l" data-n="90">+    dbus::utility::getProperty&lt;uint64_t&gt;(</span><span class="l" data-n="91">+        "io.github.poyilee1030.BootCounter",</span><span class="l" data-n="92">+        "/io/github/poyilee1030/boot_counter",</span><span class="l" data-n="93">+        "io.github.poyilee1030.BootCounter", "Count",</span><span class="l hl" data-n="94">+        std::bind_front(afterGetBootCount, asyncResp));</span><span class="l" data-n="95">+}</span></pre></figure>
+<p><code>std::bind_front(函式, 第一個參數)</code> 做出一個新的函式，把第一個參數先填好。它<strong class="kw">存的是複本</strong>，和 <code>[asyncResp]</code> 一樣，所以多了一個人握著。複本接下來換了好幾個地方放：</p>
+<table class="nw">
+<thead><tr><th>什麼時候</th><th>複本在哪裡</th><th>誰負責丟掉它</th></tr></thead>
+<tbody>
+<tr><td>呼叫 <code>getProperty</code></td><td>搬進一個 <code>std::function</code></td><td>sdbusplus</td></tr>
+<tr><td>問題送出去之後</td><td>放在 heap 上，指標交給 sd-bus 保管。<a href="https://github.com/openbmc/sdbusplus/blob/69b33d9339920923b1162cb05b2475961fafbd7c/include/sdbusplus/asio/detail/async_send_handler.hpp">程式</a>的註解寫著 "sd-bus owns the pointer now"</td><td>sd-bus 拿著，回答時才還</td></tr>
+<tr><td>答案、錯誤或逾時來了</td><td>先收回成 <code>unique_ptr</code>，再呼叫 callback</td><td><code>unique_ptr</code>，callback 一結束就刪掉</td></tr>
+</tbody></table>
+<p>所以不管結果是什麼，callback 都會被呼叫，複本也都會被丟掉，回應一定送得出去。再看收答案的那一個：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-phosphor/interfaces/bmcweb/0001-managers-Show-the-boot-count.patch:68–83</code> — 有錯誤就什麼都不寫，沒有錯誤才寫兩個欄位</div><pre data-src="meta-learn/recipes-phosphor/interfaces/bmcweb/0001-managers-Show-the-boot-count.patch" data-a="68" data-b="83"><span class="l" data-n="68">+inline void afterGetBootCount(</span><span class="l" data-n="69">+    const std::shared_ptr&lt;bmcweb::AsyncResp&gt;&amp; asyncResp,</span><span class="l" data-n="70">+    const boost::system::error_code&amp; ec, uint64_t bootCount)</span><span class="l" data-n="71">+{</span><span class="l hl" data-n="72">+    if (ec)</span><span class="l" data-n="73">+    {</span><span class="l" data-n="74">+        <span class="c">// The counter is an extra. Leave the whole object out: no error, and</span></span><span class="l" data-n="75">+        <span class="c">// no default that looks like a real count.</span></span><span class="l" data-n="76">+        BMCWEB_LOG_WARNING("Can't read the boot count: {}", ec);</span><span class="l hl" data-n="77">+        return;</span><span class="l" data-n="78">+    }</span><span class="l" data-n="79">+</span><span class="l" data-n="80">+    asyncResp-&gt;res.jsonValue["@odata.type"] =</span><span class="l" data-n="81">+        "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter";</span><span class="l" data-n="82">+    asyncResp-&gt;res.jsonValue["BootCount"] = bootCount;</span><span class="l" data-n="83">+}</span></pre></figure>
+<p>兩個函式分開寫，是為了測試：<code>afterGetBootCount()</code> 不碰 D-Bus，單元測試可以直接給它一個錯誤，看它留下什麼。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">非同步的 callback 裡，你怎麼確定用到的物件還活著？</p>
+<p>讓 callback 自己握著它。bmcweb 的回應放在 <code>shared_ptr</code> 裡，capture 時複製一份，handler 結束後還有 callback 那一份。最後一份被丟掉時，解構函式把回應送出去。用 <code>&amp;</code> capture 編得過，也沒有警告，但 handler 一結束，回應就空著送出去了，之後 callback 還會碰到不在的記憶體。要小心的是反過來的情況：兩個物件互相握著，就永遠沒有人放手。</p></div>
+
+<h2 id="s6">11.6 計數器不在的時候</h2>
+<h3>先跑一次：把它停掉</h3>
+<p>回到 BMC。離開過的話，照 <a href="#s2">11.2</a> 再開一次，並貼一次有 <code>look</code> 的那一塊：</p>
+<div class="cmd in"><pre>code() { curl -sk -u root:0penBmc -o /tmp/page -w "$1 回 %{http_code}，%{time_total} 秒\n" $U/$1; }
+bmc systemctl stop boot-counter
+look
+code Managers/bmc
+bmc systemctl start boot-counter
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Redfish 上沒有這一塊
+Failed to get property Count on interface io.github.poyilee1030.BootCounter: The name is not activatable
+Managers/bmc 回 200，0.273594 秒
+    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 2
+    }
+t 2</pre></div>
+<p>整頁還是 200，少的只有我們的那一塊。Step 4 看過同一個 bmcweb 裡的三種做法，各自的後果是這樣：</p>
+<table>
+<thead><tr><th>問不到時</th><th>看的人會以為</th><th>這裡</th></tr></thead>
+<tbody>
+<tr><td>整頁回 500</td><td class="warn">BMC 壞了。其實只是少一個附加的數字，連韌體版本都看不到了</td><td>不用</td></tr>
+<tr><td>給預設值 0</td><td class="warn">剛歸零過。0 是真的可能出現的次數</td><td>不用</td></tr>
+<tr><td>留下只有 <code>@odata.type</code> 的空殼</td><td class="warn">功能在，只是沒有值，然後去查為什麼</td><td>不用</td></tr>
+<tr><td>整塊都不出現</td><td class="good">這台 BMC 沒有這個資料</td><td class="good">用這個</td></tr>
+</tbody></table>
+<p>程式只要一個 <code>return</code>，是因為 bmcweb 合併的時候會<a href="https://github.com/openbmc/bmcweb/blob/7a92009195313a4d73a78f04f9aba1711bf91093/redfish-core/include/utils/query_param.hpp">跳過空的那一塊</a>。要是先寫了 <code>@odata.type</code> 再檢查錯誤，就會變成表上的第三種。所以順序是先看 <code>ec</code>，再寫任何東西。</p>
+<h3>要分得出 0 和沒有</h3>
+<div class="cmd in"><pre>bmc busctl call $N $O $N Reset
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 0
+    }
+t 0</pre></div>
+<p>歸零之後是 <code>0</code>，欄位還在。這也順便證明 bmcweb 每次都重新去問，沒有記著舊的。</p>
+<h3>它還在，但不回答</h3>
+<p>停掉的服務，D-Bus 馬上會說「沒有這個名稱」。卡住的服務不一樣，問題送得到，只是沒有人回。用 <code>kill -STOP</code> 讓它暫停，再同時問兩頁：</p>
+<div class="cmd in"><pre>bmc 'kill -STOP $(systemctl show boot-counter -p MainPID --value)'
+code Managers/bmc &amp;
+sleep 1
+curl -sk -u root:0penBmc -o /dev/null -w "Systems/system 回 %{http_code}，%{time_total} 秒\n" $U/Systems/system
+wait
+grep -c BootCount /tmp/page
+bmc 'kill -CONT $(systemctl show boot-counter -p MainPID --value)'
+look</pre></div>
+<div class="out"><span class="cap">輸出（會停將近半分鐘）</span><pre>Systems/system 回 200，0.409580 秒 <b class="n">1</b>
+Managers/bmc 回 200，25.242684 秒 <b class="n">2</b>
+0 <b class="n">3</b>
+    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 0
+    }
+t 0 <b class="n">4</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span class="good"><strong>別的頁面照樣很快。</strong>這就是非同步的用處：bmcweb 只有一條執行緒，要是在原地等，這一頁也得等。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>我們這一頁要 25 秒。</strong>那是 sd-bus 預設的時限，時間到了，callback 會收到一個逾時的錯誤。</span></li>
+<li><b class="n">3</b><span>等完一樣是 200，沒有 <code>BootCount</code>。</span></li>
+<li><b class="n">4</b><span>讓它繼續跑，馬上就恢復。</span></li>
+</ol>
+<p>所以「不會拖垮整頁」只對了一半：<strong class="kw">內容不會少，時間會。</strong>一頁要等最慢的那一個回答。這一頁問的其他服務也一樣，誰卡住都是 25 秒。bmcweb 沒有替單一欄位設短一點的時限，這裡也照它的做法。</p>
+<div class="box"><h4>回 200，不代表整頁都好</h4>
+<p>做這一章時查到上游的一個問題：頁面底下有 <code>Oem</code> 的子 handler 時，bmcweb 合併的那一步<strong>只搬內容，沒有搬狀態碼</strong>。主 handler 發生錯誤，內容寫著 <code>error</code>，狀態碼卻是 200。用一支單元測試確認過：應該是 500，拿到 200。同一步還漏了別的：其他頁面內容沒變時會回 304，<code>Managers/bmc</code> 永遠回 200，在 BMC 上試過。兩個都記在 ROADMAP 的 Step 18</p>
+<p>所以驗收不只看 200，也把停掉前後的整頁拿來比，除了時間和我們的那一塊，一個字都不能變。</p></div>
+
+<h2 id="s7">11.7 這個數字是誰給的</h2>
+<h3>先跑一次：搶走名稱，給一個假的</h3>
+<p>Step 7 看過，D-Bus 的名稱可以被後來的人搶走。這次從 Redfish 看：</p>
+<div class="cmd in"><pre>bmc 'echo "998 x" &gt; /tmp/other; systemd-run -q --unit=thief boot-counter /tmp/other'
+sleep 2
+look
+bmc systemctl is-active boot-counter
+bmc systemctl stop thief
+sleep 5
+look</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 999
+    }
+t 999
+active
+    "poyilee1030_github_io": {
+      "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
+      "BootCount": 0
+    }
+t 0</pre></div>
+<p>bmcweb 問的是名稱，不是哪一支程式，所以<strong class="warn">假的數字照樣上了 Redfish，沒有任何警告</strong>。這裡沒有在 bmcweb 擋，理由是：</p>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>誰做得到</td><td>已經能在 BMC 上執行程式的人。Romulus 的 D-Bus 設定准任何人登記任何名稱</td></tr>
+<tr><td>只擋這一個有用嗎</td><td>沒有。同一個人也能搶走管電源、管使用者的名稱，那些嚴重得多</td></tr>
+<tr><td>該在哪裡擋</td><td>登記名稱的那一方。sdbusplus 的 <code>request_name()</code> 一律准別人取代自己，不准的話，後來的就搶不走。記在 ROADMAP 的後續清單，還沒試</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">一筆 Redfish 資料，從按下查詢到看到答案，中間經過什麼？</p>
+<p>bmcweb 照網址找到 handler，先填自己知道的欄位，再用 D-Bus 問各個服務。問是非同步的，每個 callback 握著同一份回應的 <code>shared_ptr</code>，最後一個做完，回應才送出去。所以整頁的時間看最慢的那一個。哪個服務不在，就看那個欄位的 callback 怎麼處理：我加的這個選擇整塊不出現。bmcweb 認的是 D-Bus 名稱，它不會知道另一頭是不是本來那一支。</p></div>
+
+<h2 id="s8">11.8 驗收</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>它自己會開機兩次，第二次是一個字都沒改的 Step 4 驗收。先離開前面的 shell，約七分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step11.sh qemu-system-arm \
+  ~/openbmc-lab/build/romulus-learn.static.mtd 2&gt; /dev/null | tail -n 9</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 第一次開機 | Redfish 說 1，busctl 說 1 | ✅ |
+| 說得出這個欄位是什麼
+      | #poyilee1030_github_io_BootCounter.v1_0_0.BootCounter，JSON schema 的標題是 #poyilee1030_github_io_BootCounter.v1_0_0
+      | ✅ |
+| 重開機之後加 1 | 從 1 變成 2，busctl 說 2 | ✅ |
+| 停掉開機計數器 | Managers/bmc 回 200，次數是 沒有，其他欄位沒變 | ✅ |
+| 啟動回來 | Redfish 說 2，busctl 說 2 | ✅ |
+| 歸零之後 | Redfish 說 0，busctl 說 0 | ✅ |
+| Step 4 的驗收 | 12 項符合，0 項不符合 | ✅ |</pre></div>
+<ul>
+<li><strong>「停掉」那一列比的是整頁。</strong>頁面上不能再有我們的名稱，其他欄位和停掉之前要一模一樣，只有 <code>DateTime</code> 例外。</li>
+<li><strong>次數一定要是整數。</strong>寫成 <code>"3"</code> 印出來一樣，讀的程式會當成文字，和說明書不符。</li>
+<li><strong>說明書也要拿得到。</strong>照 <code>@odata.type</code> 說的名稱去拿，標題要對得上，裡面要有 <code>BootCount</code>。</li>
+</ul>
+
+<h2 id="s9">11.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>callback 寫 <code>[&amp;asyncResp]</code></h4><dl><dt>症狀</dt><dd>編得過，沒有警告，Redfish 卻少一塊，或 bmcweb 偶爾當掉</dd><dt>後果</dt><dd>回應早就送出去了，callback 寫的是別人的記憶體</dd><dt>正解</dt><dd>用 <code>[asyncResp]</code> 或 <code>std::bind_front</code>，讓 callback 自己有一份</dd></dl></section>
+<section><h4>問不到就 <code>internalError</code></h4><dl><dt>症狀</dt><dd>停掉一支不重要的服務，整頁變成 500</dd><dt>後果</dt><dd>附加的資料拖垮本來好好的頁面</dd><dt>正解</dt><dd>附加的欄位問不到就省略。上游的規則也說，介面不存在不算錯誤</dd></dl></section>
+<section><h4>先寫欄位，再檢查錯誤</h4><dl><dt>症狀</dt><dd>停掉之後，次數變成 0，或留下空殼</dd><dt>後果</dt><dd>看的人以為問到了</dd><dt>正解</dt><dd>先看 <code>ec</code>，有錯就馬上 <code>return</code></dd></dl></section>
+<section><h4>讀的型別和服務給的不同</h4><dl><dt>症狀</dt><dd>編得過，也沒有錯誤訊息，欄位就是不出現</dd><dt>後果</dt><dd><code>getProperty&lt;uint32_t&gt;</code> 去讀 <code>uint64</code>，callback 收到的是「參數不對」</dd><dt>正解</dt><dd>用 <code>busctl introspect</code> 看型別，<code>t</code> 對 <code>uint64_t</code>、<code>u</code> 對 <code>uint32_t</code></dd></dl></section>
+<section><h4>放進 <code>Oem.OpenBmc</code></h4><dl><dt>症狀</dt><dd>現在沒事</dd><dt>後果</dt><dd>上游以後用了同一個名稱，兩邊意思不同</dd><dt>正解</dt><dd>用自己的網域當名稱，附上自己的 schema</dd></dl></section>
+<section><h4>patch 少了 <code>Upstream-Status</code></h4><dl><dt>症狀</dt><dd>過了一年，沒有人知道這個 patch 送過上游沒有</dd><dt>後果</dt><dd>換版時不敢丟，也不敢留</dd><dt>正解</dt><dd>寫在 commit 訊息裡。不送的寫 <code>Inappropriate</code> 和原因</dd></dl></section>
+</div>
+
+<h2 id="s10">11.10 小結與下一步</h2>
+<ul>
+<li>bmcweb 收到請求才去 D-Bus 問，問完不等，答案由 callback 寫回同一份回應。</li>
+<li>回應活著，是因為 callback 自己握著一份 <code>shared_ptr</code>。最後一個人放手，它才送出去。</li>
+<li>附加的欄位問不到，就整塊不出現。200 只說明頁面有回來，不說明內容完整。</li>
+<li>自訂的欄位用自己的名稱，附上說明書。上游不收的修改，放在自己 layer 的 patch。</li>
+</ul>
+<p><strong>目前的限制：</strong>計數器卡住時，這一頁要等 25 秒。次數是誰給的沒有檢查。schema 是照上游的寫法寫的，沒有用 DMTF 的檢查工具驗過。bmcweb 換版本時，patch 可能要重做。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，bmcweb 是 <code>7a92009</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把 <code>std::bind_front(afterGetBootCount, asyncResp)</code> 換成 <code>std::bind_front(afterGetBootCount, std::ref(asyncResp))</code>，會怎樣？</summary><p><code>std::ref</code> 存的是「變數在哪裡」，不是複本，等於 <code>[&amp;asyncResp]</code>。handler 結束後沒有人握著回應，空的就先送出去了。</p></details>
+<details><summary>停掉 boot-counter，那一頁很快就回來。暫停它，卻要 25 秒。為什麼？</summary><p>停掉之後名稱沒有人用，D-Bus 自己就能回答「沒有這個名稱」。暫停的話名稱還在，問題送得到，只能等到時限。</p></details>
+<details><summary>這一頁還問了別的服務。我們的 callback 先回來，回應會先送出去嗎？</summary><p>不會。別的 callback 也各握著一份。要等全部放手，才會合併、送出。</p></details>
+<details><summary>想讓 Redfish 也能把次數歸零，要改哪些地方？</summary><p>歸零是一個動作，不是改欄位的值。Redfish 用 <code>Actions</code> 表示，要多登記一個 <code>POST</code> 的網址，在 handler 裡呼叫 D-Bus 的 <code>Reset</code>，還要決定哪一種使用者可以做。說明書也要多寫一段。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step10.html">← Step 10</a><span class="off">Step 12 →</span></nav>
+</div>
+</body>
+</html>
