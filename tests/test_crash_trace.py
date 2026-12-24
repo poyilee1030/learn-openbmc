@@ -50,12 +50,19 @@ struct Cleanup
 [[gnu::noinline]] void transition()
 {
     Cleanup cleanup;
-    throw std::string("stopped by noexcept");
+    volatile char room[4096]; // 離得遠一點，後來的函式才不會蓋到
+    room[0] = 0;
+    throw std::string("stopped by noexcept"); // the gone throw
+}
+[[gnu::noinline]] void job()
+{
+    Cleanup cleanup;
+    transition();
 }
 [[gnu::noinline]] void callback() noexcept
 {
     Cleanup cleanup;
-    transition();
+    job();
 }
 int main(int argc, char**)
 {
@@ -94,7 +101,7 @@ std::size_t event_loop(std::function<std::size_t()>& todo)
 }
 """
 line_of = {text: next(n for n, line in enumerate(SOURCE.splitlines(), 1) if f"// {text}" in line)
-           for text in ("the crash", "the caller", "the throw", "the start")}
+           for text in ("the crash", "the caller", "the throw", "the start", "the gone throw")}
 
 
 def run(*args, cwd=None):
@@ -229,6 +236,9 @@ class CrashTrace(unittest.TestCase):
         self.trace("-d", self.tar, self.cores["noexcept"])
         self.assertIn("noexcept", self.out)
         self.assertIn("terminate called", self.out)
+        # 但它的回傳位址常常還留在 stack 上
+        left = re.findall(r"^  (\S+):(\d+) +(.*)$", self.out.split("沒被蓋掉的", 1)[1].split("自己的程式", 1)[0], re.M)
+        self.assertIn(("src/sensor.cpp", str(line_of["the gone throw"])), [row[:2] for row in left], self.out)
         self.assertEqual(self.trace("-d", self.tar, self.cores["abort"]), 0)
         self.assertNotIn("noexcept", self.out)
 
