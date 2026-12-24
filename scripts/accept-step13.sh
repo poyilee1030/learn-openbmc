@@ -87,7 +87,8 @@ look() { # 問 kernel 一次，放進兩個變數。連不上時兩個都是空�
     said=$(bmc "cd $DEVICES/i2c-8/of_node/ && cd $DEVICES/ && if [ ! -e 8-004d ]; then echo none
         elif [ -e 8-004d/of_node ]; then echo \$(cat 8-004d/name) \$(tr -d '\\000' < 8-004d/of_node/compatible)
         else echo \$(cat 8-004d/name) by-hand; fi && for node in i2c-8/of_node/*@4d; do [ ! -e \$node ] || echo \${node##*/}; done && echo end")
-    DEVICE= NODE=
+    DEVICE=
+    NODE=
     [[ $said = *end ]] || return 1
     DEVICE=$(head -n 1 <<< "$said")
     NODE=$(sed '1d;$d' <<< "$said")
