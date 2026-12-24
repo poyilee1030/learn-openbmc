@@ -1,0 +1,33 @@
+name: demo14 sig
+on:
+  push:
+    branches: [step-14-demo]
+    paths: [.github/workflows/demo14-sig.yml]
+permissions: {}
+jobs:
+  sig:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+          W=~/openbmc-lab/build; mkdir -p $W
+          sed "s|@OPENBMC@|$W/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          sed 's/run bitbake obmc-phosphor-image/run bitbake -p/' -i scripts/build-image.sh
+          scripts/build-image.sh -E $W || true
+          R=$PWD; A="$R/meta-learn/recipes-kernel/linux/linux-aspeed_%.bbappend"; cd $W/openbmc; set +e; . ./setup evb-ast2600 > /dev/null
+          for v in now key none; do
+            git -C $R checkout -q -- "$A"
+            [ $v != key ] || sed -i 's/^RRECOMMENDS:kernel-base/RRECOMMENDS:${KERNEL_PACKAGE_NAME}-base/' "$A"
+            [ $v != none ] || sed -i '/^RRECOMMENDS/d' "$A"
+            echo "@@ $v"; tail -1 "$A"; rm -rf tmp/stamps
+            bitbake -e virtual/kernel 2>&1 | grep -E '^RRECOMMENDS:(kernel|\$)|replaces original'
+            bitbake -S none obmc-phosphor-image > /tmp/s.$v 2>&1; grep -c 'replaces original' /tmp/s.$v; tail -3 /tmp/s.$v
+            find tmp/stamps -name '*.sigdata.*' | sed 's|.*stamps/||' | sort > /tmp/sig.$v; wc -l /tmp/sig.$v
+          done
+          for v in key none; do echo "@@ now vs $v"; diff /tmp/sig.now /tmp/sig.$v | wc -l; diff /tmp/sig.now /tmp/sig.$v | head -6; done
