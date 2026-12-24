@@ -37,6 +37,8 @@ esac
 #   stale        第一次問到的次數一直記著         text         次數是文字，不是數字
 #   zero         問不到時說 0                     half         問不到時留下只有 @odata.type 的一塊
 #   500          問不到時整頁 500                 poor         問不到時別的欄位也少一個
+#   500-full     問不到時 500，內容卻是完整的（Step 4 停掉 Settings 時就是這樣）
+#   bad-code     內容都對，狀態碼一直是 500
 #   error        問不到時回 200，內容卻多了 error
 #   hides-zero   次數是 0 時不顯示                double       重開機一次加 2
 #   away         其實沒有重開機                   stuck        重開機後一直是 NotReady
@@ -53,7 +55,7 @@ here, bug, command = Path(os.environ["FAKE_DIR"]), os.environ.get("FAKE_BUG"), s
 words = " ".join(sys.argv[1:])
 state_file = here / "state.json"
 state = json.loads(state_file.read_text()) if state_file.exists() else {
-    "count": 2 if bug == "two" else 1, "boot": 1, "running": True, "shown": None}
+    "count": 2 if bug == "two" else 1, "boot": 1, "running": True, "shown": None, "waiting": 0}
 SCHEMA = "poyilee1030_github_io_BootCounter"
 
 def save():
@@ -75,6 +77,8 @@ def manager():
         return 200, page
     if bug == "500":
         return 500, {"error": {}}
+    if bug == "500-full":
+        return 500, page
     if bug == "poor":
         del page["LastResetTime"]
     if bug == "error":
@@ -102,6 +106,7 @@ if "curl" in sys.argv[0]:
         print("\n000", end="")
         sys.exit(7)
     code, body = redfish(command.removeprefix("https://127.0.0.1:2443"))
+    code = 500 if bug == "bad-code" else code
     print(body if isinstance(body, str) else json.dumps(body, indent=2), code, sep="\n", end="")
 elif "get-property" in words:
     if not state["running"]:
@@ -113,10 +118,14 @@ elif words.endswith("Reset"):
         state["count"] = 0
 elif "boot_id" in words:
     print("id", state["boot"])
-elif command == "reboot":
-    if bug != "away":
+    # 叫它重開之後，還要一下子才真的斷線。那時問它，回答的是舊的那一次開機
+    state["waiting"] -= 1
+    if state["waiting"] == 0:
         state["boot"] += 1
         state["count"] += 2 if bug == "double" else 1
+elif command == "reboot":
+    if bug != "away":
+        state["waiting"] = 2
     save()
     sys.exit(255)
 elif "obmcutil state" in words:
@@ -126,9 +135,6 @@ elif "systemctl stop" in words:
 elif "systemctl start" in words:
     state["running"] = True
     state["count"] += bug == "recount"
-elif "is-active" in words:
-    print("active" if state["running"] else "inactive")
-    sys.exit(0 if state["running"] else 3)
 else:
     sys.exit(f"假的 BMC 看不懂：{words}")
 save()
@@ -151,7 +157,7 @@ class AcceptStep11(unittest.TestCase):
         # 等不到的時候不要真的試 300 次
         script = (ROOT / "scripts/accept-step11.sh").read_text()
         self.assertIn("i < 300;", script)
-        (self.dir / "scripts/accept-step11.sh").write_text(script.replace("i < 300;", "i < 3;"))
+        (self.dir / "scripts/accept-step11.sh").write_text(script.replace("i < 300;", "i < 4;"))
         (self.dir / "scripts/accept-step11.sh").chmod(0o755)
 
     def accept(self, *args, bug=""):
@@ -195,7 +201,7 @@ class AcceptStep11(unittest.TestCase):
         self.assertEqual(self.rejected("two"), [FIRST])
 
     def test_misleading_leftovers_when_the_daemon_is_gone(self):
-        for bug in ("zero", "half", "poor", "error", "500", "wont-stop"):
+        for bug in ("zero", "half", "poor", "error", "500", "500-full", "wont-stop"):
             with self.subTest(bug=bug):
                 self.assertEqual(self.rejected(bug), [STOPPED])
 
@@ -218,6 +224,7 @@ class AcceptStep11(unittest.TestCase):
 
     def test_redfish_that_does_not_answer(self):
         self.assertEqual(self.rejected("down"), [FIRST, DESCRIBED, REBOOT, STOPPED, BACK, ZERO])
+        self.assertEqual(self.rejected("bad-code"), [FIRST, DESCRIBED, REBOOT, STOPPED, BACK, ZERO])
 
     def test_step_4(self):
         self.assertEqual(self.rejected("step04"), ["Step 4 的驗收"])

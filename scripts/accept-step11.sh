@@ -92,7 +92,7 @@ look() { # 兩邊各問一次：REDFISH 是 Redfish 說的次數，沒有欄位�
     DBUS=$(bmc busctl get-property $NAME $OBJECT $NAME Count | sed -n 's/^t //p')
 }
 said() { echo "Redfish 說 ${REDFISH:-看不懂}，busctl 說 ${DBUS:-問不到}"; }
-same() { [ "$CODE" = 200 ] && [ -n "$DBUS" ] && [ "$REDFISH" = "$DBUS" ]; } # 都問不到不算相同
+same() { [ "$CODE" = 200 ] && [ "$REDFISH" = "$DBUS" ]; } # 都問不到時也相同，所以每次還要比是多少
 others() { pick '{k: v for k, v in page.items() if k != "DateTime"} | {"Oem": {k: v for k, v in page["Oem"].items() if k != sys.argv[1]}}'; }
 
 # 1. 全新的 image 第一次開機
@@ -135,10 +135,9 @@ row "重開機之後加 1" "從 $before 變成 ${REDFISH:-看不懂}，busctl �
 # 4. 停掉它：頁面照樣 200，少的只有我們的那一塊，別的欄位一個都沒變
 all=$(others)
 bmc systemctl stop $SERVICE
-stopped=$(bmc systemctl is-active $SERVICE)
 look
-[ "$stopped" = inactive ] && [ "$CODE" = 200 ] && [ "$REDFISH" = None ] && ! grep -q "$OEM" <<< "$BODY" &&
-    [ -n "$all" ] && [ "$(others)" = "$all" ]
+# 找整頁有沒有那個名稱：只剩空殼、或搬到別的地方，也算留下東西
+[ "$CODE" = 200 ] && ! grep -q "$OEM" <<< "$BODY" && [ -n "$all" ] && [ "$(others)" = "$all" ]
 ok=$?
 after=$(others)
 [ "$after" = "$all" ] || diff <(echo "$all") <(echo "$after") >&2
