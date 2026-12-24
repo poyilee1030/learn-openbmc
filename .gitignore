@@ -1,1 +1,10 @@
 __pycache__/
+# make -C learn-lm75 編出來的
+learn-lm75/*.ko
+learn-lm75/*.o
+learn-lm75/*.mod
+learn-lm75/*.mod.c
+learn-lm75/.*.cmd
+learn-lm75/.*.o
+learn-lm75/Module.symvers
+learn-lm75/modules.order
