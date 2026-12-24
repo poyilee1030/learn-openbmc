@@ -198,6 +198,15 @@ class Watch(threading.Thread):
         return self.value is not None and abs(self.value - self.expected) < 0.001
 
 
+def grid(degrees, step):
+    """QEMU 說的溫度，感測器該讀到哪一格。"""
+    # QEMU 存的是 1/256 度，說的時候只說到千分之一度，後面的直接不要：存 42.9375，會說 42.937。
+    # 直接捨去的話會少一格，所以先還原成它存的那個整數。千分之一度比 1/256 細，所以只有一個答案
+    milli = round(degrees * 1000)
+    stored = math.ceil(milli * 256 / 1000) if milli >= 0 else math.floor(milli * 256 / 1000)
+    return math.floor(stored / 256 / step) * step
+
+
 def check(qemu, layers, target, timeout, step):
     """target 是 None 就只讀一次。回傳結束碼。"""
     timed = False
@@ -206,9 +215,9 @@ def check(qemu, layers, target, timeout, step):
         qemu.set(target)
     began = time.monotonic()
     hardware = qemu.read()  # QEMU 存成 1/256 度，所以可能和設的差一點點
-    expected = math.floor(hardware / step) * step
+    expected = grid(hardware, step)
     if target is not None:
-        timed = math.floor(old / step) * step != expected
+        timed = grid(old, step) != expected
         print(f"設成 {target:g} 度，每一層都該是 {expected:.8g} 度" + ("" if timed else "（和改之前相同，看不出幾秒）"))
     print(f"{'QEMU':<9}{hardware:g} 度")
 

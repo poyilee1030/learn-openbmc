@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   never      認得板子，裝置也不會自己回來          stays     換成別的板子，自己加的還留著
 #   sick       有服務失敗                            leftover  都做完了，QEMU 卻關不掉
 #   known      空的 EEPROM 也認得                    down      一直連不上
+#   blip       拿掉裝置的那一次剛好斷線，前後都正常
 #   cut        每次問裝置在不在，都只回第一行就斷線  no-bus    整條 bus 8 都不見了
 #   half       做到一半斷線，之後都連不上            busy      一開始就說環境有問題
 BOARD = r"""#!/usr/bin/env python3
@@ -82,6 +83,8 @@ if "sshpass" in sys.argv[0]:
         if bug != "away":
             boot(json.loads(state.read_text())["kind"], again=True)
         sys.exit(255)  # 連線被重開機切斷
+    if bug == "blip" and "delete_device" in command:
+        sys.exit(255)
     if bug == "cut" and "else echo" in command:
         print("none")
         sys.exit(255)
@@ -106,6 +109,9 @@ if "sshpass" in sys.argv[0]:
         elif bug != "sticky":
             code = 1
     settle()
+    if code and "|| echo refused" in command:  # 真的是寫檔案的那一刻失敗，後面這一段在 BMC 上跑
+        print("refused")
+        code = 0
     sys.exit(code)
 elif "i2cget" in sys.argv[0]:
     assert sys.argv[1:3] == ["-y", "8"], sys.argv
@@ -164,6 +170,7 @@ RED = {
     "no-chip": ["晶片其實還在"],
     "echo": ["晶片其實還在"],
     "deaf": ["手動加回來", "拿得掉", "寫成 tmp105", "重開機"],
+    "blip": ["拿不掉", "拿得掉", "寫成 tmp105", "重開機"],
     "sticky": ["拿不掉", "拿得掉", "寫成 tmp105", "重開機"],
     "stamped": ["手動加回來", "拿得掉", "寫成 tmp105", "重開機"],
     "coarse": ["寫成 tmp105", "四層", "型號換了"],
@@ -183,8 +190,10 @@ class AcceptStep13(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         script = (ROOT / "scripts/accept-step13.sh").read_text()
         self.assertIn("-lt 40000000 ]", script)  # 等不到東西的時候不要真的等 40 秒
+        self.assertIn("SECONDS + 300", script)
         for name, text in (("bin/sleep", "#!/bin/sh\n"),
-                           ("scripts/accept-step13.sh", script.replace("-lt 40000000 ]", "-lt 300000 ]")),
+                           ("scripts/accept-step13.sh", script.replace("-lt 40000000 ]", "-lt 300000 ]")
+                            .replace("SECONDS + 300", "SECONDS + 1")),
                            *((f"bin/{tool}", BOARD) for tool in ("sshpass", "curl", "i2cget", "systemctl", "obmcutil",
                                                                  "busctl")),
                            ("scripts/boot-bmc.sh", BOARD), ("tools/sensor-path", BOARD)):

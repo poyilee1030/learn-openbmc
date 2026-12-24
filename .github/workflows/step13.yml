@@ -13,8 +13,10 @@ on:
       - .github/workflows/step13.yml
       - image/evb-*.patch
       - tools/sensor-path
+      - tools/fru
       - scripts/boot-bmc.sh
       - scripts/accept-step13.sh
+      - tests/test_bmc_status.py
       - tests/test_boot_bmc.py
       - tests/test_sensor_path.py
       - tests/test_accept_step13.py

@@ -108,6 +108,8 @@ wait_until() { # wait_until <條件...>：最多等 40 秒，TOOK 是等了幾�
 }
 add() { bmc "echo $1 0x4d > $DEVICES/i2c-8/new_device"; }
 delete() { bmc "echo 0x4d > $DEVICES/i2c-8/delete_device"; }
+# 不收的時候要由 BMC 自己說，不能只看結束碼：斷線也是失敗，那樣根本沒有試到
+refuses_to_delete() { [ "$(bmc "echo 0x4d 2> /dev/null > $DEVICES/i2c-8/delete_device || echo refused")" = refused ]; }
 # 設成不在格子上的溫度，才看得出是幾個 bit。42 度在兩種格子上都有
 feel() { # feel <tools/sensor-path 的參數...>：READ 是 BMC 這邊讀到的值，每一層都相同就只寫一次
     local said code
@@ -127,7 +129,7 @@ case $INSIDE in
         [ "$DEVICE/$NODE/$code" = "lm75 national,lm75/lm75@4d/404" ]
         ok=$?
         row "device tree 有寫，裝置就在" "sysfs 是 $DEVICE；entity-manager 不認得板子，Redfish 回 $code" $ok
-        ! delete && look && [ "$DEVICE" = "lm75 national,lm75" ]
+        refuses_to_delete && look && [ "$DEVICE" = "lm75 national,lm75" ]
         ok=$?
         row "device tree 加的，用 delete_device 拿不掉" "sysfs 還是 $DEVICE" $ok
         ;;
@@ -157,7 +159,9 @@ case $INSIDE in
         marked=$?
         [ $marked -ne 0 ] || bmc reboot 2> /dev/null # 連線會被它自己切斷，結束碼不能用
         back=1
-        for ((i = 0; marked == 0 && i < 100; i++)); do
+        # 用時間算，不用次數：BMC 卡住的時候，問一次就可能要一分鐘
+        deadline=$((SECONDS + 300))
+        while [ $marked -eq 0 ] && [ $SECONDS -lt $deadline ]; do
             if bmc 'test ! -e /run/before-reboot && obmcutil state' 2> /dev/null | grep -q 'BMCState\.Ready'; then
                 back=0
                 break
