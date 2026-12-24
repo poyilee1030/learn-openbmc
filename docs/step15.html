@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 15：移植一個新 machine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+.cmd.oe::before{content:"在編譯環境的終端機裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><span class="off">Step 16 →</span></nav>
+
+<header>
+<span class="badge">Step 15</span>
+<h1>建一塊自己的板子，把前面做的都裝上去</h1>
+<p class="lead">到上一章為止，感測器、EEPROM 和驅動都放在別人的評估板 <code>evb-ast2600</code> 上。這一章建一個自己的 machine，叫 <code>learn-board</code>：有自己的設定、自己的 device tree，別人從乾淨的 clone 也編得出來。要寫的東西不多，難的是知道哪些要自己寫、哪些可以借，還有借來的東西少了什麼。這一章就碰到一個：少一支兩行的服務，主機開機失敗時，管主機狀態的程式會當掉。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">15.2</a></td><td><code>meta-learn-board/conf/machine/learn-board.conf</code>、<code>conf/layer.conf</code><span class="new">新增</span></td><td>這塊板子叫什麼、用哪個 device tree、flash 多大</td></tr>
+<tr><td><a href="#s3">15.3</a></td><td><code>meta-learn-board/recipes-kernel/linux/</code><span class="new">新增</span></td><td>自己的 device tree，板子上有什麼就寫什麼</td></tr>
+<tr><td><a href="#s4">15.4</a></td><td><code>meta-learn-board/conf/templates/default/</code>、<code>README.md</code><span class="new">新增</span></td><td>讓 <code>. setup learn-board</code> 找得到它，別人也編得出來</td></tr>
+<tr><td><a href="#s5">15.5</a></td><td><code>meta-learn-board/recipes-kernel/learn-lm75/</code><span class="new">新增</span></td><td>讀溫度的服務一定等得到驅動</td></tr>
+<tr><td><a href="#s6">15.6</a></td><td><code>meta-learn-board/recipes-phosphor/state/</code><span class="new">新增</span></td><td>補上關電要用的那支服務</td></tr>
+<tr><td><a href="#s7">15.7</a></td><td><code>scripts/accept-step15.sh</code><span class="new">新增</span></td><td>驗收：前面每一步的驗收，在這塊板子上全部再跑一次</td></tr>
+<tr><td><a href="#s8">15.8</a></td><td><a href="porting.md"><code>docs/porting.md</code></a><span class="new">新增</span></td><td>移植筆記：真的板子拿到電路圖後，還要做哪些事</td></tr>
+<tr><td>—</td><td><code>scripts/build-image.sh</code>、<code>boot-bmc.sh</code>、<code>accept-step01.sh</code>、<code>03</code>、<code>04</code>、<code>07</code>、<code>tools/redfish-trace</code></td><td>原本只認得 Romulus 的，改成別塊板子也能用</td></tr>
+<tr><td>—</td><td><code>image/learn-board-*.patch</code>、<code>tests/test_learn_board.py</code>、<code>tests/test_accept_step15.py</code>、<code>.github/workflows/step15.yml</code>、<code>step15-build.yml</code><span class="new">新增</span></td><td>驗收用的對照組、不用編就能跑的檢查、在 GitHub 上編譯和驗收的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>移植不是重寫，是把「這塊板子和別塊不同的地方」集中寫在一個 layer。<br>
+<strong>誰和誰互動：</strong>編的時候，bitbake 照 machine 的名稱決定每個 recipe 要套哪些設定；開機的時候，kernel 照 device tree 決定有哪些硬體。<br>
+<strong>這一步不做：</strong>U-Boot 還是用評估板的，也沒有接主機的電源。<code>learn-board</code> 是一塊假想的板子，跑在 QEMU 的 <code>ast2600-evb</code> 上。</div>
+</header>
+
+<h2 id="s1">15.1 一塊板子的 image，是哪幾個 layer 湊出來的</h2>
+<h3>先跑一次：問它是誰</h3>
+<p>先要有 image。可以從 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/0">Actions 的這一次執行</a>下載 <code>learn-board</code>（要登入 GitHub），解壓縮放進 <code>~/openbmc-lab/build</code>；也可以自己編，見 <a href="#s4">15.4</a>。在 repo 的根目錄，把它開起來，停在一個 shell：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl ipmitool
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/learn-board.static.mtd -- bash</pre></div>
+<p>等一到兩分鐘，出現 <code>FRU: 寫進 EEPROM 了</code> 之後就可以打字。這一章之後的 BMC 指令，都在這個 shell 裡下：</p>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "$*" &lt; /dev/null; }
+bmc 'grep -E "MACHINE|VERSION_ID" /etc/os-release; hostname'
+bmc 'cat /proc/device-tree/model; echo; tr "\0" "\n" &lt; /proc/device-tree/compatible'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>名稱是檔名來的。</strong>編 image 時，<code>conf/machine/learn-board.conf</code> 這個檔名（去掉 <code>.conf</code>）就是 <code>MACHINE</code>，os-release 和主機名稱都是抄它。</span></li>
+<li><b class="n">2</b><span>這一行是 device tree 寫的。它和上面的名稱<strong>是兩套，彼此不會檢查</strong>：把評估板的 device tree 配上自己的 machine，一樣編得過、開得起來。</span></li>
+<li><b class="n">3</b><span>由具體到籠統。kernel 沒有 <code>poyilee1030,learn-board</code> 專屬的程式，所以真正用到的是下一行，晶片的名稱。</span></li>
+</ol>
+<h3>六個 layer，各管一段</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 350" role="img" aria-label="五層 layer。最上面是 meta-learn-board，只有這塊板子要；往下是 meta-learn、meta-aspeed、meta-phosphor、Yocto，越下面越多板子共用"><rect x="16" y="12" width="640" height="52" rx="10" class="s-box b-ok"/>
+<text class="s-key" x="32" y="34">meta-learn-board</text>
+<text class="s-lbl" x="196.4" y="34" font-weight="700">自己的板子</text>
+<text class="s-sm" x="32" y="54">名稱、device tree、和開機順序有關的服務</text>
+<text class="s-sm" x="676" y="43">只給這塊板子</text>
+<rect x="16" y="74" width="640" height="52" rx="10" class="s-box b-ok"/>
+<text class="s-key" x="32" y="96">meta-learn</text>
+<text class="s-lbl" x="140.0" y="96" font-weight="700">自己寫的，每塊板子都能用</text>
+<text class="s-sm" x="32" y="116">開機計數器、溫度驅動、感測器的 JSON、Redfish 的欄位</text>
+<text class="s-sm" x="676" y="105">換板子也要</text>
+<rect x="16" y="136" width="640" height="52" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="32" y="158">meta-aspeed</text>
+<text class="s-lbl" x="149.4" y="158" font-weight="700">晶片</text>
+<text class="s-sm" x="32" y="178">AST2600 的 kernel 和 U-Boot，flash 的 image 怎麼拼</text>
+<text class="s-sm" x="676" y="167">同一家的晶片都要</text>
+<rect x="16" y="198" width="640" height="52" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="32" y="220">meta-phosphor</text>
+<text class="s-lbl" x="168.2" y="220" font-weight="700">OpenBMC</text>
+<text class="s-sm" x="32" y="240">bmcweb、dbus-sensors、entity-manager 和它們的 systemd 服務</text>
+<text class="s-sm" x="676" y="229">每一塊 BMC 都要</text>
+<rect x="16" y="260" width="640" height="52" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="32" y="282">meta、meta-openembedded</text>
+<text class="s-lbl" x="262.20000000000005" y="282" font-weight="700">Yocto</text>
+<text class="s-sm" x="32" y="302">編譯器、glibc、systemd、openssl</text>
+<text class="s-sm" x="676" y="291">不是 BMC 也要</text>
+<text class="s-sm" x="16" y="338">上面的蓋得過下面的。這一章只寫最上面那一層，第二層是 Step 7 到 14 寫好的</text></svg>
+<figcaption>圖 15.1 — 越往下，共用的板子越多。新板子要寫的，只有最上面那一格。</figcaption>
+</figure>
+<p><strong>怎麼決定放哪一層：</strong>問自己「換一塊板子，這個還要嗎」。要的話放 <code>meta-learn</code>，不要的話放 <code>meta-learn-board</code>。照這個分法，自己的這一層只剩下四樣：設定、device tree，還有兩支和開機順序有關的服務設定。</p>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>machine</td><td>Yocto 對「一種硬體」的叫法。一個 machine 一個 <code>.conf</code></td><td><code>learn-board</code></td></tr>
+<tr><td>BSP layer</td><td>board support package，只放某塊板子需要的東西的 layer</td><td><code>meta-learn-board</code>。官方的 <code>meta-evb-ast2600</code> 也是</td></tr>
+<tr><td>override</td><td>變數名稱後面的 <code>:evb-ast2600</code>。冒號後面的字在 <code>OVERRIDES</code> 名單裡，那一行才算數</td><td>借用評估板的設定靠它，見 <a href="#s2">15.2</a></td></tr>
+<tr><td>dts、dtb</td><td>device tree 的原始碼，和編好給 kernel 讀的檔案</td><td><code>aspeed-bmc-learn-board.dts</code></td></tr>
+<tr><td>template</td><td>第一次編的時候，用來產生 <code>local.conf</code> 和 <code>bblayers.conf</code> 的範本</td><td>兩個 <code>.sample</code> 檔，見 <a href="#s4">15.4</a></td></tr>
+<tr><td>drop-in</td><td>放在 <code>服務名稱.d/</code> 裡的小設定檔。替別人的 systemd 服務加幾行，不用改原本那一份</td><td>見 <a href="#s5">15.5</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">15.2 machine 的設定：借評估板的，再蓋掉不同的</h2>
+<h3>先跑一次：看 bitbake 認得哪些名稱</h3>
+<p>這一塊要編過 image 的那個目錄（<a href="#s4">15.4</a>），沒有的話看輸出就好。<strong>另外開一個終端機：</strong></p>
+<div class="cmd oe"><pre>cd ~/openbmc-lab/build/openbmc
+. ./oe-init-build-env build/learn-board &gt; /dev/null
+for v in MACHINE KERNEL_DEVICETREE MACHINEOVERRIDES FLASH_SIZE; do
+    echo "$v = $(bitbake-getvar --value $v 2&gt; /dev/null | tail -n 1)"
+done
+bitbake-layers show-appends phosphor-state-manager 2&gt; /dev/null | grep learn</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>名單裡有兩塊板子的名稱。</strong>所以寫給 <code>:evb-ast2600</code> 的設定，這塊板子也會套用。越後面越優先，<code>learn-board</code> 在最後，兩邊都有寫的時候用自己的。</span></li>
+<li><b class="n">2</b><span>同一個 recipe，兩個 layer 各補了一段，兩段都會生效。</span></li>
+</ol>
+<figure class="code"><div class="cap"><code>meta-learn-board/conf/machine/learn-board.conf:1–26</code> — 檔名就是 machine 的名稱</div><pre data-src="meta-learn-board/conf/machine/learn-board.conf" data-a="1" data-b="26"><span class="l" data-n="1"><span class="c"># Learn Board：一塊假想的板子，用 QEMU 的 ast2600-evb 來跑。</span></span><span class="l" data-n="2"><span class="c"># 檔名就是 machine 的名稱，image 裡的 OPENBMC_TARGET_MACHINE 和 hostname 都從這裡來。</span></span><span class="l" data-n="3"></span><span class="l" data-n="4"><span class="c"># 自己的 device tree，在 recipes-kernel/linux/ 的 patch 裡</span></span><span class="l hl" data-n="5">KERNEL_DEVICETREE = "aspeed/aspeed-bmc-learn-board.dtb"</span><span class="l" data-n="6"></span><span class="l" data-n="7"><span class="c"># U-Boot 還是用 EVB 的：它只要會用 console、flash 和記憶體，就能把 kernel 叫起來。</span></span><span class="l" data-n="8"><span class="c"># 真的板子，這兩樣和 EVB 不同時（例如記憶體的型號），也要有自己的</span></span><span class="l" data-n="9">UBOOT_MACHINE = "ast2600_openbmc_spl_defconfig"</span><span class="l" data-n="10">UBOOT_DEVICETREE = "ast2600-evb"</span><span class="l" data-n="11">SPL_BINARY = "spl/u-boot-spl.bin"</span><span class="l" data-n="12"><span class="c"># 不用晶片裡的金鑰檢查 U-Boot。要用的話，還要準備燒進晶片的設定，燒了就改不回來</span></span><span class="l" data-n="13">SOCSEC_SIGN_ENABLE = "0"</span><span class="l" data-n="14"></span><span class="l" data-n="15">require conf/machine/include/ast2600.inc</span><span class="l" data-n="16">include conf/machine/include/obmc-evb-common.inc</span><span class="l" data-n="17"></span><span class="l" data-n="18"><span class="c"># meta-learn 裡寫給 evb-ast2600 的，這塊板子也都要：同樣的感測器和 EEPROM，同樣沒有 LED 和電源控制。</span></span><span class="l" data-n="19"><span class="c"># 加在前面是比較不優先，所以寫 :learn-board 的蓋得過它。</span></span><span class="l" data-n="20"><span class="c"># IBM 的 pstbmc 也是這樣沿用 p10bmc。真的板子和它不同時，就把那一項搬到自己的 layer</span></span><span class="l hl" data-n="21">MACHINEOVERRIDES =. "evb-ast2600:"</span><span class="l" data-n="22"></span><span class="l" data-n="23">SERIAL_CONSOLES = "115200;ttyS4"</span><span class="l" data-n="24"></span><span class="l" data-n="25"><span class="c"># 64 MB 的 flash，單位是 KiB。device tree 裡的分區表要用同樣大小的那一份</span></span><span class="l hl" data-n="26">FLASH_SIZE = "65536"</span></pre></figure>
+<figure class="fig">
+<svg viewBox="0 0 900 254" role="img" aria-label="override 的順序。沒有冒號的最不優先，寫 evb-ast2600 的蓋過它，寫 learn-board 的又蓋過 evb-ast2600"><defs><marker id="m2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="28" font-weight="700">同一個變數寫了三次，誰贏看名單的順序，不看誰先寫</text>
+<rect x="16" y="48" width="268" height="96" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="150" y="76" text-anchor="middle">沒有冒號</text>
+<text class="s-sm" x="150" y="100" text-anchor="middle">每塊板子都套用</text>
+<text class="s-mono" x="150" y="126" text-anchor="middle">FOO = "0"</text>
+<rect x="316" y="48" width="268" height="96" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="450" y="76" text-anchor="middle">:evb-ast2600</text>
+<text class="s-sm" x="450" y="100" text-anchor="middle">meta-learn 寫給評估板的</text>
+<text class="s-mono" x="450" y="126" text-anchor="middle">FOO:evb-ast2600 = "a"</text>
+<rect x="616" y="48" width="268" height="96" rx="10" class="s-box b-ok"/>
+<text class="s-key" x="750" y="76" text-anchor="middle">:learn-board</text>
+<text class="s-sm" x="750" y="100" text-anchor="middle">自己的板子</text>
+<text class="s-mono" x="750" y="126" text-anchor="middle">FOO:learn-board = "b"</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="286" y1="96" x2="312" y2="96" marker-end="url(#m2)"/><line x1="586" y1="96" x2="612" y2="96" marker-end="url(#m2)"/></g>
+<text class="s-sm" x="300" y="170" text-anchor="middle">蓋過</text>
+<text class="s-sm" x="600" y="170" text-anchor="middle">蓋過</text>
+<text class="s-lbl" x="16" y="206">在 evb-ast2600 上</text>
+<text class="s-mono" x="196" y="206">名單：… evb-ast2600</text>
+<text class="s-key" x="616" y="206">FOO 是 a</text>
+<text class="s-lbl" x="16" y="236">在 learn-board 上</text>
+<text class="s-mono" x="196" y="236">名單：… evb-ast2600 : learn-board</text>
+<text class="s-key" x="616" y="236">FOO 是 b</text></svg>
+<figcaption>圖 15.2 — <code>MACHINEOVERRIDES =. "evb-ast2600:"</code> 把評估板插在自己的前面，所以借得到，也蓋得過。</figcaption>
+</figure>
+<h3>為什麼借評估板的，不是整份複製過來</h3>
+<table>
+<thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
+<tbody>
+<tr><td>前面八章寫了什麼</td><td><code>meta-learn</code> 裡有五個檔案寫著 <code>:evb-ast2600</code>：感測器的 JSON、LED 的空設定、遮掉的服務、kernel 的 module、要裝哪些套件</td></tr>
+<tr><td>複製一份</td><td>兩份一樣的東西，改了一邊忘了另一邊，沒有人會提醒</td></tr>
+<tr><td>借用</td><td>一行。QEMU 裡的晶片也真的一樣，借來的都用得到</td></tr>
+<tr><td>別人這樣做過嗎</td><td>IBM 的 <code>pstbmc</code> 就是這樣借 <code>p10bmc</code> 的</td></tr>
+<tr><td>什麼時候不能再借</td><td>硬體不同的時候。真的板子要一項一項搬進自己的 layer，搬完就拿掉那一行</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">公司有好幾塊很像的板子，Yocto 的設定你會怎麼放，才不會每塊都複製一份？</p>
+<p>分三層：晶片的、這一系列共用的、單一板子的。共用的放在 common 的 layer 或 include 檔，板子自己的 layer 只寫不同的地方。變數用 override 決定誰贏，板子的名稱排在系列的後面，所以寫 <code>:板子</code> 就蓋得過 <code>:系列</code>。代價是一個值從哪裡來不容易看出來，我會用 <code>bitbake-getvar</code> 查，它會列出每一個改過這個變數的檔案和行號。</p></div>
+
+<h2 id="s3">15.3 自己的 device tree：板子上有什麼，就寫什麼</h2>
+<h3>先跑一次：看 kernel 認出哪些裝置</h3>
+<p>回到 BMC 開著的那個 shell：</p>
+<div class="cmd in"><pre>bmc 'ls /sys/class/net; ls /sys/bus/i2c/devices'
+bmc 'for d in 7-0050 8-004d; do echo "$d $(basename $(readlink /sys/bus/i2c/devices/$d/driver))"; done'
+tools/sensor-path 42.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>一個網路孔。評估板有四個。<code>lo</code> 是本機自己用的，每台 Linux 都有。</span></li>
+<li><b class="n">2</b><span><strong>只有兩條 I2C，各一顆晶片。</strong>評估板的 device tree 開了 14 條。沒有寫的，kernel 就當作不存在。</span></li>
+<li><b class="n">3</b><span>溫度感測器一開機就交給 <a href="step14.html">Step 14</a> 自己寫的驅動。</span></li>
+<li><b class="n">4</b><span>從 QEMU 的晶片一路到 Redfish 都是 42 度，前面幾步的東西都還在。</span></li>
+</ol>
+<p>device tree 是一份 patch，由 kernel 的 recipe 套上去。整份 85 行，節錄的是和板子有關的部分，每一行最前面的 <code>+</code> 是 patch 的記號：</p>
+<figure class="code"><div class="cap"><code>meta-learn-board/recipes-kernel/linux/linux-aspeed/0001-ARM-dts-aspeed-Add-Learn-Board-BMC.patch:47–66</code> — 晶片裡有什麼在 aspeed-g6.dtsi，自己只寫名稱</div><pre data-src="meta-learn-board/recipes-kernel/linux/linux-aspeed/0001-ARM-dts-aspeed-Add-Learn-Board-BMC.patch" data-a="47" data-b="66"><span class="l" data-n="47">+#include "aspeed-g6.dtsi"</span><span class="l" data-n="48">+</span><span class="l" data-n="49">+/ {</span><span class="l hl" data-n="50">+	model = "Learn Board BMC";</span><span class="l" data-n="51">+	<span class="c">// 由具體到籠統。kernel 沒有這塊板子專屬的程式，所以用得到的是後面那個</span></span><span class="l hl" data-n="52">+	compatible = "poyilee1030,learn-board", "aspeed,ast2600";</span><span class="l" data-n="53">+</span><span class="l" data-n="54">+	aliases {</span><span class="l" data-n="55">+		serial4 = &amp;uart5; <span class="c">// console 就叫 ttyS4</span></span><span class="l" data-n="56">+	};</span><span class="l" data-n="57">+</span><span class="l" data-n="58">+	chosen {</span><span class="l" data-n="59">+		bootargs = "console=ttyS4,115200n8";</span><span class="l" data-n="60">+	};</span><span class="l" data-n="61">+</span><span class="l" data-n="62">+	memory@80000000 {</span><span class="l" data-n="63">+		device_type = "memory";</span><span class="l" data-n="64">+		reg = &lt;0x80000000 0x40000000&gt;; <span class="c">// 1 GiB</span></span><span class="l" data-n="65">+	};</span><span class="l" data-n="66">+};</span></pre></figure>
+<figure class="code"><div class="cap"><code>meta-learn-board/recipes-kernel/linux/linux-aspeed/0001-ARM-dts-aspeed-Add-Learn-Board-BMC.patch:83–104</code> — 用到的才打開</div><pre data-src="meta-learn-board/recipes-kernel/linux/linux-aspeed/0001-ARM-dts-aspeed-Add-Learn-Board-BMC.patch" data-a="83" data-b="104"><span class="l" data-n="83">+// 板子的身分（FRU）放在這顆 EEPROM，見 docs/step10.html</span><span class="l" data-n="84">+&amp;i2c7 {</span><span class="l hl" data-n="85">+	status = "okay";</span><span class="l" data-n="86">+</span><span class="l" data-n="87">+	eeprom@50 {</span><span class="l hl" data-n="88">+		compatible = "atmel,24c02";</span><span class="l" data-n="89">+		reg = &lt;0x50&gt;;</span><span class="l" data-n="90">+		pagesize = &lt;8&gt;;</span><span class="l" data-n="91">+	};</span><span class="l" data-n="92">+};</span><span class="l" data-n="93">+</span><span class="l" data-n="94">+// 溫度感測器交給自己寫的驅動，見 docs/step14.html</span><span class="l" data-n="95">+&amp;i2c8 {</span><span class="l hl" data-n="96">+	status = "okay";</span><span class="l" data-n="97">+</span><span class="l" data-n="98">+	lm75@4d {</span><span class="l hl" data-n="99">+		compatible = "poyilee1030,learn-lm75";</span><span class="l" data-n="100">+		reg = &lt;0x4d&gt;;</span><span class="l" data-n="101">+	};</span><span class="l" data-n="102">+};</span><span class="l" data-n="103">+</span><span class="l" data-n="104">+// 只有一個網路孔</span></pre></figure>
+<ul>
+<li><strong><code>aspeed-g6.dtsi</code> 是晶片，這一份是板子。</strong>AST2600 有 16 組 I2C，每一組的暫存器在哪裡，<code>dtsi</code> 都寫好了，只是預設關著。<code>status = "okay"</code> 就是「這塊板子有接出來」。</li>
+<li><strong>flash 的分區名稱不能自己取。</strong>開機的程式照名稱找根目錄，所以直接 include kernel 附的 <code>openbmc-flash-layout-64.dtsi</code>。</li>
+<li><strong>要記得改 Makefile。</strong>kernel 只編 <code>Makefile</code> 名單裡的 dtb。漏了的話，會停在 <code>No rule to make target</code>。</li>
+</ul>
+<div class="box"><h4>為什麼不從空白開始寫</h4>
+<p>這一份是從評估板的 353 行刪到剩 85 行的。真的板子也這樣做：找一塊最接近的，先整份抄過來，開得起來之後，再照電路圖一段一段改。好處是任何時候都有一個會動的版本，壞了就知道是剛剛那一段。</p></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">拿到一塊新板子和電路圖，BMC 的 device tree 你從哪裡開始？</p>
+<p>先找晶片相同、最接近的板子當起點，只留 console、flash 和記憶體，確定 kernel 起得來。再來是網路，因為有了網路就能用 TFTP 換 kernel，不用每次燒 flash。然後一條一條打開 I2C，每開一條先用 <code>i2cdetect</code> 和電路圖對位址，對了才寫進去。最後才是風扇、LED 和電源這些會動到硬體的。一次只加一樣，是因為 device tree 寫錯通常沒有錯誤訊息，只是裝置不出現。</p></div>
+
+<h2 id="s4">15.4 範本：別人從乾淨的 clone 也編得出來</h2>
+<h3>先跑一次：編這塊板子</h3>
+<p>和前面的 step 一樣，一支腳本做完。第一次很久，之後有快取就快。要先放行 bitbake，見 <a href="step06.html">Step 6</a> 的 6.2：</p>
+<div class="cmd"><pre>scripts/build-image.sh -B ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">輸出的最後（GitHub 的機器）</span><pre>（還沒錄）</pre></div>
+<h3>不用腳本，照 OpenBMC 的老方法也可以</h3>
+<p>驗收的第三項是「別人照 README 也編得出來」。別人不會認得這支腳本，但一定認得 <code>. setup 名稱</code>，所以 <a href="https://github.com/poyilee1030/learn-openbmc/blob/main/meta-learn-board/README.md"><code>meta-learn-board/README.md</code></a> 寫的是這一種：</p>
+<div class="cmd oe"><pre>mkdir -p ~/by-hand &amp;&amp; cd ~/by-hand
+git clone https://github.com/openbmc/openbmc &amp;&amp; cd openbmc
+git clone https://github.com/poyilee1030/learn-openbmc meta-learn-openbmc
+git checkout "$(cat meta-learn-openbmc/image/openbmc.commit)"
+. setup learn-board
+grep learn conf/bblayers.conf
+grep -E '^MACHINE|SIGNING_KEY =' conf/local.conf</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略 git 和 setup 的訊息）</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>範本寫的是 <code>##OEROOT##/meta-learn-openbmc/…</code>，<code>setup</code> 換成真的路徑。所以 repo 一定要放在 openbmc 裡面，<strong>名稱也要一樣</strong>。</span></li>
+<li><b class="n">2</b><span><code>setup</code> 用 <code>conf/machine/</code> 的檔名找到這塊板子，再把同一個 layer 的範本抄過來。</span></li>
+<li><b class="n">3</b><span><strong>簽章的私鑰要自己產生，範本不給。</strong>openbmc 附的那一把是公開的，拿來簽等於沒有簽。沒填的話，<a href="step08.html">Step 8</a> 看過，編到最後會停下來。</span></li>
+</ol>
+<figure class="code"><div class="cap"><code>meta-learn-board/conf/templates/default/bblayers.conf.sample:8–17</code> — 要用哪些 layer，一個都不能少</div><pre data-src="meta-learn-board/conf/templates/default/bblayers.conf.sample" data-a="8" data-b="17"><span class="l" data-n="8">BBLAYERS ?= " \</span><span class="l" data-n="9">  <span class="c">##OEROOT##/meta \</span></span><span class="l" data-n="10">  <span class="c">##OEROOT##/meta-openembedded/meta-oe \</span></span><span class="l" data-n="11">  <span class="c">##OEROOT##/meta-openembedded/meta-networking \</span></span><span class="l" data-n="12">  <span class="c">##OEROOT##/meta-openembedded/meta-python \</span></span><span class="l" data-n="13">  <span class="c">##OEROOT##/meta-phosphor \</span></span><span class="l" data-n="14">  <span class="c">##OEROOT##/meta-aspeed \</span></span><span class="l hl" data-n="15">  <span class="c">##OEROOT##/meta-learn-openbmc/meta-learn \</span></span><span class="l hl" data-n="16">  <span class="c">##OEROOT##/meta-learn-openbmc/meta-learn-board \</span></span><span class="l" data-n="17">  "</span></pre></figure>
+<p>接下來放行 bitbake（Ubuntu 24.04 才要）、產生私鑰填進 <code>conf/local.conf</code>、執行 <code>bitbake obmc-phosphor-image</code>。指令都在那份 README 和 <code>local.conf</code> 的最後。GitHub 上照這幾行，在一台什麼都沒有的機器編了一次，編出來的 image 也通過了 <a href="#s7">15.7</a> 這塊板子自己的檢查。</p>
+<div class="box"><h4>驗證「乾淨的 clone」要小心什麼</h4>
+<p>自己的電腦編得過，不代表別人也可以：可能少了一個忘記 commit 的檔案，或用到只有你電腦上才有的設定。所以要在另一台機器、從 <code>git clone</code> 開始。這裡唯一偷懶的地方是沿用編好的快取（sstate），不然一次編不完；快取是照內容比對的，內容不同就會重編，不會把錯的拿來用。</p></div>
+
+<h2 id="s5">15.5 驅動一定要比讀溫度的服務早</h2>
+<h3>先跑一次：看誰先誰後</h3>
+<div class="cmd in"><pre>S=xyz.openbmc_project.hwmontempsensor.service
+bmc "systemctl cat $S | grep -E '^# /|^Exec'"
+bmc "journalctl -b -o short-monotonic -u $S --no-pager | head -n 3 | cut -c 1-110"
+bmc "systemctl show $S -p ExecStartPre | grep -o 'path=[^ ]*\|status=[0-9]*'"
+bmc 'dmesg | grep learn_lm75'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>drop-in 的檔案。原本的服務一個字都沒改，systemd 把兩份合起來看。</span></li>
+<li><b class="n">2</b><span><strong>主程式啟動之前，先把 <code>modprobe</code> 做完。</strong>驅動已經在的話，它馬上就結束。</span></li>
+<li><b class="n">3</b><span><code>status=0</code>：<code>modprobe</code> 成功了。</span></li>
+<li><b class="n">4</b><span>這次驅動是 udev 先載入的，早了十幾秒，所以 <code>ExecStartPre</code> 沒有事做。它是保險。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 240" role="img" aria-label="三種順序。上一章是 udev 先載入驅動，服務後來才啟動，靠運氣；運氣不好時服務先找晶片，找不到；這塊板子的服務要等 modprobe 做完才啟動"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="34" font-weight="700">上一章</text>
+<text class="s-sm" x="16" y="54">各走各的</text>
+<rect x="436" y="12" width="90" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="481" y="40" text-anchor="middle">udev 載入</text>
+<rect x="644" y="12" width="150" height="46" rx="10" class="s-box b-obmc"/>
+<text class="s-sm" x="719" y="40" text-anchor="middle">服務啟動，找晶片</text>
+<text class="s-sm" x="542" y="32">早十幾秒，</text>
+<text class="s-sm" x="542" y="50">剛好夠</text>
+<text class="s-lbl" x="16" y="106" font-weight="700">運氣不好時</text>
+<text class="s-sm" x="16" y="126">沒有人保證</text>
+<rect x="644" y="84" width="150" height="46" rx="10" class="s-box b-bad"/>
+<text class="s-sm" x="719" y="112" text-anchor="middle">找晶片，沒看到</text>
+<rect x="813" y="84" width="84" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="855" y="112" text-anchor="middle">udev 載入</text>
+<text class="s-lbl" x="16" y="178" font-weight="700">這塊板子</text>
+<text class="s-sm" x="16" y="198">寫成順序</text>
+<rect x="514" y="156" width="110" height="46" rx="10" class="s-box b-linux"/>
+<text class="s-sm" x="569" y="184" text-anchor="middle">modprobe</text>
+<rect x="652" y="156" width="150" height="46" rx="10" class="s-box b-obmc"/>
+<text class="s-sm" x="727" y="184" text-anchor="middle">服務啟動，找晶片</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="626" y1="179" x2="648" y2="179" marker-end="url(#m3)"/></g>
+<text class="s-sm" x="150" y="226">ExecStartPre 沒做完，主程式不會開始。udev 還是會先載入，那時它馬上就做完</text></svg>
+<figcaption>圖 15.3 — 第一列和第三列平常看起來一樣，差在第二列會不會發生。（示意，長度不照比例）</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>meta-learn-board/recipes-kernel/learn-lm75/files/10-learn-lm75.conf:1–5</code> — 加在服務上的兩行</div><pre data-src="meta-learn-board/recipes-kernel/learn-lm75/files/10-learn-lm75.conf" data-a="1" data-b="5"><span class="l" data-n="1"><span class="c"># 加在 xyz.openbmc_project.hwmontempsensor.service 上，原本的那一份不用動。</span></span><span class="l" data-n="2"><span class="c"># 它啟動時只找一次有哪些晶片，驅動晚到就看不到。modprobe 做完才會往下走，所以順序是固定的。</span></span><span class="l" data-n="3"><span class="c"># 前面的 -：載入失敗也照樣啟動，不要連累別的感測器</span></span><span class="l" data-n="4">[Service]</span><span class="l hl" data-n="5">ExecStartPre=-/sbin/modprobe learn-lm75</span></pre></figure>
+<p><strong>怎麼確定保險有用：</strong>驗收時把驅動卸載，再重新啟動讀溫度的服務。上一章做同樣的事，感測器不會回來；這塊板子上，驅動自己回來了，四層也都讀得到。</p>
+<table>
+<thead><tr><th>另外幾種做法</th><th>為什麼沒有選</th></tr></thead>
+<tbody>
+<tr><td>驅動編進 kernel</td><td>順序最固定，產品該這樣做。這裡還要練習卸載和重新載入，所以留著 module</td></tr>
+<tr><td>啟動時多等幾秒</td><td>等多久都是猜的，換一台慢的機器又不夠</td></tr>
+<tr><td><code>After=systemd-udev-settle</code></td><td>要等所有裝置都處理完，整個開機都被拖慢，systemd 的文件也勸人不要用</td></tr>
+</tbody></table>
+<div class="box"><h4>開機變慢，不是 udev 害的</h4>
+<p>上一章打開 module 之後，登入提示晚了 3 到 5 秒，當時猜是 udev 為每個 I2C 裝置跑一次 <code>modprobe</code>。分開量了之後，<strong>大半是載入驅動本身，不是問了很多次。</strong>同一個 image 拿掉不同的東西，每種開 12 次，看登入提示那支服務第幾秒啟動（BMC 的時鐘，中位數）：</p>
+<table>
+<thead><tr><th>image</th><th>第幾秒</th><th>多出來的</th></tr></thead>
+<tbody>
+<tr><td>Step 13 的，kernel 不能載入 module</td><td>33.4</td><td>—</td></tr>
+<tr><td>能載入 module，沒有用到自己的驅動</td><td>35.1</td><td>1.7 秒，平均分散在整段開機。連 <code>modprobe</code> 都拿掉，也只快 0.4 秒</td></tr>
+<tr><td>真的載入自己的驅動</td><td>37.2</td><td>再多 2.1 秒，集中在載入的那幾秒</td></tr>
+</tbody></table>
+<p>不讓 udev 載入、等服務自己載入的話，登入提示會快 1.6 到 2 秒，因為載入移到登入提示之後了；到 <code>Ready</code> 的時間沒有變快，所以沒有這樣改。QEMU 要翻譯剛載入的程式，可能因此特別慢，這一點是推測，真的板子要重量</p></div>
+
+<h2 id="s6">15.6 少一支服務，管主機狀態的程式就當掉</h2>
+<h3>先跑一次：讓主機開機失敗</h3>
+<p>這塊板子沒有接主機，所以開機一定失敗。要看的是失敗之後，BMC 自己有沒有事：</p>
+<div class="cmd in"><pre>bmc 'obmcutil poweron'
+sleep 60
+bmc 'obmcutil state | head -n 3; systemctl show -p NRestarts xyz.openbmc_project.State.Host@0'
+bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>BMC 自己還是好的。</span></li>
+<li><b class="n">2</b><span>主機沒有開起來。停在哪一個字每次可能不同，<a href="step03.html">Step 3</a> 在 Romulus 上也看過。</span></li>
+<li><b class="n">3</b><span><strong>管主機狀態的程式沒有重新啟動過，</strong>所以沒有當掉。</span></li>
+<li><b class="n">4</b><span>補上的那支服務。它沒有等任何東西，因為電從來沒有開過，只把「主機要開」的記號收掉。</span></li>
+</ol>
+<h3>還沒補的時候</h3>
+<p>同樣一個 <code>obmcutil poweron</code>，在沒有這支服務的 <code>evb-learn-lm75</code> 上：</p>
+<div class="out"><span class="cap">journalctl（節錄，太長的折過）</span><pre>17:17:37 phosphor-host-state-manager: Auto reboot enabled and boot count at 3, rebooting <b class="n">1</b>
+17:17:37 phosphor-host-state-manager: Failed to execute transition, unit:obmc-host-reboot@0.target,
+      exception:sd_bus_call[noreply]: org.freedesktop.systemd1.NoSuchUnit: Unit phosphor-wait-power-off@0.service not found. <b class="n">2</b>
+17:17:37 phosphor-host-state-manager: terminate called after throwing an instance of 'sdbusplus::exception::SdBusError' <b class="n">3</b>
+17:17:40 systemd: xyz.openbmc_project.State.Host@0.service: Main process exited, code=dumped, status=6/ABRT
+17:17:42 systemd: xyz.openbmc_project.State.Host@0.service: Scheduled restart job, restart counter is at 1. <b class="n">4</b>
+17:17:47 phosphor-host-state-manager: Initial Host State will be Off</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>開機失敗，它決定再試一次。要先關電，所以請 systemd 啟動 <code>obmc-host-reboot@0.target</code>。</span></li>
+<li><b class="n">2</b><span>systemd 找不到需要的服務，整個請求都被拒絕。</span></li>
+<li><b class="n">3</b><span class="warn"><strong>它記下這個錯誤，再把它往外丟，外面沒有人接，程式就結束。</strong>C++ 的例外（exception）沒有人接時一定是這樣，見 <code>host_state_manager.cpp</code> 的 <code>executeTransition()</code>。</span></li>
+<li><b class="n">4</b><span>systemd 重新啟動它，前後約十秒。這段時間 Redfish 的 <code>Systems/system</code> 回 500。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 274" role="img" aria-label="主機開機失敗之後的關電流程。host-state-manager 請 systemd 啟動 host-reboot，它需要 obmc-powered-off，再需要 phosphor-wait-power-off。少了最後一支，整個請求被拒絕，程式結束"><defs><marker id="m4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="28" font-weight="700">主機開機失敗之後</text>
+<rect x="16" y="44" width="190" height="74" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="111" y="74" text-anchor="middle">host-state-manager</text>
+<text class="s-sm" x="111" y="98" text-anchor="middle">決定重試，先關電</text>
+<rect x="242" y="44" width="190" height="74" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="337" y="74" text-anchor="middle">systemd</text>
+<text class="s-sm" x="337" y="98" text-anchor="middle">要啟動 host-reboot</text>
+<rect x="468" y="44" width="190" height="74" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="563" y="74" text-anchor="middle">obmc-powered-off@0</text>
+<text class="s-sm" x="563" y="98" text-anchor="middle">「電關好了」的通知</text>
+<rect x="694" y="44" width="190" height="74" rx="10" class="s-box b-bad" stroke-dasharray="6 5"/>
+<text class="s-key" x="789" y="74" text-anchor="middle">phosphor-wait-power-off@0</text>
+<text class="s-sm" x="789" y="98" text-anchor="middle">等電關好</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="208" y1="81" x2="238" y2="81" marker-end="url(#m4)"/><line x1="434" y1="81" x2="464" y2="81" marker-end="url(#m4)"/><line x1="660" y1="81" x2="690" y2="81" marker-end="url(#m4)"/></g>
+<text class="s-sm" x="224" y="138" text-anchor="middle">請求</text>
+<text class="s-sm" x="450" y="138" text-anchor="middle">需要</text>
+<text class="s-sm" x="676" y="138" text-anchor="middle">需要</text>
+<rect x="16" y="160" width="868" height="46" rx="10" class="s-box b-bad"/>
+<text class="s-sm" x="450" y="188" text-anchor="middle">沒有這一支：systemd 拒絕整個請求 → 例外沒有人接 → 程式結束 → 十秒後重新啟動，這段時間 Redfish 回 500</text>
+<rect x="16" y="216" width="868" height="46" rx="10" class="s-box b-ok"/>
+<text class="s-sm" x="450" y="244" text-anchor="middle">補上之後：不用等，直接說電關好了 → 照流程重試，重試完就停下來，程式一直都在</text></svg>
+<figcaption>圖 15.4 — 虛線那一格要由板子提供。少了它，出事的是最左邊那一支，離原因隔了三層。</figcaption>
+</figure>
+<p>OpenBMC 指名要 <code>phosphor-wait-power-off@.service</code>，但沒有附，因為「怎麼知道電關好了」每塊板子都不同。Romulus 有，它裝的是另一個套件；評估板沒有，所以一直都有這個問題，只是沒有人在上面開主機。這塊板子補一支：</p>
+<figure class="code"><div class="cap"><code>meta-learn-board/recipes-phosphor/state/phosphor-state-manager/phosphor-wait-power-off@.service:1–19</code> — 沒有電源控制，就老實說不用等</div><pre data-src="meta-learn-board/recipes-phosphor/state/phosphor-state-manager/phosphor-wait-power-off@.service" data-a="1" data-b="19"><span class="l" data-n="1"><span class="c"># 等主機的電源關掉。obmc-powered-off@.service 指名要這一支，但 OpenBMC 沒有附：</span></span><span class="l" data-n="2"><span class="c"># 它要看板子怎麼控制電源。少了它，主機開機失敗、要先關電再重試的時候，</span></span><span class="l" data-n="3"><span class="c"># systemd 說找不到這支服務，phosphor-host-state-manager 就當掉。</span></span><span class="l" data-n="4"><span class="c">#</span></span><span class="l" data-n="5"><span class="c"># 這塊板子沒有接電源控制，電從來沒有開過，所以不用等，只收掉開機的要求。</span></span><span class="l" data-n="6"><span class="c"># 真的板子接了電源，就要在這裡等到 power good 的 GPIO 放掉</span></span><span class="l" data-n="7">[Unit]</span><span class="l" data-n="8">Description=Wait for Power%i to turn off</span><span class="l" data-n="9">Wants=obmc-power-stop-pre@%i.target</span><span class="l" data-n="10">After=obmc-power-stop-pre@%i.target</span><span class="l" data-n="11">Wants=obmc-power-stop@%i.target</span><span class="l" data-n="12">Before=obmc-power-stop@%i.target</span><span class="l" data-n="13">Before=obmc-power-off@%i.target</span><span class="l" data-n="14">Conflicts=obmc-chassis-poweron@%i.target</span><span class="l" data-n="15"></span><span class="l" data-n="16">[Service]</span><span class="l hl" data-n="17">Type=oneshot</span><span class="l" data-n="18">RemainAfterExit=yes</span><span class="l hl" data-n="19">ExecStart=/bin/rm -f /run/openbmc/host@%i-request /run/openbmc/mpreboot@%i</span></pre></figure>
+<p><strong>怎麼發現的：</strong>不是看 log 看到的。<a href="step03.html">Step 3</a> 的驗收在這塊板子上跑，說「1 次問不到」。追下去，才看到 BMC 的服務當掉又自己好了。會自己好的問題，沒有人一直問就不會發現。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">客戶說 Redfish 偶爾回 500，過幾秒又好了。你怎麼查？</p>
+<p>先弄清楚是哪一頁、和什麼動作同時發生，寫一支一直問的小程式，記下每次失敗的時間。再到 BMC 上看那幾秒的 journal，特別找服務重新啟動的紀錄，<code>systemctl show -p NRestarts</code> 一眼就看得出誰當過。這次就是這樣找到的：主機開機失敗後，管主機狀態的程式因為少一支服務而當掉，十秒後被 systemd 拉起來。修的時候補上那支服務，也該回報上游，因為少一個設定不應該讓整支程式結束。</p></div>
+
+<h2 id="s7">15.7 驗收：前面每一步，再跑一次</h2>
+<h3>先跑一次：這塊板子自己的檢查</h3>
+<p>先離開前面的 shell。約三分鐘：</p>
+<div class="cmd"><pre>scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>（還沒錄）</pre></div>
+<h3>全部跑一次</h3>
+<p>拿掉 <code>-s 15</code> 就是全部，要〔HOURS〕。GitHub 上分成六份同時跑，兩種 QEMU 的結果：</p>
+〔ALLTABLE〕
+<ul>
+<li><strong>Step 2、5、6 不在裡面。</strong>前兩個只用到你的電腦，Step 6 是拿 Romulus 和官方的比，都和是哪一塊板子無關。</li>
+<li><strong>驗收腳本有改，但沒有放寬。</strong>改的都是原本寫死 Romulus 的地方，見下表。改過的也在 Romulus 上重跑過，都通過。</li>
+</ul>
+<table>
+<thead><tr><th>原本寫死的</th><th>換一塊板子就錯在哪裡</th><th>現在</th></tr></thead>
+<tbody>
+<tr><td>QEMU 開 <code>romulus-bmc</code></td><td>開的是別塊板子</td><td>用 <code>BMC_MACHINE</code> 指定</td></tr>
+<tr><td>把 1 MiB 處的 kernel 弄壞</td><td>AST2600 的這裡只有檔頭，沒有真的弄壞 kernel</td><td>改成 2 MiB，兩塊板子都是 kernel</td></tr>
+<tr><td>機殼叫 <code>chassis</code></td><td>這塊板子的機殼是 entity-manager 給的，叫 <code>QEMU_Board</code></td><td>從 Redfish 的清單問</td></tr>
+<tr><td>剛到 <code>Ready</code> 就要問得到機殼</td><td>要先從 EEPROM 認出板子，晚幾秒才有</td><td>問不到就等一下再問，最多一分鐘。兩邊說的不一樣，還是馬上算錯</td></tr>
+<tr><td>韌體的版本由 <code>Software.BMC.Updater</code> 給</td><td>這塊板子是 <code>Software.Manager</code></td><td>兩個都認得，值還是要相同</td></tr>
+</tbody></table>
+
+<h2 id="s8">15.8 真的板子，還要做哪些事</h2>
+<p><code>learn-board</code> 能這麼快開起來，是因為它其實就是評估板。真的板子要從電路圖查起，查到的每一樣都有固定的地方要寫。完整的表在 <a href="porting.md">移植筆記</a>，這裡是順序：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 108" role="img" aria-label="移植的順序：console、記憶體和 flash、kernel 和網路、I2C、感測器和風扇、最後是主機的電源"><defs><marker id="m5" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="8" y="12" width="134" height="84" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="75" y="34" text-anchor="middle">1</text>
+<text class="s-lbl" x="75" y="58" text-anchor="middle">console 有字</text>
+<text class="s-sm" x="75" y="80" text-anchor="middle">哪一個 UART</text>
+<rect x="157" y="12" width="134" height="84" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="224" y="34" text-anchor="middle">2</text>
+<text class="s-lbl" x="224" y="58" text-anchor="middle">記憶體、flash</text>
+<text class="s-sm" x="224" y="80" text-anchor="middle">U-Boot 的設定</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="143" y1="54" x2="155" y2="54" marker-end="url(#m5)"/></g>
+<rect x="306" y="12" width="134" height="84" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="373" y="34" text-anchor="middle">3</text>
+<text class="s-lbl" x="373" y="58" text-anchor="middle">kernel、網路</text>
+<text class="s-sm" x="373" y="80" text-anchor="middle">之後不用燒 flash</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="292" y1="54" x2="304" y2="54" marker-end="url(#m5)"/></g>
+<rect x="455" y="12" width="134" height="84" rx="10" class="s-box b-linux"/>
+<text class="s-key" x="522" y="34" text-anchor="middle">4</text>
+<text class="s-lbl" x="522" y="58" text-anchor="middle">一條一條加 I2C</text>
+<text class="s-sm" x="522" y="80" text-anchor="middle">先用 i2cdetect 對</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="441" y1="54" x2="453" y2="54" marker-end="url(#m5)"/></g>
+<rect x="604" y="12" width="134" height="84" rx="10" class="s-box b-obmc"/>
+<text class="s-key" x="671" y="34" text-anchor="middle">5</text>
+<text class="s-lbl" x="671" y="58" text-anchor="middle">感測器、風扇</text>
+<text class="s-sm" x="671" y="80" text-anchor="middle">entity-manager 的 JSON</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="590" y1="54" x2="602" y2="54" marker-end="url(#m5)"/></g>
+<rect x="753" y="12" width="134" height="84" rx="10" class="s-box b-bad"/>
+<text class="s-key" x="820" y="34" text-anchor="middle">6</text>
+<text class="s-lbl" x="820" y="58" text-anchor="middle">主機的電源</text>
+<text class="s-sm" x="820" y="80" text-anchor="middle">接錯會傷硬體</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="739" y1="54" x2="751" y2="54" marker-end="url(#m5)"/></g></svg>
+<figcaption>圖 15.5 — 前一格沒好，後一格就沒辦法試。會傷到硬體的放最後。</figcaption>
+</figure>
+<p>這份筆記是讀一塊真的、很小的板子（ASRock 的 E3C246D4I）的原始碼整理的，<strong>沒有在真的板子上做過</strong>。</p>
+
+<h2 id="s9">15.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>machine 換了，device tree 忘了換</h4><dl><dt>症狀</dt><dd>編得過、開得起來，os-release 也對</dd><dt>後果</dt><dd>kernel 看到的是評估板，多出一堆不存在的裝置</dd><dt>正解</dt><dd>看 <code>/proc/device-tree/model</code>，不要只看 os-release</dd></dl></section>
+<section><h4><code>MACHINEOVERRIDES</code> 加錯邊</h4><dl><dt>症狀</dt><dd>寫了 <code>:learn-board</code>，結果用的是評估板的值</dd><dt>後果</dt><dd>自己的設定全部被蓋掉，沒有警告</dd><dt>正解</dt><dd>借來的加在前面（<code>=.</code>），越後面越優先</dd></dl></section>
+<section><h4>drop-in 的目錄名稱差一個字</h4><dl><dt>症狀</dt><dd>檔案在 image 裡，服務沒有變</dd><dt>後果</dt><dd>systemd 不認得就不理，也不會說</dd><dt>正解</dt><dd>用 <code>systemctl cat 服務</code>，看得到自己那幾行才算</dd></dl></section>
+<section><h4>改了範本，舊的編譯目錄沒有跟著變</h4><dl><dt>症狀</dt><dd>範本多加一個 layer，重編也過了</dd><dt>後果</dt><dd>用的還是第一次抄過來的那一份，新的 layer 不在裡面</dd><dt>正解</dt><dd>刪掉 <code>conf/bblayers.conf</code> 再 <code>setup</code>。<code>build-image.sh</code> 會比對，少了就停下來</dd></dl></section>
+<section><h4>少了板子該給的服務</h4><dl><dt>症狀</dt><dd>開機都正常，做某個動作時才有程式當掉，幾秒後又好了</dd><dt>後果</dt><dd>很難重現，常被當成網路問題</dd><dt>正解</dt><dd>驗收時看 <code>NRestarts</code>，不要只看現在有沒有失敗的服務</dd></dl></section>
+<section><h4>build 目錄還不存在就 <code>. oe-init-build-env</code></h4><dl><dt>症狀</dt><dd><code>The directory build does not exist</code></dd><dt>後果</dt><dd>全新的 clone 才會發生，自己的電腦試不出來</dd><dt>正解</dt><dd>先 <code>mkdir -p</code>，或用會幫你建的 <code>. setup</code></dd></dl></section>
+<section><h4>在自己的電腦上說「別人也編得出來」</h4><dl><dt>症狀</dt><dd>自己的過了，別人的停在找不到檔案</dd><dt>後果</dt><dd>少 commit 的檔案，只有你有</dd><dt>正解</dt><dd>到另一台機器，從 <code>git clone</code> 開始照 README 做</dd></dl></section>
+</div>
+
+<h2 id="s10">15.10 小結與下一步</h2>
+<ul>
+<li>一塊新板子，自己的 layer 只放和別塊不同的地方：名稱、device tree、和開機順序有關的服務。</li>
+<li>能借就借。用 <code>MACHINEOVERRIDES</code> 借評估板的設定，一行就夠，不同的再蓋掉。</li>
+<li>「剛好來得及」不算數。順序要寫出來，讓 systemd 保證。</li>
+<li>編得過、到得了 <code>Ready</code>，還不代表什麼都有。要把每個動作都做一次，才知道少了哪一支服務。</li>
+</ul>
+<p><strong>目前的限制：</strong>板子是假想的，跑在 QEMU 的評估板上，所以 U-Boot 還是評估板的，也沒有試過任何真的硬體。主機的電源沒有接，<code>obmcutil poweron</code> 一定失敗，只是失敗得乾淨。網路的 MAC 位址每次開機都不同，因為沒有地方存。這一章看到一支程式當掉，是從 log 猜出原因的；下一章教怎麼從 core dump 找到出錯的那一行。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把 <code>learn-board.conf</code> 改名成 <code>my-board.conf</code>，還要改哪些地方？</summary><p>範本 <code>local.conf.sample</code> 裡的 <code>MACHINE ??=</code>，還有每一個寫著 <code>:learn-board</code> 的地方。後者漏了不會有錯誤訊息，只是那幾行不再生效，最明顯的是 device tree 的 patch 沒有套上去，編到一半說找不到 dtb。layer 的目錄名稱可以不改。</p></details>
+<details><summary>在 <code>meta-learn</code> 裡同時寫 <code>FOO:evb-ast2600 = "a"</code> 和 <code>FOO:learn-board = "b"</code>，兩塊板子各拿到什麼？</summary><p>評估板拿到 a，它的名單裡沒有 <code>learn-board</code>。這塊板子拿到 b：兩個都在名單裡，後面的贏，和寫的先後無關。</p></details>
+<details><summary>為什麼不直接在 device tree 裡，把溫度感測器的驅動寫成 module 的名稱？</summary><p>device tree 只描述硬體，不管軟體怎麼做。它說「這裡有一顆 <code>poyilee1030,learn-lm75</code>」，誰來管由驅動自己的名單決定。同一份 device tree 也要能給 U-Boot 或別的作業系統讀。</p></details>
+<details><summary>如果真的板子有接電源，<code>phosphor-wait-power-off@.service</code> 照抄這一份會怎樣？</summary><p>它馬上說「電關好了」，其實還沒有。後面的流程會在電還在的時候就再開一次，主機可能沒有真的重新上電，也可能傷到硬體。要改成等 power good 的訊號放掉，而且要有時限。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><span class="off">Step 16 →</span></nav>
+</div>
+</body>
+</html>
