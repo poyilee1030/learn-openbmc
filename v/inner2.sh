@@ -13,5 +13,5 @@ echo '@@BLOCK 12'
 bmc 'rm /usr/lib/systemd/system/phosphor-wait-power-off@.service; systemctl daemon-reload; obmcutil poweron'
 sleep 15
 tools/crash-trace -d ~/openbmc-lab/build/learn-board.debug.tar.zst
-bmc 'journalctl -b -o cat --no-pager | grep -m 1 "terminate called"; coredumpctl list --no-pager | tail -n 1'
+bmc 'journalctl -b -o cat --no-pager -u xyz.openbmc_project.State.Host@0 | grep -E "Failed to exec|terminate"'
 echo "@@EXIT $?"
