@@ -266,7 +266,8 @@ while frame is not None:
         while block.function is None:
             block = block.superblock
         pc = frame.pc() - 1
-        while not ours(sal.symtab) and ours(block.function.symtab) and frame.type() != gdb.INLINE_FRAME and block.start <= pc:
+        standard = frame.type() == gdb.INLINE_FRAME or (frame.name() or "").startswith("std::")
+        while not ours(sal.symtab) and not standard and block.start <= pc:
             sal, near = gdb.find_pc_line(pc), True
             pc = min(pc, sal.pc or pc) - 1
         if ours(sal.symtab):

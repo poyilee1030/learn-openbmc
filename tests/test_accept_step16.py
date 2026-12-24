@@ -28,6 +28,7 @@ FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-
 #   again     修好的也當掉                          stale     修好的把舊的次數寫回去
 #   nosave    之後可以寫入了，也不補存               other     修好的那次開機，有別的程式當掉
 #   hostlog   它的 log 沒有說原因                  hostcheck 沒有核對過它的除錯資訊
+#   hostleft  stack 的殘留裡沒有丟例外的那一行
 #   asked     問失敗的服務時斷線了                  wrong     修好的檔案對了，D-Bus 上的次數不對
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
 BOARD = r"""#!/usr/bin/env python3
@@ -129,6 +130,10 @@ elif tool == "crash-trace":
     if host:
         if bug != "hostline":
             print("例外往外傳的時候碰到 noexcept 才結束的，中間經過的那幾層已經收掉了")
+        print("\nstack 上還沒被蓋掉的，可能是當時經過的地方，從裡到外：")
+        if bug != "hostleft":
+            print("  host_state_manager.cpp:161  phosphor::state::manager::Host::executeTransition(Transition)\n      throw;")
+        print("  host_state_manager.cpp:391  phosphor::state::manager::Host::requestedHostTransition(Transition)\n      {")
         sys.exit(1)
     else:
         print("自己的程式，從當掉的地方往回：")
@@ -182,6 +187,7 @@ RED = {
     "hostold": [BAD[5]],
     "hostsignal": [BAD[5]],
     "hostlog": [BAD[5]],
+    "hostleft": [BAD[5]],
     "hostcheck": [BAD[5]],
     "asked": [BAD[1]],
     "wrong": [GOOD[0]],
