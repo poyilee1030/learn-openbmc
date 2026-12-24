@@ -5,6 +5,8 @@ name: Step 15 build
 #   clean-clone  照 meta-learn-board/README.md 的老方法，一行一行做，看別人從乾淨的 clone 編不編得出來
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。在分支上，只有推了這個檔案的修改才會跑。
+# 改了 meta-learn-board、meta-learn 或 image/learn-board-*.patch 都要重編，做法就是跟著改這個檔案，例如下面這一行。
+# 上一次重編的原因：加上 phosphor-wait-power-off@.service
 # 重編之後，要把 step15.yml 裡的執行編號換成這一次的，不然驗收到的是舊的 image。
 on:
   workflow_dispatch:
