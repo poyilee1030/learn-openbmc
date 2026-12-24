@@ -10,7 +10,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 SRC_URI = "git://github.com/poyilee1030/learn-openbmc.git;protocol=https;nobranch=1;subpath=learn-lm75;destsuffix=${BP} \
            file://80-learn-modprobe.rules \
            "
-SRCREV = "af35223009b5d9abfd613a691c4b61afba24da5e"
+SRCREV = "b740a670edff42016219f1d72ad3a8d1b52630ea"
 PV = "1.0+git"
 
 # 用正在編的那一份 kernel 編。module 和 kernel 一定要同一版，差一點都載入不了

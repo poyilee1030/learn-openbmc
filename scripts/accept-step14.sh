@@ -12,7 +12,7 @@
 # 結束碼：0 = 全部符合，1 = 有任何一項不符合，2 = 用法或環境有問題，130 = 按了 Ctrl+C
 set -u
 
-# 十個溫度。三個在 0.5 度的格子上；其他的不在，看得出往哪邊捨去；頭尾是晶片存得下的上下限
+# 十個溫度。四個在 0.5 度的格子上；其他的不在，看得出往哪邊捨去；頭尾是晶片存得下的上下限
 TEMPS=(-128 -55 -10.3 -0.1 0 0.4 25 42.3 85.7 127.9)
 # 寫進上下限的數字，單位是千分之一度：剛好在兩格中間的一正一負，和超出範圍的一正一負
 LIMITS="80250 -10250 200000 -200000"
@@ -63,7 +63,9 @@ if [ -z "$INSIDE" ]; then
     said=
     ok=0
     for file in learn-lm75.c convert.h; do
-        total=$(perl "$CHECKPATCH" --no-tree -f "$HERE/../learn-lm75/$file" | tee /dev/stderr | grep '^total:')
+        full=$(perl "$CHECKPATCH" --no-tree -f "$HERE/../learn-lm75/$file")
+        echo "$full" >&2
+        total=$(grep '^total:' <<< "$full")
         [[ $total = "total: 0 errors,"* ]] || ok=1
         said+="${said:+；}$file：${total:-沒有結果}"
     done
@@ -163,10 +165,13 @@ case $INSIDE in
         same=$(paste -d' ' "$DIR/built-in" "$DIR/ours" 2> /dev/null | awk 'NF == 2 && $1 == $2' | wc -l)
         row "十個溫度，和內建的相同" "$same 個相同" $ok
         said=$(limits)
-        # 前四個是 temp1_max，後四個是 temp1_max_hyst。先確定對照組是對的，兩邊錯得一樣不算相同
-        [ "$said" = "80500 -10500 125000 -55000 80500 -10500 125000 -55000" ] && [ "$said" = "$(cat "$DIR/limits")" ]
+        theirs=$(cat "$DIR/limits" 2> /dev/null)
+        # 先確定是對的，兩邊錯得一樣不算相同
+        right="80500 -10500 125000 -55000"
+        [ "$said" = "$right $right" ] && [ "$said" = "$theirs" ]
         ok=$?
-        row "寫上下限，和內建的相同" "寫 $LIMITS，讀回 $(cut -d' ' -f1-4 <<< "${said:-沒有}")" $ok
+        [ $ok -eq 0 ] || right="${said:-沒有}，內建的是 ${theirs:-沒有}" # 前四個是 temp1_max，後四個是 temp1_max_hyst
+        row "寫上下限，和內建的相同" "寫 $LIMITS，兩個檔案都讀回 $right" $ok
         # 卸載和載入。拿掉的是驅動，裝置還在，因為它是 device tree 加的
         gone=$(bmc "rmmod learn_lm75 && test ! -e $CHIP/hwmon && echo gone")
         "$HERE/../tools/sensor-path" --sysfs -t 5 >&2
