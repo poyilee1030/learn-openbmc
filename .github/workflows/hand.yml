@@ -1,0 +1,39 @@
+name: hand
+on:
+  push:
+    branches: [step-13-demo]
+    paths: [.github/workflows/hand.yml]
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl device-tree-compiler > /dev/null
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: demo13-${{ github.run_id }}
+          restore-keys: |
+            demo13-
+            sstate-both-learn-
+            sstate-both-partial-
+            sstate-evb-learn-
+            sstate-evb-ast2600-
+            sstate-romulus-
+      - run: |
+          echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
+          scripts/build-image.sh -E ~/bb
+      - if: ${{ !startsWith(steps.cache.outputs.cache-matched-key, 'demo13-') }}
+        uses: actions/cache/save@v4
+        with: {path: /home/runner/bb/sstate, key: "demo13-${{ github.run_id }}"}
+      - shell: bash {0}
+        run: bash demo/hand.sh 2>&1

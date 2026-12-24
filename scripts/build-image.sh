@@ -32,7 +32,7 @@ RECIPE=
 PATCH=
 RESET=()
 while getopts HLED: opt; do
-    [ $NAME = romulus ] || usage # 這幾個選項只能選一個
+    [ "$NAME" = romulus ] || usage # 這幾個選項只能選一個
     case $opt in
         H) NAME=romulus-hello RECIPE=phosphor-state-manager PATCH=hello.patch ;;
         L) NAME=romulus-learn ;;
