@@ -78,6 +78,7 @@ td:first-child code{white-space:nowrap}
 <a class="ch" href="step10.html"><b>Step 10</b><span><strong>一塊板子怎麼告訴 BMC「我是誰」</strong><p>把板子的名稱寫進 EEPROM，BMC 讀到對的名稱，才用那份設定、公布那顆感測器。一個 byte 一個 byte 看 FRU 的格式，再故意改壞，看 BMC 哪裡擋得住、哪裡擋不住。</p></span></a>
 <a class="ch" href="step11.html"><b>Step 11</b><span><strong>讓 Redfish 說出自己那支服務知道的事</strong><p>用一個 patch 替 bmcweb 加欄位，讓開機次數從 D-Bus 走到 Redfish。看答案還沒來時回應為什麼沒有先消失，再把計數器停掉、卡住、換成假的，看整頁各變成什麼樣子。</p></span></a>
 <a class="ch" href="step12.html"><b>Step 12</b><span><strong>從通電到 Ready，每一秒是誰在用</strong><p>把開機切成五段，從 console 的哪一行看出換人了、每一段多久。發現模擬器裡的時鐘走得比外面慢，再用對照實驗找出 Ready 為什麼忽快忽慢。</p></span></a>
+<a class="ch" href="step13.html"><b>Step 13</b><span><strong>硬體的清單有兩份，寫給不同的人看</strong><p>把溫度感測器從 device tree 刪掉，看它從 kernel 消失，再用三種方法加回來。順便查出為什麼型號改對了，溫度還是一次跳 0.5 度：問題在 kernel 的驅動。</p></span></a>
 <p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
 <h2>怎麼讀</h2>
 <ul>
