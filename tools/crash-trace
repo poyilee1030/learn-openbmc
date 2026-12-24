@@ -285,7 +285,6 @@ def gdb_command(root, program, core):
     return [gdb, "-nx", "-q",
             # 函式庫也從 BMC 的那一份拿，不要拿這台電腦的
             "-iex", f"set sysroot {root}",
-            "-iex", f"set debug-file-directory {root}/usr/lib/debug",
             # 編的時候把原始碼的位置改寫成 /usr/src/debug，這裡再指到真的在哪裡
             "-iex", f"set substitute-path /usr/src/debug {root}/usr/src/debug",
             "-iex", "set debuginfod enabled off", "-iex", "set width 0", "-iex", "set print thread-events off",
