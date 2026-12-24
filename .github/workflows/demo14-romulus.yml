@@ -1,0 +1,59 @@
+name: demo14 romulus
+
+# 編兩個 evb-ast2600 的 image：evb-learn 用 kernel 內建的 lm75，evb-learn-lm75 用自己寫的驅動。這裡只編，不開機。
+# 兩個都裝了自己的驅動，只差在 device tree 寫的型號。這個分支第一次編要一個多小時，因為快取只有同一個分支和 main 看得到。
+#
+# 在 main 上只能手動觸發，不會因為合併就自己編起來。在分支上，只有推了這個檔案的修改才會跑。
+# 驗收在 step14.yml。重編之後，要把那裡的兩個執行編號換成這一次的，不然驗收到的是舊的 image。
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/demo14-romulus.yml
+
+permissions: {}
+
+concurrency:
+  group: demo14-romulus-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # 寫明是 bash 才會開 pipefail，不然接了 tee 之後，編譯失敗也會顯示成功
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360 # GitHub 的上限。下面兩次編譯的時限加起來要比它少，不然整個工作被砍掉，快取也存不到
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget \
+            gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+      - name: Let bitbake use user namespaces
+        # 只放行這一份 openbmc 裡的 bitbake 和 devtool，別的程式照樣擋住
+        run: |
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+      - name: Restore shared state
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bb/sstate
+          key: sstate-romulus-${{ github.run_id }}
+          restore-keys: |
+            sstate-romulus-
+            sstate-both-learn-
+      - name: Build
+        run: |
+          echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
+          scripts/build-image.sh -L ~/bb
+          grep -q 200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8 ~/bb/romulus-learn.txt && echo SAME AS STEP 11
