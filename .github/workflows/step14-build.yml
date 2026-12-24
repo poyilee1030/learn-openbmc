@@ -4,6 +4,7 @@ name: Step 14 build
 # 兩個都裝了自己的驅動，只差在 device tree 寫的型號。這個分支第一次編要一個多小時，因為快取只有同一個分支和 main 看得到。
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。在分支上，只有推了這個檔案的修改才會跑。
+# 改了 learn-lm75/ 或 recipe，image 不會自己更新，要再跑一次這個。
 # 驗收在 step14.yml。重編之後，要把那裡的兩個執行編號換成這一次的，不然驗收到的是舊的 image。
 on:
   workflow_dispatch:
