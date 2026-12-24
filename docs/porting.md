@@ -30,11 +30,17 @@
 | 每一條 I2C 上有什麼、位址、有沒有開關（mux） | device tree 的 `&i2cN`。會換的卡和零件交給 entity-manager | 兩條，各一顆晶片 |
 | 板子的身分（FRU）在哪顆 EEPROM | entity-manager 的 JSON 裡的 `Probe`。出廠時要把內容燒進去 | `boot-bmc.sh` 每次開機後替你寫 |
 | 每一支 GPIO 接到哪裡、高電位還是低電位有效 | device tree 的 `gpio-line-names`，名稱照 [OpenBMC 的規則](https://github.com/openbmc/docs/blob/master/designs/device-tree-gpio-naming.md) | 一支都沒有接 |
-| 電源按鈕、電源好了的訊號、重置 | 電源控制的設定，E3C246D4I 是 `x86-power-control` 的 `power-config-host0.json` | 沒有電源控制，所以把等它的服務遮掉 |
+| 電源按鈕、電源好了的訊號、重置 | 電源控制的設定，E3C246D4I 是 `x86-power-control` 的 `power-config-host0.json` | 沒有電源控制。把開機時等它的服務遮掉，再補一支不用等的關機服務，見下面 |
 | 風扇的轉速和 PWM 接到哪裡 | device tree 的風扇節點，加上 [phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control) 的設定 | 沒有風扇 |
 | 電壓接到哪一個 ADC、分壓電阻多大 | device tree 的 `&adc`，換算的比例寫在 entity-manager 的 JSON | 沒有 |
 | LED 接在哪裡 | device tree 的 `gpio-leds`，加上 `led-group-config.json` | 給一份空的 |
 | 和主機之間走 LPC 還是 eSPI，IPMI 用哪個位址 | device tree 的 `&kcsN`、`&vuart`，加上 `obmc-console` 的設定 | 沒有主機 |
+
+### 電源控制最容易漏
+
+OpenBMC 的開關機流程指名要一支 `phosphor-wait-power-off@.service`，卻沒有附，因為怎麼知道電關好了，每塊板子都不同。少了它，編得過，BMC 也會到 Ready，要等到主機第一次開機失敗、流程要先關電再重試，才會出事：`phosphor-host-state-manager` 當掉，Redfish 的 `Systems/system` 有十秒左右回 500。
+
+`learn-board` 補了[一支](../meta-learn-board/recipes-phosphor/state/phosphor-state-manager/phosphor-wait-power-off@.service)，它不等，因為電從來沒有開過。真的板子要在這裡等 power good 的訊號放掉。
 
 ## 不在電路圖上，也要決定的
 

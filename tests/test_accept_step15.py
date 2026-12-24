@@ -23,6 +23,8 @@ STEPS = (1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 #   gone      重新啟動服務，驅動沒有回來              stuck     rmmod 沒有作用
 #   sick      有服務失敗                            down      一直連不上
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
+#   twice     全新的 flash，計數器卻說第二次          badload   服務啟動時載入失敗
+#   unknown   問不到服務什麼時候啟動                 refused   重新啟動服務失敗
 #   stepN     Step N 的驗收有一項不符合             busyN     Step N 的驗收說環境有問題
 #   emptyN    Step N 的驗收什麼都沒印，卻說通過
 BOARD = r"""#!/usr/bin/env python3
@@ -57,7 +59,7 @@ elif tool == "dmesg":
 elif tool == "busctl":
     if bug == "counter":
         sys.exit(1)
-    print("t 1")
+    print("t 2" if bug == "twice" else "t 1")
 elif tool == "systemctl":
     if "--failed" in sys.argv:
         if bug == "sick":
@@ -67,11 +69,13 @@ elif tool == "systemctl":
             print(sys.argv[-1], file=log)
         if bug not in ("gone", "stuck"):
             bind()
+        sys.exit(bug == "refused")
     elif "ExecMainStartTimestampMonotonic" in sys.argv:
-        print(45_500_000)
+        print("" if bug == "unknown" else 45_500_000)
     elif "ExecStartPre" in sys.argv:
         if bug != "noload":
-            print("{ path=/sbin/modprobe ; argv[]=/sbin/modprobe learn-lm75 ; ignore_errors=yes ; start_time=[x] ; stop_time=[y] ; pid=1 ; code=exited ; status=0 }")
+            print("{ path=/sbin/modprobe ; argv[]=/sbin/modprobe learn-lm75 ; ignore_errors=yes ; start_time=[x] ; stop_time=[y] ; pid=1 ; code=exited ; status=" +
+                  ("1 }" if bug == "badload" else "0 }"))
 elif tool == "sensor-path":
     if os.environ.get("BMC_PASSWORD") != "0penBmc":
         sys.exit(2)
@@ -121,12 +125,16 @@ RED = {
     "ports": ["只有板子上有的"],
     "buses": ["只有板子上有的"],
     "counter": ["開機計數器"],
+    "twice": ["開機計數器"],
     "driver": ["自己的驅動，溫度走到 Redfish", "驅動比服務早", "重新啟動服務，驅動就回來"],
     "sensor": ["自己的驅動，溫度走到 Redfish", "重新啟動服務，驅動就回來"],
     "late": ["驅動比服務早"],
     "noload": ["驅動比服務早"],
+    "badload": ["驅動比服務早"],
+    "unknown": ["驅動比服務早"],
     "gone": ["重新啟動服務，驅動就回來"],
     "stuck": ["重新啟動服務，驅動就回來"],
+    "refused": ["重新啟動服務，驅動就回來"],
     "sick": ["這次開機順利"],
     "leftover": ["這次開機順利"],
 }
@@ -227,6 +235,8 @@ class AcceptStep15(unittest.TestCase):
         run = Run(images=("", "-lm75", "-tmp105"))
         self.assertEqual((run.code, run.boots), (2, []))
         self.assertIn("learn-board-no-lm75.static.mtd", run.err)
+        run = Run("", "-s", "8 14", "my-qemu", "images", images=("",))
+        self.assertEqual((run.code, run.boots), (2, []))
         # 用不到的不用有
         self.assertEqual(Run("", "-s", "8", "my-qemu", "images", images=("",)).code, 0)
 

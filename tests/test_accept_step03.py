@@ -122,6 +122,7 @@ class AcceptStep03(unittest.TestCase):
     def test_first_answer_must_come(self):
         self.assertEqual(self.accept(["- - off 2"] * 40, args=("-s", "2", "-w", "2", "qemu", "image")), 1, self.out)
         self.assertRegex(self.out, r"\| 剛到 Ready \|.*❌")
+        self.assertNotIn("才問得到", self.out)  # 等完還是問不到，不能說問到了
 
     def test_waiting_does_not_hide_a_mismatch(self):
         self.rejected("剛到 Ready", answers=(QUIESCED, OFF, MOVING, OFF))

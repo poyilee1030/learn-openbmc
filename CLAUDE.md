@@ -79,6 +79,11 @@ make -C learn-lm75                                   # 用這台電腦的 kernel
 scripts/build-image.sh -D learn-lm75 DIR             # 用自己的驅動的 evb-ast2600
 python3 tests/test_accept_step14.py                  # Step 14 驗收腳本自己的測試，約十秒
 scripts/accept-step14.sh qemu-system-arm LEARN LEARN_LM75   # Step 14 驗收，約十分鐘，兩個 image 是 -E、-D learn-lm75 編的
+scripts/build-image.sh -B DIR                        # 自己的 machine learn-board。接著加 -D lm75、no-lm75、tmp105 是 Step 13、14 要對照的
+python3 tests/test_learn_board.py                    # Step 15 的 layer：名稱、範本、device tree，不用 bitbake，不到一秒
+python3 tests/test_accept_step15.py                  # Step 15 驗收腳本自己的測試，約十秒
+scripts/accept-step15.sh -s 15 qemu-system-arm DIR   # 只看 learn-board 自己的，約三分鐘。不給 -s 會把前面每一步的驗收都跑一次，約兩個半小時
+BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒有 -M 的驗收（Step 1、3、4）換一塊板子
 ```
 
 ## 慣例
@@ -102,6 +107,11 @@ scripts/accept-step14.sh qemu-system-arm LEARN LEARN_LM75   # Step 14 驗收，�
 - 自己的東西放 `meta-learn`，不改 openbmc 的 layer。拿掉這個 layer，image 要和 Step 6 的每個 byte 都相同。
 - `meta-learn` 兩個 machine 共用。只給 `evb-ast2600` 的都要加 `:evb-ast2600`。`accept-step07.sh` 會拆開 Romulus 的 image，只准多出名單上的檔案，加了新的要一起改名單。
 - `evb-ast2600` 的 image 要用自己的私鑰簽，放在編譯目錄的 `signing/`。不要 commit，也不要放進 artifact。
+- 只有 `learn-board` 才有的東西放 `meta-learn-board`，每一行都要加 `:learn-board`。`meta-learn` 裡寫給 `:evb-ast2600` 的它也會套用，因為 `MACHINEOVERRIDES` 裡有那個名稱。
+- 改了 `meta-learn-board/`，要先重跑 `step15-build.yml`，再把 `step15.yml` 裡兩處的執行編號換掉，不然驗收到的是舊的 image。
+- 新的驗收腳本不要寫死 Romulus。QEMU 的 machine 看 `BMC_MACHINE`，機殼的名稱、韌體歸誰管都用問的，做法見 `accept-step04.sh`。
+- 服務自己當掉又好了，`--failed` 看不出來。看 `systemctl show -p NRestarts 服務`。
+- 沒有 LED 和電源控制的板子，要自己補 `phosphor-wait-power-off@.service`，不然主機開機失敗時，`phosphor-host-state-manager` 會當掉。
 - BMC 到不了 `Ready` 時，先看 `systemctl list-jobs` 裡狀態是 `running` 的。等不到東西的服務不會出現在 `--failed`，也不會有 log。
 - 比溫度時用往下捨去到那一格的值，不要用「差不到一度」。`evb-learn` 是 0.5 度一格。一格多大看晶片設成幾 bit，不能只看型號：kernel 6.18.68 的 lm75 驅動認得 12 bit 的型號，卻沒有把設定寫進晶片，要再寫一次 hwmon 的 `update_interval`（220 是 12 bit）才會變成 0.0625 度。
 - 測「kernel 沒有這個 I2C 裝置」時要加 `-e none`，不然 dbus-sensors 會照 JSON 自己加回來。看 `/sys/bus/i2c/devices/8-004d` 裡有沒有 `of_node`，就知道是不是 device tree 加的。沒有的話，dbus-sensors 每次啟動都會拿掉重加，手動寫進晶片的設定也跟著不見。
@@ -119,7 +129,7 @@ scripts/accept-step14.sh qemu-system-arm LEARN LEARN_LM75   # Step 14 驗收，�
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。
 - 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 30 秒。BMC 還沒看完時，看起來也像沒有。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml` 和 `step14-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml` 到 `step15-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
 - 改 bmcweb 的 patch：在 `scripts/test-bmcweb.sh` 的目錄裡改，再跑一次測試，它不會蓋掉你改的。過了就 `git commit --amend`，用 `git format-patch -1` 換掉 `meta-learn` 裡的那一份。要留著 `Upstream-Status:` 那一行。
 - Redfish 自訂的欄位放在 `Oem.poyilee1030_github_io`，不碰 `Oem.OpenBmc`。名稱、`@odata.type`、JSON schema 和 CSDL 要一起改，`tests/test_meta_learn.py` 會比。
 - bmcweb 的 callback 一律把 `asyncResp` 複製進去（`std::bind_front` 或 `[asyncResp]`），不能寫 `[&asyncResp]`：編得過，沒有警告，D-Bus 回答時才當掉。
