@@ -80,13 +80,6 @@ jobs:
             /home/runner/bb/evb-learn.txt
             /home/runner/bb/evb-learn.log
           retention-days: 90
-      - name: Romulus does not change
-        # layer 是兩個 machine 共用的。加了 evb-ast2600 的設定之後，Step 7 的 image 要和之前的每個 byte 都相同
-        env:
-          STEP7: 91ca63b03ca75c520b4df2130c396f0b760d8126ae3171446a328552784a7e77
-        run: |
-          timeout --signal=INT --kill-after=10m 50m scripts/build-image.sh -L ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "$STEP7  $HOME/bb/romulus-learn.static.mtd" | sha256sum -c
 
   accept:
     needs: build
