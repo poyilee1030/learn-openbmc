@@ -249,6 +249,8 @@ class SensorPath(unittest.TestCase):
                 self.assertNotIn("和改之前相同", self.out)  # 42.25 到 42.0625 不到 0.5 度，也是有變
                 self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
         self.assertEqual(self.ask("--step", 0.0625), 0, self.out + self.err)  # 只讀的時候也一樣
+        self.assertEqual(self.ask("--step", 0.0625, 127.99), 0, self.out + self.err)
+        self.assertIn("和改之前相同", self.out)
 
     def test_only_the_kernel(self):
         # entity-manager 不認得板子的時候，D-Bus 和 Redfish 上本來就沒有，不能因此算問不到
