@@ -48,7 +48,7 @@ esac
 #   no-schema    沒有 JSON schema                 other-schema 拿出來的是別的 schema
 #   no-metadata  $metadata 裡沒有                 no-property  schema 裡沒有 BootCount
 #   down         Redfish 連不上
-#   board2、3    沒有不對，只是重開機之後問到第 2、3 次，板子才出現，Links 多一項
+#   board2、3、5 沒有不對，只是重開機之後問到第 2、3、5 次，板子才出現，Links 多一項
 #   restless     Links 每次都不同
 BMC = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -219,7 +219,7 @@ class AcceptStep11(unittest.TestCase):
 
     def test_page_that_still_changes_by_itself(self):
         # 重開機後才出現的東西，不能算到停掉計數器頭上（在 evb-ast2600 上發生過）
-        for bug in ("board2", "board3"):
+        for bug in ("board2", "board3", "board5"):
             with self.subTest(bug=bug):
                 self.assertEqual(self.accept(bug=bug), 0, self.out + self.err)
         self.assertEqual(self.rejected("restless"), [STOPPED])
