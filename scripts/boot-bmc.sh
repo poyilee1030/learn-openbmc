@@ -30,7 +30,7 @@ set -u
 
 PASSWORD=0penBmc
 QEMU=qemu-system-arm
-MACHINE=romulus-bmc
+MACHINE=${BMC_MACHINE:-romulus-bmc}
 FRU=
 LIMIT=300
 KEEP=
