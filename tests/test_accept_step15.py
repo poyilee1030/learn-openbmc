@@ -26,6 +26,7 @@ STEPS = (1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 #   twice     全新的 flash，計數器卻說第二次          badload   服務啟動時載入失敗
 #   unknown   問不到服務什麼時候啟動                 refused   重新啟動服務失敗
 #   crash     沒有關電的那支服務，管主機狀態的當掉     shaky     那支服務在，管主機狀態的還是當掉過
+#   idle      沒有當掉，可是根本沒走到關電那一步
 #   stepN     Step N 的驗收有一項不符合             busyN     Step N 的驗收說環境有問題
 #   emptyN    Step N 的驗收什麼都沒印，卻說通過
 BOARD = r"""#!/usr/bin/env python3
@@ -76,7 +77,7 @@ elif tool == "systemctl":
     elif "ExecMainStartTimestampMonotonic" in sys.argv:
         print("" if bug == "unknown" else 45_500_000)
     elif "ExecMainExitTimestampMonotonic" in sys.argv:
-        print(90_000_000 if (here / "on").exists() and bug != "crash" else 0)
+        print(90_000_000 if (here / "on").exists() and bug not in ("crash", "idle") else 0)
     elif "NRestarts" in sys.argv:
         print(int((here / "on").exists() and bug in ("crash", "shaky")))
     elif "ExecStartPre" in sys.argv:
@@ -143,6 +144,7 @@ RED = {
     "stuck": ["重新啟動服務，驅動就回來"],
     "refused": ["重新啟動服務，驅動就回來"],
     "crash": ["主機開機失敗，程式沒有當掉"],
+    "idle": ["主機開機失敗，程式沒有當掉"],
     "shaky": ["主機開機失敗，程式沒有當掉"],
     "sick": ["這次開機順利"],
     "leftover": ["這次開機順利"],

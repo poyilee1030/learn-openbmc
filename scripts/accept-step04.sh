@@ -75,7 +75,7 @@ settle() { # 執行工具，直到每個欄位都問得到：daemon 啟動後還
 # 1. 追蹤表的每一列：兩邊的值相等，而且 bmcweb 真的問過那裡。
 # 用 entity-manager 的板子，機殼要到 Ready 之後幾秒才有，所以問不到的話等一下。值不同的不等
 settle
-[ $RESULT -eq 0 ] && [ "$SAME" -ge 5 ]
+[ "$RESULT" -eq 0 ] && [ "$SAME" -ge 5 ]
 ok=$?
 [ $ok -eq 0 ] || echo "$SAID" >&2
 row "追蹤表" "$SAME 個欄位相符，結束碼 $RESULT" $ok
@@ -152,8 +152,8 @@ Network Managers/bmc/EthernetInterfaces/eth0 404 EthernetInterfaces.MACAddress
 $UPDATER UpdateService/FirmwareInventory/$FIRMWARE 404 FirmwareInventory.Version
 END
 echo
-[ $RESULT -eq 0 ] || echo "$SAID" >&2
-row "全部啟動回來" "$SAME 個欄位相符，結束碼 $RESULT" $RESULT
+[ "$RESULT" -eq 0 ] || echo "$SAID" >&2
+row "全部啟動回來" "$SAME 個欄位相符，結束碼 $RESULT" "$RESULT"
 
 # 5. 讓機殼通電，錄下它的 signal。Romulus 在 QEMU 裡會失敗，然後自己關掉，見 Step 3。
 # 結局不寫死，只要求錄到「正在開」
