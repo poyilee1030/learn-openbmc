@@ -1,0 +1,21 @@
+name: demo15 x2
+on:
+  push:
+    branches: [step-15-demo]
+    paths: [.github/workflows/demo15-x2.yml]
+permissions: {}
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {copy: [1, 2]}}
+    env: {BMC_MACHINE: ast2600-evb}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: evb-driver, run-id: "51603935178", github-token: "${{ github.token }}", path: new}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sshpass qemu-system-arm ipmitool curl > /dev/null
+          scripts/boot-bmc.sh -q /usr/bin/qemu-system-arm new/evb-learn-lm75.static.mtd -- bash demo/five.sh
