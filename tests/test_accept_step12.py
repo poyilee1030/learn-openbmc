@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   no-kernel   console 少了 kernel 那一行       late-systemd  systemd 的前兩行沒有出現
 #   login       說的登入提示晚 1.5 秒           early-ready   說 Ready 的時候，BMC 其實還沒到
 #   late-ready  Ready 之後 20 秒才問到          no-boot       沒開起來
-#   busy-port   環境有問題
+#   busy-port   環境有問題                    still-slow    第二次開機沒有比較快
 BOOT = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys, time
 from pathlib import Path
@@ -38,8 +38,9 @@ if bug == "busy-port":
 if bug == "no-boot":
     sys.exit(1)
 image = Path(sys.argv[sys.argv.index("--") - 1])
-if "-k" in sys.argv: # flash 會留著：第二次開機時，金鑰已經在裡面
-    os.environ["FAKE_KEYS"] = "old" if image.read_text() == "used" else "new"
+if "-k" in sys.argv: # flash 會留著：第二次開機比較快
+    if image.read_text() == "used" and bug != "still-slow":
+        os.environ["FAKE_EARLY"] = "10"
     image.write_text("used")
 log = Path(os.environ["FAKE_LOG"]).read_bytes()
 start = time.time() - 70
@@ -58,15 +59,12 @@ print("multi-user: 51.6 秒", flush=True)
 sys.exit(1 if subprocess.run(sys.argv[sys.argv.index("--") + 1:]).returncode else 0)
 """
 
-# 假的 tools/bmc-analyze，三行是真的 systemd-analyze 印的樣子。金鑰要是產生過，那支服務就只是看一眼
+# 假的 tools/bmc-analyze，每一行是真的 systemd-analyze 印的樣子
 ANALYZE = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/analyze"
 [ "$FAKE_ANALYZE" != empty ] || exit 0
 [ "$FAKE_ANALYZE" != fail ] || exit 1
-key="1min 1.057s"
-[ "$FAKE_KEYS" != old ] || key="251ms"
-[ "$FAKE_ANALYZE" != again ] || key="29.057s"
-echo "$key dropbearkey.service"
+echo "1min 1.057s dropbearkey.service"
 echo "17.676s xyz.openbmc_project.User.Manager.service"
 echo " 9.986s dev-mtdblock4.device"
 echo "  14ms sys-kernel-tracing.mount"
@@ -111,7 +109,7 @@ class AcceptStep12(unittest.TestCase):
         # 每一段的範圍也要印，之後每一步拿來對照
         for name in ("通電", "SPL", "U-Boot", "kernel", "initramfs", "systemd"):
             self.assertRegex(self.out, rf"(?m)^\| {name} \| \d+\.\d\d 到 \d+\.\d\d \|")
-        self.assertIn("dropbearkey.service", self.out)
+        self.assertRegex(self.out, r"(?m)^\| `dropbearkey.service` \| 61\.1 \| 61\.1 \| 61\.1 \|")
         self.assertRegex(self.out, r"(?m)^CPU: ")
 
     def test_boots(self):
@@ -160,9 +158,9 @@ class AcceptStep12(unittest.TestCase):
                 self.assertEqual(self.accept(FAKE_ANALYZE=how), 1)
                 self.assertIn("❌", self.row("最慢的服務"))
 
-    def test_keys_made_again(self):
-        self.assertEqual(self.accept(FAKE_ANALYZE="again"), 1)
-        self.assert_only("SSH 金鑰只產生一次")
+    def test_second_boot_that_is_not_faster(self):
+        self.assertEqual(self.accept(bug="3:still-slow"), 1)
+        self.assert_only("同一份 flash 再開一次比較快")
 
     def test_boot_that_fails(self):
         for which in ("1", "3"):

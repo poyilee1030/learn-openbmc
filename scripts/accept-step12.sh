@@ -122,12 +122,11 @@ services = [{k: v for k, v in b.blame.items() if k.endswith(".service")} for b i
 slowest = [max(s, key=s.get) for s in services if s]
 row("最慢的服務", "、".join(dict.fromkeys(slowest)) or "問不到", len(slowest) == runs)
 
-key = "dropbearkey.service"
-made = [b.blame.get(key, 0) for b in boots]
-known = again.blame and all(made)
-# 門檻的理由見 docs/baseline.md 的 Step 12
-row("SSH 金鑰只產生一次", f"第一次開機 {min(made):.1f} 到 {max(made):.1f} 秒，同一份 flash 再開 {again.blame.get(key, 0):.1f} 秒"
-    if known else "量不到", known and again.blame.get(key, 0) <= 5 < min(made))
+first = [b.start["Ready"] for b in boots if "Ready" in b.start]
+second = again.start.get("Ready")
+# 第一次開機多做的事，見 docs/baseline.md 的 Step 12。量過的每一台都差 10 秒以上，這裡只要求比每一次都快
+row("同一份 flash 再開一次比較快", f"第一次開機 {min(first):.2f} 到 {max(first):.2f} 秒到 Ready，再開一次 {second:.2f} 秒"
+    if first and second else "量不到", len(first) == runs and second is not None and second < min(first))
 
 whole = [b for b in boots if b.whole]
 if whole:

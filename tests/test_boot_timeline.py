@@ -36,12 +36,13 @@ for _ in range(5):
     print(f"{now:.2f} 9.04", flush=True)
     time.sleep(0.05)
 print("UserspaceTimestampMonotonic=6115000")
+early = int(os.environ.get("FAKE_EARLY", 0)) # Ready 早幾秒，accept-step12.sh 的測試用
 if os.environ.get("FAKE_NOT_READY") == "all":
     print("ActiveEnterTimestampMonotonic=0")
 else:
-    print("ActiveEnterTimestampMonotonic=51647000")
+    print(f"ActiveEnterTimestampMonotonic={51647000 - early * 1000000}")
 if not os.environ.get("FAKE_NOT_READY"):
-    print("[   51.903941] evb-ast2600 phosphor-bmc-state-manager[370]: BMC_READY")
+    print(f"[   {51.903941 - early:.6f}] evb-ast2600 phosphor-bmc-state-manager[370]: BMC_READY")
     print("[   99.000000] evb-ast2600 phosphor-bmc-state-manager[370]: Setting the BMCState field to BMC_READY")
 '''
 
