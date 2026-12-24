@@ -1,12 +1,12 @@
-name: demo16 psm
-on: {push: {branches: [step-16-demo], paths: [.github/workflows/demo16-psm.yml]}}
+name: demo16 none
+on: {push: {branches: [step-16-demo], paths: [.github/workflows/demo16-none.yml]}}
 permissions: {}
 jobs:
-  psm:
+  none:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {qemu: [ubuntu]}}
+    strategy: {fail-fast: false, matrix: {qemu: [jenkins, ubuntu]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
@@ -20,7 +20,7 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass libfdt1 gdb-multiarch zstd > /dev/null
           cd repo; Q=/usr/bin/qemu-system-arm
           if [ ${{ matrix.qemu }} = jenkins ]; then wget -nv -P .. https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x ../qemu-system-arm; Q=../qemu-system-arm; fi
-          scripts/boot-bmc.sh -M ast2600-evb -q $Q ~/openbmc-lab/build/learn-board.static.mtd -- bash ../demo/v/psm.sh 2>&1 | sed 's/^/@V /'
-# 2
-# 3
-# 4
+          scripts/boot-bmc.sh -M ast2600-evb -q $Q ~/openbmc-lab/build/learn-board-crash.static.mtd -- bash ../demo/v/none.sh 2>&1 | sed 's/^/@V /'
+
+
+
