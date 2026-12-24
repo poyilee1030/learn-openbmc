@@ -121,10 +121,28 @@ td:first-child code{white-space:nowrap}
 tools/fru -o ~/openbmc-lab/board.bin
 od -A d -t x1z -v ~/openbmc-lab/board.bin | head -n 9
 tools/fru ~/openbmc-lab/board.bin</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>0000000 01 00 00 01 09 00 00 f5 01 08 19 e0 9e f8 cd 6c  &gt;...............l&lt; <b class="n">1</b>
+0000016 65 61 72 6e 2d 6f 70 65 6e 62 6d 63 d0 51 45 4d  &gt;earn-openbmc.QEM&lt; <b class="n">2</b>
+0000032 55 20 4c 65 61 72 6e 20 42 6f 61 72 64 c5 42 30  &gt;U Learn Board.B0&lt;
+0000048 30 30 31 cb 4c 45 41 52 4e 2d 42 4f 41 52 44 c0  &gt;001.LEARN-BOARD.&lt;
+0000064 c1 00 00 00 00 00 00 3b 01 08 19 cd 6c 65 61 72  &gt;.......;....lear&lt;
+0000080 6e 2d 6f 70 65 6e 62 6d 63 d1 51 45 4d 55 20 4c  &gt;n-openbmc.QEMU L&lt;
+0000096 65 61 72 6e 20 53 65 72 76 65 72 cc 4c 45 41 52  &gt;earn Server.LEAR&lt;
+0000112 4e 2d 53 45 52 56 45 52 c2 76 31 c5 53 30 30 30  &gt;N-SERVER.v1.S000&lt;
+0000128 31 c0 c0 c1 00 00 00 77 00 00 00 00 00 00 00 00  &gt;1......w........&lt;
+BOARD_MANUFACTURE_DATE  20261224T000000Z <b class="n">3</b>
+BOARD_MANUFACTURER      learn-openbmc
+BOARD_PRODUCT_NAME      QEMU Learn Board
+BOARD_SERIAL_NUMBER     B0001
+BOARD_PART_NUMBER       LEARN-BOARD
+PRODUCT_MANUFACTURER    learn-openbmc
+PRODUCT_PRODUCT_NAME    QEMU Learn Server
+PRODUCT_PART_NUMBER     LEARN-SERVER
+PRODUCT_VERSION         v1
+PRODUCT_SERIAL_NUMBER   S0001</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>最前面 8 個 byte 是目錄：版本 1，後面依序說每一區從哪裡開始。這裡的 <code>01</code> 和 <code>09</code> 是「第 1 個」和「第 9 個 8 byte」，也就是第 8 和第 72 個 byte。</span></li>
-<li><b class="n">2</b><span>右邊看得到文字，每一段文字前面都有一個奇怪的字，那是長度，下面會說。</span></li>
+<li><b class="n">2</b><span>右邊看得到文字，每一段前面都多了一個點。那個 byte 不是文字，是長度，下面會說。</span></li>
 <li><b class="n">3</b><span>同一個檔案，用同一支工具讀回來。欄位的名稱和 BMC 放在 D-Bus 上的相同。</span></li>
 </ol>
 <figure class="fig">
@@ -292,13 +310,13 @@ tools/fru ~/openbmc-lab/board.bin</pre></div>
 <tbody>
 <tr><td>位置和長度都用 8 byte 當單位</td><td>一個 byte 就能指到 2040，代價是每一區都要補 0 到 8 的倍數</td></tr>
 <tr><td>一個欄位先寫一個 byte，再寫內容</td><td>最高的 2 個 bit 是編碼，<code>11</code> 是 ASCII；剩下 6 個 bit 是長度，最多 63。<code>0xD0</code> 就是「ASCII，16 個字」</td></tr>
-<tr><td>沒有值也要佔一個位置</td><td>寫 <code>0xC0</code>，長度 0。省掉的話，後面的欄位全部往前移一格，序號會變成料號</td></tr>
+<tr><td>沒有值也要佔一個位置</td><td>寫 <code>0xC0</code>，長度 0。省掉的話，後面的欄位全部往前移一格，料號會被當成序號</td></tr>
 <tr><td><code>0xC1</code> 是「沒有欄位了」</td><td class="warn">它本來的意思是「ASCII，1 個字」，所以一個字的欄位寫不進去</td></tr>
 <tr><td>checksum 補在最後</td><td>讓那一區全部加起來，最低的 8 個 bit 是 0</td></tr>
 </tbody></table>
 <h3>一個字的欄位，為什麼不能寫</h3>
 <div class="cmd"><pre>tools/fru -o /tmp/version1.bin PRODUCT_VERSION=1</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>PRODUCT_VERSION 不能只有一個字：長度 1 的欄位和「沒有欄位了」是同一個 byte</pre></div>
 <p>試做這一章時真的寫過版本 <code>1</code>。每個 checksum 都對，但讀的人看到 <code>0xC1</code> 就停了，後面的序號全部不見。fru-device 也讀不到，只在 log 裡抱怨一句。所以工具在寫的時候就擋下來：</p>
 <figure class="code"><div class="cap"><code>tools/fru:75–86</code> — 一個欄位怎麼變成 byte，和四種寫不進去的內容</div><pre data-src="tools/fru" data-a="75" data-b="86"><span class="l" data-n="75">def encode(name, value):</span><span class="l" data-n="76">    """一個欄位：先一個 byte 說編碼（最高 2 個 bit）和長度（6 個 bit），再來是內容"""</span><span class="l" data-n="77">    if not re.fullmatch(r"[ -~]*", value):</span><span class="l" data-n="78">        raise Mistake(f"{name} 只能用 ASCII 的文字：{value!r}")</span><span class="l" data-n="79">    if value != value.rstrip():</span><span class="l" data-n="80">        raise Mistake(f"{name} 的結尾不能是空白，BMC 會把它拿掉")</span><span class="l hl" data-n="81">    if len(value) == 1:</span><span class="l" data-n="82">        <span class="c"># 0b11 是 ASCII，加上長度 1 就是 0xC1，剛好是結束的記號</span></span><span class="l" data-n="83">        raise Mistake(f"{name} 不能只有一個字：長度 1 的欄位和「沒有欄位了」是同一個 byte")</span><span class="l" data-n="84">    if len(value) &gt; 63:</span><span class="l" data-n="85">        raise Mistake(f"{name} 最長 63 個字，現在是 {len(value)} 個")</span><span class="l" data-n="86">    return bytes([0b11 &lt;&lt; 6 | len(value)]) + value.encode("ascii")</span></pre></figure>
 <figure class="code"><div class="cap"><code>tools/fru:67–69</code> — 全部的 checksum 都用這一行</div><pre data-src="tools/fru" data-a="67" data-b="69"><span class="l" data-n="67">def checksum(data):</span><span class="l" data-n="68">    """補上它之後，全部加起來剛好是 256 的倍數"""</span><span class="l" data-n="69">    return -sum(data) &amp; 0xFF</span></pre></figure>
@@ -317,11 +335,18 @@ tools/fru ~/openbmc-lab/board.bin</pre></div>
 <h2 id="s3">10.3 寫進 EEPROM，板子就出現了</h2>
 <h3>先跑一次：從一塊沒有身分的板子開始</h3>
 <ul>
-<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51466132006">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 9 的那一份，跳過下面第一塊指令。</li>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51468398636">這一章用的那次執行</a>，下載最下面的 <code>evb-learn</code>，解壓縮到 <code>~/openbmc-lab/build/</code>，蓋掉 Step 9 的那一份，跳過下面第一塊指令。</li>
 <li><strong>自己編：</strong>Step 9 編過的話，只有 entity-manager 和打包要重做。</li>
 </ul>
 <div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build</pre></div>
-<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上）</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">最後的輸出（在 GitHub 的機器上）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V45 96-Core Processor，4 核心
+時間: 43 分鐘
+磁碟: 最多比開始前多用了 16 GB
+沿用的快取: 2983 項，總共需要 3382 項
+image: ~/openbmc-lab/build/evb-learn.static.mtd
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643</pre></div>
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
 scripts/boot-bmc.sh -M ast2600-evb -e none \
   ~/openbmc-lab/build/evb-learn.static.mtd -- bash</pre></div>
@@ -337,20 +362,37 @@ look() {
 }
 look
 bmc 'cat /sys/bus/i2c/devices/8-004d/hwmon/hwmon*/temp1_input'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Redfish 的感測器：404
+0</pre></div>
 <p>D-Bus 上沒有 FRU，Redfish 說沒有這顆感測器。但最後一行看得到，<strong class="kw">晶片在，kernel 也讀得到溫度，只是 OpenBMC 不知道這塊板子上有它。</strong></p>
 <h3>寫進去</h3>
 <div class="cmd in"><pre>burn() {
   bmc busctl call xyz.openbmc_project.FruDevice \
     /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager \
     WriteFru qyay 7 80 $(stat -c %s $1) $(od -An -v -tu1 $1)
-  sleep 5
+  sleep 10
 }
 burn ~/openbmc-lab/board.bin
 look
 bmc busctl introspect xyz.openbmc_project.FruDevice \
   /xyz/openbmc_project/FruDevice/QEMU_Learn_Board | grep property</pre></div>
-<div class="out"><span class="cap">輸出（節錄：少了幾個空白）</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出（節錄：少了幾個空白）</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board <b class="n">1</b>
+Redfish 的感測器：200 <b class="n">2</b>
+.ADDRESS  property  u  80  emits-change <b class="n">3</b>
+.BOARD_LANGUAGE_CODE  property  s  "25"  emits-change
+.BOARD_MANUFACTURER  property  s  "learn-openbmc"  emits-change writable
+.BOARD_MANUFACTURE_DATE  property  s  "20261224T000000Z"  emits-change <b class="n">4</b>
+.BOARD_PART_NUMBER  property  s  "LEARN-BOARD"  emits-change writable
+.BOARD_PRODUCT_NAME  property  s  "QEMU Learn Board"  emits-change writable
+.BOARD_SERIAL_NUMBER  property  s  "B0001"  emits-change writable
+.BUS  property  u  7  emits-change
+.Common_Format_Version  property  s  "1"  emits-change
+.PRODUCT_LANGUAGE_CODE  property  s  "25"  emits-change
+.PRODUCT_MANUFACTURER  property  s  "learn-openbmc"  emits-change writable
+.PRODUCT_PART_NUMBER  property  s  "LEARN-SERVER"  emits-change writable
+.PRODUCT_PRODUCT_NAME  property  s  "QEMU Learn Server" emits-change writable
+.PRODUCT_SERIAL_NUMBER  property  s  "S0001"  emits-change writable
+.PRODUCT_VERSION  property  s  "v1"  emits-change writable</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>物件的名稱用的是 BOARD 的產品名稱，空白換成底線。沒寫的話才用 PRODUCT 的。</span></li>
 <li><b class="n">2</b><span>感測器出現了，沒有重新開機，也沒有重新啟動任何服務。</span></li>
@@ -363,7 +405,12 @@ bmc busctl introspect xyz.openbmc_project.FruDevice \
 bmc "cat $E/name; ls -l $E/eeprom; readlink $E/driver"
 bmc "dd if=$E/eeprom bs=256 count=1" 2&gt; /dev/null | cmp - ~/openbmc-lab/board.bin &amp;&amp; echo 和寫進去的相同
 bmc "cat $E/eeprom | wc -c"</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>24c08
+-rw-------    1 root     root          1024 Dec 24 00:14 /sys/bus/i2c/devices/7-0050/eeprom
+../../../../../../../../bus/i2c/drivers/at24
+和寫進去的相同
+cat: read error: Connection timed out
+0</pre></div>
 <table class="nw">
 <thead><tr><th>誰</th><th>負責什麼</th></tr></thead>
 <tbody>
@@ -383,7 +430,11 @@ look
 bmc busctl get-property xyz.openbmc_project.EntityManager \
   /xyz/openbmc_project/inventory/system/board/QEMU_Board \
   xyz.openbmc_project.Association.Definitions Associations</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/xyz/openbmc_project/FruDevice/Other_Board <b class="n">1</b>
+Redfish 的感測器：404
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200 <b class="n">2</b>
+a(sss) 1 "probing" "probed_by" "/xyz/openbmc_project/FruDevice/QEMU_Learn_Board" <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>FRU 讀得到，格式也對，只是名稱不是我們的。感測器就不見了。</span></li>
 <li><b class="n">2</b><span>換回來，幾秒後又有了。</span></li>
@@ -417,7 +468,14 @@ configure 's/Board\$/Board/'
 look
 configure ''
 look</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：404
+  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board'})",
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：200
+  "Probe": "xyz.openbmc_project.FruDevice({'BOARD_PRODUCT_NAME': '^QEMU Learn Board$'})",
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board_2
+Redfish 的感測器：404</pre></div>
 <p>比對用的是 C++ 的 <code>std::regex_search</code>，名稱裡<strong class="kw">有一段符合就算</strong>。少了 <code>$</code>，下一代的「QEMU Learn Board 2」也會用上第一代的設定。溫度讀得到，看起來一切正常，只是門檻和位址可能都不對。這種錯比「讀不到」難發現。</p>
 <p><code>configure</code> 裡刪 <code>system.json</code> 的那一行見 <a href="step08.html">Step 8</a>：entity-manager 會先用上次存的結果，不刪的話，改了設定檔也沒有作用。換 EEPROM 的內容則不用刪，它每次都會重新比。</p>
 <h3>為什麼用 FRU 認板子，不用 TRUE</h3>
@@ -429,7 +487,7 @@ look</pre></div>
 <tr><td>找錯的時候</td><td>D-Bus 上看得到讀到了什麼名稱，和條件一比就知道。<code>TRUE</code> 不會錯，但也什麼都沒檢查</td></tr>
 <tr><td>代價</td><td class="warn">EEPROM 沒燒、燒錯或壞掉，感測器就全部不見。工廠多一個一定要做、一定要檢查的步驟</td></tr>
 </tbody></table>
-<div class="ask"><h4>面試怎麼答</h4>
+<div class="ask"><h4>用自己的話說一次</h4>
 <p class="q">同一份 OpenBMC 韌體怎麼支援好幾種板子？</p>
 <p>每塊板子的 EEPROM 裡有 IPMI 格式的 FRU 資料，寫著廠牌、名稱、料號。fru-device 開機時掃過每條 I2C bus，把讀到的欄位放上 D-Bus。entity-manager 的每份設定都有一個 <code>Probe</code>，拿它和那些欄位比，符合的才公布底下的感測器，dbus-sensors 看到描述才去讀。所以多支援一種板子，是多一份 JSON，不用改程式。要小心的是比對用 regular expression，只要有一段符合就算，名稱前後要加 <code>^</code> 和 <code>$</code>。</p></div>
 
@@ -439,7 +497,7 @@ look</pre></div>
   $BMC "cat &gt; /sys/bus/i2c/devices/7-0050/eeprom" &lt; $1
   bmc busctl call xyz.openbmc_project.FruDevice \
     /xyz/openbmc_project/FruDevice xyz.openbmc_project.FruDeviceManager ReScan
-  sleep 5
+  sleep 10
 }
 broken() {
   cp ~/openbmc-lab/board.bin /tmp/bad.bin
@@ -453,7 +511,19 @@ broken 7 00
 broken 9 00
 broken 71 00
 bmc 'journalctl -b -o cat -u xyz.openbmc_project.FruDevice | grep -A 2 Checksum | tail -n 3'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>== 第 7 個 byte 改成 0x00
+開頭的 checksum 不對：寫的是 0x00，該是 0xf5 <b class="n">1</b>
+Redfish 的感測器：404
+== 第 9 個 byte 改成 0x00
+BOARD 這一區的長度是 0，從第 8 個 byte 開始，全部有 256 個 <b class="n">2</b>
+Redfish 的感測器：404
+== 第 71 個 byte 改成 0x00
+BOARD 這一區的 checksum 不對：寫的是 0x00，該是 0x3b <b class="n">3</b>
+/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200
+Checksum error in FRU area BOARD <b class="n">4</b>
+	Computed checksum: 0x3b
+	The read checksum: 0x00</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>開頭的 checksum 錯。後面每一區在哪裡都不能信，所以整份不要。</span></li>
 <li><b class="n">2</b><span>BOARD 那一區說自己的長度是 0，也整份不要，連沒有壞的 PRODUCT 都不讀。</span></li>
@@ -469,11 +539,12 @@ bmc 'journalctl -b -o cat -u xyz.openbmc_project.FruDevice | grep -A 2 Checksum 
 <tr><td>一區的長度是 0</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 有 <code>can't be zero</code></td></tr>
 <tr><td>一區的長度超出 EEPROM</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 說的是讀取失敗</td></tr>
 <tr><td>欄位的長度超出那一區</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 有 <code>extends past end</code></td></tr>
+<tr><td>語言不是英文</td><td class="good">說得出來</td><td>不收</td><td>整份不要，log 說的卻是 <code>BOARD_MANUFACTURER</code> 讀不懂</td></tr>
 <tr><td>只有一個字的欄位</td><td class="good">不肯產生</td><td>不收</td><td class="warn">名稱還在的話照用，後面的欄位不見</td></tr>
 </tbody></table>
 <p>每一格都在 BMC 上試過。<strong class="warn">第一列是 fru-device 的漏洞：</strong>它在寫之前檢查了每一區，唯獨沒有看開頭。等於你可以用官方的方法，寫進一份它自己讀不到的資料。所以不要只靠 BMC 擋，燒之前先用工具看過一次。</p>
 <h3>工具怎麼檢查</h3>
-<figure class="code"><div class="cap"><code>tools/fru:206–217</code> — 先確定長度合理，再算 checksum，最後才讀欄位</div><pre data-src="tools/fru" data-a="206" data-b="217"><span class="l" data-n="206">        size = data[start + 1] * BLOCK</span><span class="l hl" data-n="207">        if size == 0 or start + size &gt; len(data):</span><span class="l" data-n="208">            problems.append(f"{area} 這一區的長度是 {size}，從第 {start} 個 byte 開始，全部有 {len(data)} 個")</span><span class="l" data-n="209">            continue</span><span class="l" data-n="210">        following = [(at, name) for name, at in starts.items() if start &lt; at &lt; start + size]</span><span class="l hl" data-n="211">        if following:</span><span class="l" data-n="212">            problems.append(f"{area} 這一區的長度是 {size}，蓋到了 {min(following)[1]}")</span><span class="l" data-n="213">            continue</span><span class="l" data-n="214">        inside, written = data[start:start + size - 1], data[start + size - 1]</span><span class="l hl" data-n="215">        if checksum(inside) != written:</span><span class="l" data-n="216">            problems.append(f"{area} 這一區的 checksum 不對：寫的是 0x{written:02x}，該是 0x{checksum(inside):02x}")</span><span class="l" data-n="217">        fields.update(read_fields(area, inside, problems))</span></pre></figure>
+<figure class="code"><div class="cap"><code>tools/fru:211–222</code> — 先確定長度合理，再算 checksum，最後才讀欄位</div><pre data-src="tools/fru" data-a="211" data-b="222"><span class="l" data-n="211">        size = data[start + 1] * BLOCK</span><span class="l hl" data-n="212">        if size == 0 or start + size &gt; len(data):</span><span class="l" data-n="213">            problems.append(f"{area} 這一區的長度是 {size}，從第 {start} 個 byte 開始，全部有 {len(data)} 個")</span><span class="l" data-n="214">            continue</span><span class="l" data-n="215">        following = [(at, name) for name, at in starts.items() if start &lt; at &lt; start + size]</span><span class="l hl" data-n="216">        if following:</span><span class="l" data-n="217">            problems.append(f"{area} 這一區的長度是 {size}，蓋到了 {min(following)[1]}")</span><span class="l" data-n="218">            continue</span><span class="l" data-n="219">        inside, written = data[start:start + size - 1], data[start + size - 1]</span><span class="l hl" data-n="220">        if checksum(inside) != written:</span><span class="l" data-n="221">            problems.append(f"{area} 這一區的 checksum 不對：寫的是 0x{written:02x}，該是 0x{checksum(inside):02x}")</span><span class="l" data-n="222">        fields.update(read_fields(area, inside, problems))</span></pre></figure>
 <p>順序有關係。長度錯的時候，checksum 在哪裡都不知道，先算它只會得到一個沒有意義的「不對」。checksum 錯的時候，欄位照樣讀出來給你看，因為多半只壞了一個字，看得出是哪一塊板子。</p>
 
 <h2 id="s6">10.6 開機的那一刻，誰先誰後</h2>
@@ -482,12 +553,16 @@ bmc 'journalctl -b -o cat -u xyz.openbmc_project.FruDevice | grep -A 2 Checksum 
 bmc reboot
 sleep 30
 until bmc obmcutil state 2&gt; /dev/null | grep -q BMCState.Ready; do sleep 5; done
-sleep 5
+sleep 10
 look
 bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
   -u xyz.openbmc_project.EntityManager -u xyz.openbmc_project.hwmontempsensor' \
   | grep -E 'Started|Added|probed_by'</pre></div>
-<div class="out"><span class="cap">輸出（節錄：折過，方括號裡是開機後的秒數）</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出（節錄：折過，方括號裡是開機後的秒數）</span><pre>/xyz/openbmc_project/FruDevice/QEMU_Learn_Board
+Redfish 的感測器：200
+[   30.835994] Started Fru Device.
+[   35.070306] Started Entity Manager.
+[   37.219844] Started Hwmon Temp Sensor.</pre></div>
 <p>這次沒有人在旁邊寫，板子自己就認得了，和真的產品一樣。三支服務的先後不重要：entity-manager 啟動時會先看一次，之後 D-Bus 上每多一個 FRU，它就重新比一次。所以剛才換 EEPROM 的內容，不用重新啟動它。</p>
 
 <h2 id="s7">10.7 boot-bmc.sh 替你先寫好身分</h2>
@@ -495,7 +570,19 @@ bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
 <p>先離開前面那個 shell（<code>exit</code>）：</p>
 <div class="cmd"><pre>scripts/boot-bmc.sh -M ast2600-evb \
   ~/openbmc-lab/build/evb-learn.static.mtd -- tools/sensor-path 42</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
+login: 57.8 秒
+Ready: 79.2 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 51.1 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+FRU: 寫進 EEPROM 了
+設成 42 度，每一層都該是 42 度
+QEMU     42 度
+sysfs    42 度  0.09 秒
+D-Bus    42 度  0.30 秒
+Redfish  42 度  0.44 秒</pre></div>
 <p>沒有給 <code>-e</code> 時，它會自己用 <code>tools/fru</code> 產生這塊板子的身分，等 BMC 到 <code>Ready</code> 就寫進去。不然從這一章起，前面幾步的指令都會找不到感測器。</p>
 <h3>為什麼要換掉 QEMU 自己的那顆 EEPROM</h3>
 <p>QEMU 在同一個位置本來就放了一顆，但它有兩個問題：不能從外面給內容，而且<strong class="warn">BMC 一重開機，它就清成 0</strong>。真的 EEPROM 不會這樣。QEMU 的原始碼裡也寫著 "This isn't really how an EEPROM works"。</p>
@@ -514,7 +601,26 @@ bmc 'journalctl -b -o short-monotonic -u xyz.openbmc_project.FruDevice \
 <p>它自己會開機，約五分鐘：</p>
 <div class="cmd"><pre>scripts/accept-step10.sh qemu-system-arm \
   ~/openbmc-lab/build/evb-learn.static.mtd 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>（草稿）</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 0257f5ed4afc97557f6ecb26c7a5b446fa7c26d6707ba1072ce3994f3c7af643
+login: 58.8 秒
+Ready: 83.6 秒
+CurrentBMCState: xyz.openbmc_project.State.BMC.BMCState.Ready
+multi-user: 63.1 秒
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| EEPROM 是空的，沒有感測器 | D-Bus 上 0 個，Redfish 回 404 | ✅ |
+| 自己寫的產品名稱出現在 D-Bus | "QEMU Learn Board"，10 個欄位都和工具寫的比過 | ✅ |
+| 名稱對，感測器出現 | 寫完之後 5.4 秒，Redfish 回 200 | ✅ |
+| EEPROM 裡就是那 256 個 byte | 讀回來 256 byte | ✅ |
+| 換成別的名稱，感測器不見 | 寫完之後 3.0 秒，Redfish 回 404 | ✅ |
+| 名稱後面多一個 2，也不認 | Redfish 回 404 | ✅ |
+| 工具看得出三種都壞了 | 開頭的 checksum、長度、一區的 checksum | ✅ |
+| 開頭的 checksum 錯 | WriteFru 照樣寫進去，之後 D-Bus 上就沒有 FRU，Redfish 回 404 | ✅ |
+| 長度錯 | WriteFru 不收；直接寫進去的話，D-Bus 上沒有 FRU，Redfish 回 404 | ✅ |
+| 一區的 checksum 錯 | WriteFru 不收；直接寫進去的話，BMC 還是認了，Redfish 回 200 | ✅ |
+| 重開機之後，沒有人寫也認得 | Redfish 回 200 | ✅ |</pre></div>
 <ul>
 <li><strong>「不出現」比「出現」難證明。</strong>BMC 沒有回答、還沒看完，看起來也像不出現。所以先等 D-Bus 上是新的名稱，確定它看過了，再多等 10 秒。</li>
 <li><strong>每個欄位都比，不只看名稱。</strong>工具說的和 D-Bus 上的要一字不差，等於由另一支程式再讀一次。</li>
