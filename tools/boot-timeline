@@ -126,7 +126,7 @@ def ask_bmc(password):
     # 不看結束碼：還沒到 Ready 時 grep 找不到，也是 1
     if len(clock) < 2 or not systemd:
         raise NoAnswer(f"問不到 BMC：{error or '回答看不懂'}")
-    multi = re.search(r"^ActiveEnterTimestampMonotonic=([1-9]\d*)$", said, re.M)
+    multi = re.search(r"^ActiveEnterTimestampMonotonic=(\d+)$", said, re.M)
     ready = re.search(r"^\[ *(\d+\.\d+)\] .*BMC_READY$", said, re.M)
     return clock, int(systemd[1]) / 1e6, multi and int(multi[1]) / 1e6, ready and float(ready[1])
 
@@ -138,13 +138,12 @@ def bmc_clock(lines, clock, zero):
     所以真正的關係是一條直線，每一個點都在線上或線的上面。直線的一端是現在，另一端是開機時最準的那一行。"""
     points = []
     for seconds, text in lines:
-        # 0.000000 是時鐘還沒開始走，不能算
-        if (m := re.match(rb"\[ *(\d+\.\d+)\] ", text)) and float(m[1]) > 0:
+        if m := re.match(rb"\[ *(\d+\.\d+)\] ", text):
             points.append((float(m[1]), seconds))
     if not points:
         raise NoAnswer("console 裡沒有 kernel 的時間，換算不了 BMC 的時鐘")
     now, own = min(((t - zero, up) for t, up in clock), key=lambda p: p[0] - p[1])
-    rate = max((now - seconds) / (own - up) for up, seconds in points if up < own)
+    rate = max((now - seconds) / (own - up) for up, seconds in points)
     return rate, lambda up: now - (own - up) * rate
 
 
@@ -194,7 +193,8 @@ def main():
         return 1
     times = dict(found)
     print(f"{pad('multi-user', 12)}{outside(multi) - origin:6.2f}{' ' * 12}每一支開機要啟動的服務都好了")
-    print(f"{pad('Ready', 12)}{outside(ready) - origin:6.2f}{' ' * 12}登入提示之後 {outside(ready) - times['登入提示']:.2f} 秒")
+    after = outside(ready) - times["登入提示"]  # 不用再產生 SSH 金鑰的那幾次，它會比登入提示早
+    print(f"{pad('Ready', 12)}{outside(ready) - origin:6.2f}{' ' * 12}登入提示之{'後' if after >= 0 else '前'} {abs(after):.2f} 秒")
     print()
     print(f"BMC 的時鐘走 1 秒，外面過了 {rate:.3f} 秒。最後兩列是 BMC 記的，已經換算過")
     print(f"systemd 說自己從第 {outside(systemd) - origin:.2f} 秒開始，比 console 上看到的早 "

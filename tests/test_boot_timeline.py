@@ -36,10 +36,11 @@ for _ in range(5):
     print(f"{now:.2f} 9.04", flush=True)
     time.sleep(0.05)
 print("UserspaceTimestampMonotonic=6115000")
-if os.environ.get("FAKE_NOT_READY"):
+if os.environ.get("FAKE_NOT_READY") == "all":
     print("ActiveEnterTimestampMonotonic=0")
 else:
     print("ActiveEnterTimestampMonotonic=51647000")
+if not os.environ.get("FAKE_NOT_READY"):
     print("[   51.903941] evb-ast2600 phosphor-bmc-state-manager[370]: BMC_READY")
     print("[   99.000000] evb-ast2600 phosphor-bmc-state-manager[370]: Setting the BMCState field to BMC_READY")
 '''
@@ -66,7 +67,7 @@ class Base(unittest.TestCase):
         return done.returncode
 
     def log(self, text):
-        path = self.dir / "console"
+        path = self.dir / f"console{len(list(self.dir.iterdir()))}"  # 同一個測試裡可以有好幾份
         path.write_bytes(text)
         return path
 
@@ -127,6 +128,11 @@ class SavedConsole(Base):
         self.assertEqual(self.run_tool(self.log(b"".join(lines) + b"\n" + kernel)), 1)
         self.assertIn("initramfs", self.err)
 
+    def test_prompt_is_not_any_line_about_login(self):
+        text = EVB.read_bytes().replace(b"\n51.049\t", b"\n51.000\tStarting user login: greeter\n51.049\t")
+        self.assertEqual(self.run_tool(self.log(text)), 0, self.err)
+        self.assertEqual(rows(self.out)["登入提示"][0], 55.18)
+
     def test_the_last_boot_counts(self):
         # 重開機之後，同一份 console 裡有兩次。BMC 的 journal 講的是最後一次
         first = EVB.read_bytes()
@@ -144,7 +150,7 @@ class SavedConsole(Base):
 
     def test_usage(self):
         for args in ([self.dir / "missing"], [self.log(b"")], [self.log(b"U-Boot SPL 2019.04\nno times\n")],
-                     [EVB, EVB], ["--what"], []):
+                     [self.log(b"0.377\tU-Boot SPL 2019.04\n")], [EVB, EVB], ["--what"], []):
             with self.subTest(args=[str(a) for a in args]):
                 self.assertEqual(self.run_tool(*args), 2)
                 self.assertNotEqual(self.err, "")
@@ -158,9 +164,9 @@ class LiveBmc(Base):
         (self.dir / "sshpass").write_text(SSHPASS)
         (self.dir / "sshpass").chmod(0o755)
 
-    def live(self, log=EVB, rate=1.2, zero=5.66, args=(), **env):
-        # 錄的時候，開頭那一行是 QEMU 啟動的時刻。改成 70 秒前，假的 BMC 才對得上
-        start = time.time() - 70
+    def live(self, log=EVB, rate=1.2, zero=5.66, ago=70, args=(), **env):
+        # 錄的時候，開頭那一行是 QEMU 啟動的時刻。改成 ago 秒前，假的 BMC 才對得上
+        start = time.time() - ago
         text = re.sub(rb"^# .*", b"# 0 = %.3f" % start, log.read_bytes())
         return self.run_tool(*args, BMC_CONSOLE=str(self.log(text)), PATH=f"{self.dir}:{os.environ['PATH']}",
                              FAKE_START=str(start), FAKE_RATE=str(rate), FAKE_ZERO=str(zero), **env)
@@ -186,9 +192,31 @@ class LiveBmc(Base):
         self.assertEqual(self.live(), 0, self.err)
         self.assertEqual([name for name in rows(self.out) if name in STAGES], STAGES)
 
+    def test_ready_can_come_before_the_prompt(self):
+        # 同一份 flash 開第二次就會這樣。Ready 在 67.94 秒，把登入提示改到它後面
+        later = self.dir / "later"
+        later.write_bytes(EVB.read_bytes().replace(b"\n55.176\t", b"\n70.000\t"))
+        self.assertEqual(self.live(later, ago=80), 0, self.err)
+        self.assertRegex(self.out, r"登入提示之前 2\.0\d 秒")
+        self.assertEqual(self.live(), 0, self.err)
+        self.assertRegex(self.out, r"登入提示之後 12\.7\d 秒")
+
     def test_not_ready_yet(self):
-        self.assertEqual(self.live(FAKE_NOT_READY="1"), 1)
-        self.assertIn("Ready", self.err)
+        # 兩個都還沒有，和服務都好了、只差 BMC 還沒說 Ready
+        for how in ("all", "ready"):
+            with self.subTest(how=how):
+                self.assertEqual(self.live(FAKE_NOT_READY=how), 1)
+                self.assertEqual(self.err, "BMC 還沒到 Ready\n")
+
+    def test_after_a_reboot(self):
+        # 上一次開機的 kernel 也印過自己的時間，拿來換算這一次就錯了
+        first = EVB.read_bytes()
+        later = re.sub(rb"(?m)^(\d+\.\d+)\t", lambda m: b"%.3f\t" % (float(m[1]) + 100), first.split(b"\n", 1)[1])
+        both = self.dir / "both"
+        both.write_bytes(first + b"\n" + later)
+        self.assertEqual(self.live(both, zero=105.66, ago=180), 0, self.err)
+        # SPL 在 100.377 秒，重開機之後從它起算
+        self.assertAlmostEqual(rows(self.out)["Ready"][0], 105.66 - 100.377 + 51.903941 * 1.2, delta=0.1)
 
     def test_bmc_does_not_answer(self):
         self.assertEqual(self.live(FAKE_REFUSED="1"), 2)
