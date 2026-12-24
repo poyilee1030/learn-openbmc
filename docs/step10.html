@@ -488,7 +488,7 @@ Redfish 的感測器：404</pre></div>
 <tr><td>找錯的時候</td><td>D-Bus 上看得到讀到了什麼名稱，和條件一比就知道。<code>TRUE</code> 不會錯，但也什麼都沒檢查</td></tr>
 <tr><td>代價</td><td class="warn">EEPROM 沒燒、燒錯或壞掉，感測器就全部不見。工廠多一個一定要做、一定要檢查的步驟</td></tr>
 </tbody></table>
-<div class="ask"><h4>用自己的話說一次</h4>
+<div class="ask"><h4>面試怎麼答</h4>
 <p class="q">同一份 OpenBMC 韌體怎麼支援好幾種板子？</p>
 <p>每塊板子的 EEPROM 裡有 IPMI 格式的 FRU 資料，寫著廠牌、名稱、料號。fru-device 開機時掃過每條 I2C bus，把讀到的欄位放上 D-Bus。entity-manager 的每份設定都有一個 <code>Probe</code>，拿它和那些欄位比，符合的才公布底下的感測器，dbus-sensors 看到描述才去讀。所以多支援一種板子，是多一份 JSON，不用改程式。要小心的是比對用 regular expression，只要有一段符合就算，名稱前後要加 <code>^</code> 和 <code>$</code>。</p></div>
 
