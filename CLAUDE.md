@@ -111,7 +111,8 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - 改了 `meta-learn-board/`，要先重跑 `step15-build.yml`，再把 `step15.yml` 裡兩處的執行編號換掉，不然驗收到的是舊的 image。
 - 新的驗收腳本不要寫死 Romulus。QEMU 的 machine 看 `BMC_MACHINE`，機殼的名稱、韌體歸誰管都用問的，做法見 `accept-step04.sh`。
 - 服務自己當掉又好了，`--failed` 看不出來。看 `systemctl show -p NRestarts 服務`。
-- 沒有 LED 和電源控制的板子，要自己補 `phosphor-wait-power-off@.service`，不然主機開機失敗時，`phosphor-host-state-manager` 會當掉。
+- 自己對 `linux-aspeed` 下 `devtool modify` 時要加 `-O`。`:learn-board` 的 patch 不加的話會放在別的分支，拿到的原始碼裡沒有自己的 device tree。
+- 沒有電源控制的板子，要自己補 `phosphor-wait-power-off@.service`，不然主機開機失敗時，`phosphor-host-state-manager` 會當掉。
 - BMC 到不了 `Ready` 時，先看 `systemctl list-jobs` 裡狀態是 `running` 的。等不到東西的服務不會出現在 `--failed`，也不會有 log。
 - 比溫度時用往下捨去到那一格的值，不要用「差不到一度」。`evb-learn` 是 0.5 度一格。一格多大看晶片設成幾 bit，不能只看型號：kernel 6.18.68 的 lm75 驅動認得 12 bit 的型號，卻沒有把設定寫進晶片，要再寫一次 hwmon 的 `update_interval`（220 是 12 bit）才會變成 0.0625 度。
 - 測「kernel 沒有這個 I2C 裝置」時要加 `-e none`，不然 dbus-sensors 會照 JSON 自己加回來。看 `/sys/bus/i2c/devices/8-004d` 裡有沒有 `of_node`，就知道是不是 device tree 加的。沒有的話，dbus-sensors 每次啟動都會拿掉重加，手動寫進晶片的設定也跟著不見。
