@@ -1,0 +1,31 @@
+#!/bin/bash
+# 在這台電腦上用 systemd-analyze 看 BMC 的開機。BMC 上沒有這個程式，但它可以隔著 SSH 問。
+#
+#   tools/bmc-analyze blame                      每個服務花多久才啟動好，由慢到快
+#   tools/bmc-analyze critical-chain             最後好的那一個，是在等誰
+#   tools/bmc-analyze plot > boot.svg            全部畫成一張圖，用瀏覽器開
+#
+# 後面的參數原封不動交給 systemd-analyze。BMC 要先開著，例如在 scripts/boot-bmc.sh ... -- bash 的 shell 裡。
+# 秒數是 BMC 自己的時鐘量的。QEMU 的 ast2600-evb 走得比較慢，差多少見 tools/boot-timeline。
+#
+# 結束碼：2 = 用法或環境有問題，其他是 systemd-analyze 的
+set -u
+
+usage() { sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# -gt 0 ] || usage
+for tool in systemd-analyze ssh sshpass; do
+    command -v $tool > /dev/null || { echo "找不到 $tool，Ubuntu 用 sudo apt install systemd openssh-client sshpass" >&2; exit 2; }
+done
+
+# systemd-analyze 自己去 PATH 找 ssh 來執行，沒有地方可以給選項。所以在 PATH 最前面放一支叫 ssh 的，
+# 加好選項再交給真的。選項的理由見 scripts/boot-bmc.sh
+DIR=$(mktemp -d) || exit 2
+trap 'rm -rf "$DIR"' EXIT
+cat > "$DIR/ssh" << END
+#!/bin/bash
+exec "$(command -v ssh)" -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o LogLevel=ERROR -o PubkeyAuthentication=no "\$@"
+END
+chmod +x "$DIR/ssh"
+# --no-pager：預設會開 less，接在 | 或 > 後面時不需要，在腳本裡會卡住
+PATH=$DIR:$PATH sshpass -p "${BMC_PASSWORD:-0penBmc}" systemd-analyze --no-pager -H root@127.0.0.1:2222 "$@"

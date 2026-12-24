@@ -1,0 +1,296 @@
+# 0 = 1798082543.565
+0.175	
+0.175	
+0.175	U-Boot 2019.04 (Sep 29 2026 - 13:08:55 +0000)
+0.175	
+0.175	SOC : AST2500-A1 
+0.175	RST : Power On 
+0.175	2nd Boot : Enable
+0.175	LPC Mode : SIO:Enable : SuperIO-2e
+0.175	Eth : MAC0: RMII/NCSI, , MAC1: RMII/NCSI, 
+0.175	Model: Romulus BMC
+0.175	DRAM:  192 MiB (capacity:256 MiB, VGA:64 MiB, ECC:off)
+0.218	MMC:   
+0.221	Loading Environment from SPI Flash... SF: Detected n25q256a with page size 256 Bytes, erase size 4 KiB, total 32 MiB
+0.237	*** Warning - bad CRC, using default environment
+0.237	
+0.237	In:    serial@1e784000
+0.237	Out:   serial@1e784000
+0.237	Err:   serial@1e784000
+0.240	Net:   ftgmac100_probe - NCSI detected
+0.258	
+0.258	Warning: ethernet@1e660000 (eth0) using random MAC address - b6:f2:3f:23:c8:09
+0.258	eth0: ethernet@1e660000
+0.258	Hit any key to stop autoboot:  2  1  0 
+2.260	## Loading kernel from FIT Image at 20080000 ...
+2.263	   Using 'conf-aspeed-bmc-opp-romulus.dtb' configuration
+2.263	   Trying 'kernel-1' kernel subimage
+2.263	     Description:  Linux kernel
+2.263	     Type:         Kernel Image
+2.263	     Compression:  uncompressed
+2.266	     Data Start:   0x20080138
+2.266	     Data Size:    3102152 Bytes = 3 MiB
+2.266	     Architecture: ARM
+2.266	     OS:           Linux
+2.266	     Load Address: 0x80001000
+2.266	     Entry Point:  0x80001000
+2.266	     Hash algo:    sha256
+2.266	     Hash value:   b2f0d2040482c249c8b006b31ac63e17086695e1ea366a99610d987139f901b7
+2.266	   Verifying Hash Integrity ... sha256+ OK
+3.634	## Loading ramdisk from FIT Image at 20080000 ...
+3.637	   Using 'conf-aspeed-bmc-opp-romulus.dtb' configuration
+3.637	   Trying 'ramdisk-1' ramdisk subimage
+3.637	     Description:  obmc-phosphor-initramfs
+3.637	     Type:         RAMDisk Image
+3.637	     Compression:  uncompressed
+3.637	     Data Start:   0x2037dc28
+3.637	     Data Size:    1250964 Bytes = 1.2 MiB
+3.637	     Architecture: ARM
+3.637	     OS:           Linux
+3.640	     Load Address: unavailable
+3.640	     Entry Point:  unavailable
+3.640	     Hash algo:    sha256
+3.640	     Hash value:   2ec8aead59124ee106d6c16deaaf6b19d93f19e058225995a9f5f522a4e604f3
+3.640	   Verifying Hash Integrity ... sha256+ OK
+4.176	## Loading fdt from FIT Image at 20080000 ...
+4.176	   Using 'conf-aspeed-bmc-opp-romulus.dtb' configuration
+4.179	   Trying 'fdt-aspeed-bmc-opp-romulus.dtb' fdt subimage
+4.179	     Description:  Flattened Device Tree blob
+4.179	     Type:         Flat Device Tree
+4.179	     Compression:  uncompressed
+4.179	     Data Start:   0x20375818
+4.179	     Data Size:    33604 Bytes = 32.8 KiB
+4.179	     Architecture: ARM
+4.179	     Hash algo:    sha256
+4.179	     Hash value:   a3ec11c5fc2eea79f555edf7d6ba71576ac160017b980137fb1c0ddc0f98cec8
+4.179	   Verifying Hash Integrity ... sha256+ OK
+4.198	   Booting using the fdt blob at 0x20375818
+4.201	   Loading Kernel Image ... OK
+4.421	   Loading Ramdisk to 89e64000, end 89f95694 ... OK
+4.786	   Loading Device Tree to 89e58000, end 89e63343 ... OK
+4.789	
+4.789	Starting kernel ...
+4.789	
+5.849	[    0.000000] Booting Linux on physical CPU 0x0
+5.849	[    0.000000] Linux version 6.18.68-5127917 (oe-user@oe-host) (arm-openbmc-linux-gnueabi-gcc (GCC) 16.2.0, GNU ld (GNU Binutils) 2.47.20260726) #1 Mon Dec 14 22:27:42 UTC 2026
+5.849	[    0.000000] CPU: ARMv6-compatible processor [410fb767] revision 7 (ARMv7), cr=00c5387d
+5.849	[    0.000000] CPU: VIPT aliasing data cache, unknown instruction cache
+5.849	[    0.000000] OF: fdt: Machine model: Romulus BMC
+5.849	[    0.000000] Memory policy: Data cache writeback
+5.849	[    0.000000] OF: reserved mem: node framebuffer compatible matching fail
+5.849	[    0.000000] OF: reserved mem: node jpegbuffer compatible matching fail
+5.852	[    0.000000] Zone ranges:
+5.852	[    0.000000]   Normal   [mem 0x0000000080000000-0x000000008bffffff]
+5.852	[    0.000000] Movable zone start for each node
+5.852	[    0.000000] Early memory node ranges
+5.852	[    0.000000]   node   0: [mem 0x0000000080000000-0x000000008bffffff]
+5.852	[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000008bffffff]
+5.852	[    0.000000] OF: reserved mem: 0x9f000000..0x9fffffff (16384 KiB) nomap non-reusable framebuffer@9f000000
+5.852	[    0.000000] OF: reserved mem: 0x98000000..0x9bffffff (65536 KiB) nomap non-reusable region@98000000
+5.852	[    0.000000] OF: reserved mem: 0x9ef00000..0x9effffff (1024 KiB) nomap non-reusable codefire_memory@9ef00000
+5.852	[    0.000000] OF: reserved mem: OVERLAP DETECTED!
+5.852	[    0.000000] jpegbuffer (0x8a000000--0x8c000000) overlaps with framebuffer (0x8b000000--0x8c000000)
+5.852	[    0.000000] Kernel command line: console=ttyS4,115200n8 root=/dev/ram rw
+5.852	[    0.000000] printk: log buffer data + meta data: 65536 + 204800 = 270336 bytes
+5.852	[    0.000000] Dentry cache hash table entries: 32768 (order: 5, 131072 bytes, linear)
+5.852	[    0.000000] Inode-cache hash table entries: 16384 (order: 4, 65536 bytes, linear)
+5.855	[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 49152
+5.855	[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+5.855	[    0.000000] SLUB: HWalign=32, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+5.855	[    0.000000] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+5.855	[    0.000000] NR_IRQS: 16, nr_irqs: 16, preallocated irqs: 16
+5.855	[    0.000000] i2c controller registered, irq 17
+5.855	[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+5.855	[    0.000000] clocksource: FTTMR010-TIMER2: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 77222644334 ns
+5.855	[    0.000100] sched_clock: 32 bits at 25MHz, resolution 40ns, wraps every 86767015915ns
+5.855	[    0.000977] Switching to timer-based delay loop, resolution 40ns
+5.855	[    0.003973] Calibrating delay loop (skipped), value calculated using timer frequency.. 49.50 BogoMIPS (lpj=247500)
+5.855	[    0.004051] CPU: Testing write buffer coherency: ok
+5.855	[    0.004752] pid_max: default: 32768 minimum: 301
+5.855	[    0.012454] Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+5.855	[    0.012490] Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+5.855	[    0.039952] Setting up static identity map for 0x80100000 - 0x80100038
+5.855	[    0.041630] ASPEED AST2500 rev A1 (04010303)
+5.855	[    0.043999] Memory: 182072K/196608K available (7168K kernel code, 430K rwdata, 1464K rodata, 1024K init, 129K bss, 13988K reserved, 0K cma-reserved)
+5.859	[    0.048187] devtmpfs: initialized
+5.859	[    0.058367] posixtimers hash table entries: 512 (order: 0, 2048 bytes, linear)
+5.859	[    0.058497] futex hash table entries: 256 (3072 bytes on 1 NUMA nodes, total 3 KiB, linear).
+5.859	[    0.062035] pinctrl core: initialized pinctrl subsystem
+5.859	[    0.067187] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+5.859	[    0.069071] DMA: preallocated 256 KiB pool for atomic coherent allocations
+5.859	[    0.070781] hw-breakpoint: debug architecture 0x0 unsupported.
+5.859	[    0.104355] mc: Linux media interface: v0.10
+5.859	[    0.104417] videodev: Linux video capture interface: v2.00
+5.859	[    0.104496] pps_core: LinuxPPS API ver. 1 registered
+5.859	[    0.104505] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+5.859	[    0.104552] PTP clock support registered
+5.859	[    0.115364] clocksource: Switched to clocksource FTTMR010-TIMER2
+5.859	[    0.123590] NET: Registered PF_INET protocol family
+5.859	[    0.124345] IP idents hash table entries: 4096 (order: 3, 32768 bytes, linear)
+5.859	[    0.127213] tcp_listen_portaddr_hash hash table entries: 1024 (order: 0, 4096 bytes, linear)
+5.859	[    0.127350] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+5.859	[    0.127917] TCP established hash table entries: 2048 (order: 1, 8192 bytes, linear)
+5.859	[    0.127968] TCP bind hash table entries: 2048 (order: 2, 16384 bytes, linear)
+5.859	[    0.128047] TCP: Hash tables configured (established 2048 bind 2048)
+5.859	[    0.128620] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+5.859	[    0.128738] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+5.862	[    0.129739] NET: Registered PF_UNIX/PF_LOCAL protocol family
+5.862	[    0.134280] Unpacking initramfs...
+5.862	[    0.137391] workingset: timestamp_bits=30 max_order=16 bucket_order=0
+5.862	[    0.137945] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+5.862	[    0.137975] jffs2: version 2.2. (SUMMARY)  © 2001-2006 Red Hat, Inc.
+5.862	[    0.158957] ipmi-bt-host 1e789140.ibt: Found bt bmc device
+5.862	[    0.159636] ipmi-bt-host 1e789140.ibt: Using IRQ 20
+5.862	[    0.175551] Serial: 8250/16550 driver, 6 ports, IRQ sharing enabled
+5.862	[    0.181618] 1e787000.serial: ttyS5 at MMIO 0x1e787000 (irq = 20, base_baud = 1546875) is a ASPEED VUART
+5.862	[    0.196565] 1e783000.serial: ttyS0 at MMIO 0x1e783000 (irq = 21, base_baud = 1500000) is a 16550A
+5.862	[    0.197752] 1e784000.serial: ttyS4 at MMIO 0x1e784000 (irq = 22, base_baud = 1500000) is a 16550A
+5.862	[    0.198666] printk: legacy console [ttyS4] enabled
+5.886	[    0.237216] timeriomem_rng 1e6e2078.hwrng: 32bits from 0x(ptrval) @ 1us
+5.908	[    0.258276] loop: module loaded
+5.936	[    0.285169] random: crng init done
+6.040	[    0.391741] spi-aspeed-smc 1e620000.spi: CE0 read buswidth:2 [0x203b0641]
+6.147	[    0.498360] 5 fixed-partitions partitions found on MTD device bmc
+6.147	[    0.498692] Creating 5 MTD partitions on "bmc":
+6.147	[    0.498936] 0x000000000000-0x000000060000 : "u-boot"
+6.150	[    0.500167] 0x000000060000-0x000000080000 : "u-boot-env"
+6.150	[    0.500963] 0x000000080000-0x0000004c0000 : "kernel"
+6.150	[    0.501926] 0x0000004c0000-0x000001c00000 : "rofs"
+6.150	[    0.502621] 0x000001c00000-0x000002000000 : "rwfs"
+6.157	[    0.506681] spi-aspeed-smc 1e630000.spi: Window size after triming:
+6.157	[    0.506920] spi-aspeed-smc 1e630000.spi: CE0: 0x07800000
+6.157	[    0.507063] spi-aspeed-smc 1e630000.spi: CE1: 0x00800000
+6.175	[    0.527055] spi-aspeed-smc 1e630000.spi: CE0 window (120MB) too small for mapping
+6.178	[    0.528383] spi-aspeed-smc 1e630000.spi: Calibration area too uniform, using low speed
+6.178	[    0.528588] spi-aspeed-smc 1e630000.spi: Force to dts configuration 100000kHz.
+6.178	[    0.528800] spi-aspeed-smc 1e630000.spi: CE0 read buswidth:2 [0x203c0741]
+6.200	[    0.549841] ftgmac100 1e660000.ethernet: Read MAC address b6:f2:3f:23:c8:09 from chip
+6.200	[    0.550235] ftgmac100 1e660000.ethernet: Using NCSI interface
+6.203	[    0.554030] ftgmac100 1e660000.ethernet eth0: irq 23, mapped at 4a27a20d
+6.237	[    0.587139] aspeed_vhub 1e6a0000.usb-vhub: Initialized virtual hub in USB2 mode
+6.237	[    0.588123] Mass Storage Function, version: 2009/09/11
+6.237	[    0.588353] LUN: removable file: (no medium)
+6.240	[    0.588889] no file given for LUN0
+6.240	[    0.589238] udc 1e6a0000.usb-vhub:p1: failed to start g_mass_storage: -22
+6.240	[    0.589438] g_mass_storage gadget.0: probe with driver g_mass_storage failed with error -22
+6.240	[    0.589675] Mass Storage Function, version: 2009/09/11
+6.240	[    0.589801] LUN: removable file: (no medium)
+6.240	[    0.589937] no file given for LUN0
+6.240	[    0.590034] udc 1e6a0000.usb-vhub:p2: failed to start g_mass_storage: -22
+6.240	[    0.590197] g_mass_storage gadget.1: probe with driver g_mass_storage failed with error -22
+6.240	[    0.590438] Mass Storage Function, version: 2009/09/11
+6.240	[    0.590562] LUN: removable file: (no medium)
+6.240	[    0.590673] no file given for LUN0
+6.240	[    0.590764] udc 1e6a0000.usb-vhub:p3: failed to start g_mass_storage: -22
+6.240	[    0.590938] g_mass_storage gadget.2: probe with driver g_mass_storage failed with error -22
+6.240	[    0.591155] Mass Storage Function, version: 2009/09/11
+6.240	[    0.591278] LUN: removable file: (no medium)
+6.240	[    0.591387] no file given for LUN0
+6.240	[    0.591478] udc 1e6a0000.usb-vhub:p4: failed to start g_mass_storage: -22
+6.240	[    0.591641] g_mass_storage gadget.3: probe with driver g_mass_storage failed with error -22
+6.240	[    0.591882] Mass Storage Function, version: 2009/09/11
+6.243	[    0.592046] LUN: removable file: (no medium)
+6.243	[    0.592163] no file given for LUN0
+6.243	[    0.592255] udc 1e6a0000.usb-vhub:p5: failed to start g_mass_storage: -22
+6.243	[    0.592420] g_mass_storage gadget.4: probe with driver g_mass_storage failed with error -22
+6.243	[    0.592655] UDC core: g_mass_storage: couldn't find an available UDC
+6.243	[    0.593117] i2c_dev: i2c /dev entries driver
+6.255	[    0.605959] aspeed-i2c-bus 1e78a080.i2c: i2c bus 1 registered, irq 25
+6.255	[    0.607190] aspeed-i2c-bus 1e78a0c0.i2c: i2c bus 2 registered, irq 26
+6.258	[    0.607848] aspeed-i2c-bus 1e78a100.i2c: i2c bus 3 registered, irq 27
+6.258	[    0.608413] aspeed-i2c-bus 1e78a140.i2c: i2c bus 4 registered, irq 28
+6.258	[    0.608946] aspeed-i2c-bus 1e78a180.i2c: i2c bus 5 registered, irq 29
+6.258	[    0.609479] aspeed-i2c-bus 1e78a1c0.i2c: i2c bus 6 registered, irq 30
+6.258	[    0.610172] aspeed-i2c-bus 1e78a300.i2c: i2c bus 7 registered, irq 31
+6.261	[    0.610957] aspeed-i2c-bus 1e78a340.i2c: i2c bus 8 registered, irq 32
+6.261	[    0.611526] aspeed-i2c-bus 1e78a380.i2c: i2c bus 9 registered, irq 33
+6.261	[    0.612068] aspeed-i2c-bus 1e78a3c0.i2c: i2c bus 10 registered, irq 34
+6.274	[    0.625638] rtc-rv8803 11-0032: registered as rtc0
+6.277	[    0.626432] rtc-rv8803 11-0032: setting system clock to 2026-12-24T03:22:29 UTC (1798082549)
+6.277	[    0.627311] aspeed-i2c-bus 1e78a400.i2c: i2c bus 11 registered, irq 35
+6.277	[    0.628502] aspeed-i2c-bus 1e78a440.i2c: i2c bus 12 registered, irq 36
+6.280	[    0.629942] aspeed-video 1e700000.video: irq 37
+6.280	[    0.630383] aspeed-video 1e700000.video: alloc mem size(24576) at 0x81e50000 for jpeg header
+6.286	[    0.636064] Driver for 1-wire Dallas network protocol.
+6.286	[    0.637339] w83773g 12-004c: error writing config rate register
+6.307	[    0.659112] fsi-master-acf gpio-fsi: Can't find sram pool
+6.314	[    0.662839] NET: Registered PF_INET6 protocol family
+6.329	[    0.679753] Segment Routing with IPv6
+6.329	[    0.680075] In-situ OAM (IOAM) with IPv6
+6.329	[    0.680703] NET: Registered PF_PACKET protocol family
+6.329	[    0.680873] 8021q: 802.1Q VLAN Support v1.8
+6.357	[    0.706332] netconsole: network logging started
+6.360	[    0.709739] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+6.366	[    0.716696] clk: Disabling unused clocks
+6.400	[    0.749582] Freeing initrd memory: 1224K
+6.418	[    0.769357] Freeing unused kernel image (initmem) memory: 1024K
+6.421	[    0.771906] Run /init as init process
+6.872	rofs = mtd4 squashfs   rwfs = mtd5 jffs2
+6.946	[    1.296421] jffs2: notice: (85) jffs2_build_xattr_subsystem: complete building xattr subsystem, 0 of xdatum (0 unchecked, 0 orphan) and 0 of xref (0 dead, 0 orphan) found.
+6.989	find: run/initramfs/rw/cow/var/lib/systemd/random-seed: No such file or directory
+7.026	[    1.376172] overlayfs: upper fs does not support tmpfile.
+7.029	[    1.378371] overlayfs: upper fs does not support RENAME_WHITEOUT.
+8.303	P+q6E616D65\[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[    3.897894] systemd[1]: systemd 262 running in system mode (+PAM -AUDIT -SELINUX -APPARMOR -IMA +IPE -SMACK -SECCOMP -GNUTLS -OPENSSL -ACL +BLKID -CURL -ELFUTILS -FIDO2 -IDN2 -KMOD -LIBCRYPTSETUP -LIBCRYPTSETUP_PLUGINS +LIBFDISK -PCRE2 -PWQUALITY -P11KIT -QRENCODE -TPM2 -BZIP2 -LZ4 +XZ -ZLIB -ZSTD -BPF_FRAMEWORK -BTF -XKBCOMMON -UTMP -LIBARCHIVE)
+9.553	[    3.902655] systemd[1]: Detected architecture arm.
+9.581	
+9.581	[0;1;39mWelcome to [0m[1mPhosphor OpenBMC (Phosphor OpenBMC Project Reference Distro) 3.2.0-dev[0m[0;1;39m![0m
+9.581	
+9.627	[    3.976648] systemd[1]: Initializing machine ID from random generator.
+9.636	[    3.985038] systemd[1]: Hostname set to <romulus>.
+9.676	]3008;start=bcc3e1345329428b83bea499c8bdea97;user=root;hostname=romulus;machineid=60035da383744eb9b493d0d59f9f77cb;bootid=d653f13ecc214331abdcfa22fc637fa2;pid=1;pidfdid=2;comm=systemd;type=boot\[    4.152531] systemd[1]: Using hardware watchdog /dev/watchdog0: 'aspeed_wdt', version 0.
+9.802	[    4.153699] systemd[1]: Watchdog running with a hardware timeout of 2min.
+9.805	[    4.154375] systemd[1]: Watchdog: reading from /sys/dev/char/247:0/pretimeout_governor
+9.805	[    4.155189] systemd[1]: Watchdog: failed to read pretimeout governor: No such file or directory
+9.805	[    4.156118] systemd[1]: Watchdog: setting pretimeout_governor to 'panic' via '/sys/dev/char/247:0/pretimeout_governor'
+9.805	[    4.156887] systemd[1]: Failed to set watchdog pretimeout_governor to 'panic': No such file or directory
+9.808	[    4.157312] systemd[1]: Failed to set watchdog pretimeout governor to 'panic', ignoring: No such file or directory
+12.045	[    6.395034] systemd[1]: /usr/lib/systemd/system/bmcweb.service:14: StateDirectory= path is absolute, ignoring: /home/root
+12.199	[    6.548291] systemd[1]: Queued start job for default target Multi-User System.
+12.372	         Expecting device [0;1;39m/dev/aspeed-lpc-ctrl[0m...
+12.375	         Expecting device [0;1;39m/dev/ttyS4[0m...
+12.375	         Expecting device [0;1;39m/sys/subsystem/net/devices/eth0[0m...
+12.513	[    6.864313] systemd[1]: Report Signing Socket (configfs-tsm) skipped, unmet condition check ConditionSecurity=cvm
+12.571	[    6.923020] systemd[1]: Huge Pages File System skipped, unmet condition check ConditionPathExists=/sys/kernel/mm/hugepages
+12.574	[    6.925769] systemd[1]: POSIX Message Queue File System skipped, unmet condition check ConditionPathExists=/proc/sys/fs/mqueue
+12.629	[    6.980320] systemd[1]: Kernel Trace File System skipped, unmet condition check ConditionPathExists=/sys/kernel/tracing
+12.633	[    6.983513] systemd[1]: tmp.mount: x-systemd.graceful-option=usrquota specified, but option is not available, suppressing.
+12.679	[    7.028500] systemd[1]: Load Kernel Module configfs skipped, unmet condition check ConditionKernelModuleLoaded=!configfs
+12.896	[    7.245927] systemd[1]: File System Check on Root Device skipped, unmet condition check ConditionPathIsReadWrite=!/
+13.922	[    8.273157] systemd-journald[116]: Collecting audit messages is disabled.
+14.284	[    8.634749] systemd[1]: modprobe@efi_pstore.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@efi_pstore.service, ignoring: No data available
+14.308	[    8.658390] systemd[1]: modprobe@efi_pstore.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@efi_pstore.service, ignoring: No data available
+14.308	[    8.660140] systemd[1]: modprobe@efi_pstore.service: Deactivated successfully.
+14.354	[    8.704678] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
+14.379	[    8.730536] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
+14.382	[    8.732143] systemd[1]: modprobe@fuse.service: Deactivated successfully.
+14.790	[    9.139391] systemd[1]: FUSE Control File System skipped, unmet condition check ConditionPathExists=/sys/fs/fuse/connections
+14.857	[    9.206569] systemd[1]: Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+15.735	[   10.085528] systemd-journald[116]: Received client request to flush runtime journal.
+15.775	[   10.124757] systemd-journald[116]: Failed to open system journal: Address family not supported by protocol
+23.249	[   17.599442] 8021q: adding VLAN 0 to HW filter on device eth0
+23.261	[   17.610439] ftgmac100 1e660000.ethernet eth0: Link is Up - 100Mbps/Full - flow control off
+23.325	[[0m[0;31m*     [0m] (1 of 4) A start job is running for…System Message Bus (2s / 1min 30s)
+23.389	[   17.740224] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.740636] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.740848] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.741032] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.741211] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.741391] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.741570] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.389	[   17.741752] ftgmac100 1e660000.ethernet eth0: NCSI: Handler for packet type 0x82 returned -19
+23.393	[   17.743048] ftgmac100 1e660000.ethernet eth0: NCSI: Package 0 reports invalid Channel Count 0
+23.393	[   17.743743] ftgmac100 1e660000.ethernet eth0: NCSI: Package 1 reports invalid Channel Count 0
+23.393	[   17.744265] ftgmac100 1e660000.ethernet eth0: NCSI: Package 2 reports invalid Channel Count 0
+23.393	[   17.744769] ftgmac100 1e660000.ethernet eth0: NCSI: Package 3 reports invalid Channel Count 0
+23.396	[   17.745335] ftgmac100 1e660000.ethernet eth0: NCSI: Package 4 reports invalid Channel Count 0
+23.414	[   17.765890] ftgmac100 1e660000.ethernet eth0: NCSI: Package 5 reports invalid Channel Count 0
+23.417	[   17.766565] ftgmac100 1e660000.ethernet eth0: NCSI: Package 6 reports invalid Channel Count 0
+23.417	[   17.767216] ftgmac100 1e660000.ethernet eth0: NCSI: Package 7 reports invalid Channel Count 0
+23.682	M[K[[0;32m  OK  [0m] Started [0;1;39mD-Bus System Message Bus[0m.
+23.682	[K[[0;1;31m*[0m[0;31m*    [0m] (1 of 3) A start job is running for…v/aspeed-lpc-ctrl (13s / 1min 30s)
+26.161	M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] (1 of 3) A start job is running for…v/aspeed-lpc-ctrl (13s / 1min 30s)
+26.401	M[K[[0;32m  OK  [0m] Found device [0;1;39m/dev/ttyS4[0m.
+44.526	[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;start=6cad0fad509a4f8ba1ceec3dbe6d3b0a;user=root;hostname=romulus;machineid=60035da383744eb9b493d0d59f9f77cb;bootid=d653f13ecc214331abdcfa22fc637fa2;pid=287;pidfdid=288;comm=(agetty);servicename=serial-getty@ttyS4.service;invocationid=9fd76bde0dca45f6bceeed105fb3835c;type=service\P+q6E616D65\
+46.859	Phosphor OpenBMC (Phosphor OpenBMC Project Reference Distro) nodistro.0 romulus ttyS4
+46.859	
+46.859	romulus login: 

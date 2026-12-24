@@ -165,6 +165,37 @@ class BootBmc(unittest.TestCase):
         self.assertEqual(self.run_script(self.image, "--", "false"), 1)
         self.assertEqual(self.leftovers(), [])
 
+    # --- 每一行 console 是第幾秒，Step 12 ---
+
+    def test_command_gets_the_console_with_times(self):
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "cat $BMC_CONSOLE"), 0, self.err)
+        self.assertRegex(self.out, r"(?m)^# 0 = \d+\.\d+$")
+        login = float(re.search(r"(?m)^(\d+\.\d+)\tromulus login: ", self.out)[1])
+        said = float(re.search(r"login: (\d+\.\d) 秒", self.out)[1])
+        # 0 要是啟動 QEMU 的那一刻，兩邊的秒數才比得起來。腳本每 0.5 秒看一次，所以它的比較晚
+        self.assertLess(login, said + 0.1)
+        self.assertLess(said - login, 1.5)
+
+    def test_console_with_times_is_cleaned_up(self):
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo at=$BMC_CONSOLE"), 0, self.err)
+        path = Path(re.search(r"at=(.+)", self.out)[1])
+        self.assertTrue(path.is_relative_to(self.tmp))
+        self.assertFalse(path.exists())
+        self.assertEqual(subprocess.run(["pgrep", "-f", str(self.tmp)], capture_output=True).stdout, b"")
+
+    def test_boots_without_python(self):
+        # 記時間要 python3。沒有的話照樣要能開機，只是沒有秒數
+        bare = self.dir / "bare"
+        bare.mkdir()
+        for name in os.listdir("/usr/bin"):
+            if not name.startswith("python"):
+                (bare / name).symlink_to(f"/usr/bin/{name}")
+        path, os.environ["PATH"] = os.environ["PATH"], str(bare)
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo at=${BMC_CONSOLE-none}"), 0, self.err)
+        self.assertIn("at=none", self.out)
+        self.assertIn("python3", self.err)
+
     # --- evb-ast2600 的 EEPROM，Step 10 ---
 
     def test_evb_has_an_eeprom_that_survives_a_reboot(self):
