@@ -94,7 +94,7 @@ jobs:
       - name: Logs and disk
         if: always()
         run: |
-          tail -n 40 ~/bb/*.log; df -h /; du -sh ~/bb/downloads
+          tail -n 40 ~/bb/*.log || true; df -h /; du -sh ~/bb/downloads
           # kernel 那一區只有 9 MB，根目錄 32 MB
           ls -lL ~/bb/openbmc/build/learn-board/tmp/deploy/images/learn-board | grep -E 'fitImage-|zImage|squashfs|\.dtb'
       - name: Keep the images
