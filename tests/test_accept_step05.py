@@ -108,6 +108,12 @@ class AcceptStep05(unittest.TestCase):
         self.assertIn("服務在第 ", self.out)
         self.assertIn("heap-use-after-free", self.err)
 
+    def test_tries_only_once_more(self):
+        # 在 timer 的 callback 裡做的話，再約的那一次會不見：callback 回去之後，sdbusplus 會把 timer 停掉
+        self.change("boot-counter/src/event_loop.hpp", "[this] { due = true; }", "[this] { std::exchange(task, nullptr)(); }")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試"])
+
     def test_never_tries_again(self):
         self.change(COUNTER, "        retry->schedule();\n", "")
         self.assertEqual(self.run_script(), 1)

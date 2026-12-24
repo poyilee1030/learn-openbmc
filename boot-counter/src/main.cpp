@@ -7,6 +7,7 @@
 // 結束碼：1 = 讀不到檔案，或連不上 D-Bus；2 = 用法不對。正常時不會自己結束
 
 #include "counter.hpp"
+#include "event_loop.hpp"
 
 #include <systemd/sd-event.h>
 
@@ -14,7 +15,6 @@
 #include <io/github/poyilee1030/BootCounter/server.hpp>
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/server.hpp>
-#include <sdbusplus/timer.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -22,10 +22,8 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
-#include <memory>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <utility>
 
 namespace
@@ -59,7 +57,7 @@ class Service : public Generated
         catch (const std::exception& error)
         {
             // 只有 YAML 列出的錯誤會變成 D-Bus 的錯誤回給對方。
-            // 別的例外會一路傳到 EventLoop::run()，整個服務就結束了
+            // 別的例外會一路傳到 main()，整個服務就結束了
             using sdbusplus::error::io::github::poyilee1030::boot_counter::
                 SaveFailed;
             std::cerr << "Reset 沒有存成：" << error.what() << '\n';
@@ -71,70 +69,6 @@ class Service : public Generated
 
   private:
     bootcounter::Counter& counter;
-};
-
-// 事件迴圈：D-Bus 有訊息來，或約好的時間到了，就叫起對應的函式。其他時間都在睡
-class EventLoop
-{
-  public:
-    // 這裡抓 this 沒有問題：timer 是成員，和這個物件一起消失，之後不會再叫了
-    EventLoop() :
-        event(create()), timer(event.get(), [this] {
-            // 先拿出來再執行，因為它可能會再約下一次，那會換掉 task
-            std::exchange(task, nullptr)();
-        })
-    {}
-
-    // 過 wait 這麼久之後執行 todo。只記得一件，再約一次就換成新的
-    void later(std::chrono::seconds wait, std::function<void()> todo)
-    {
-        task = std::move(todo);
-        timer.start(wait);
-    }
-
-    [[noreturn]] void run(sdbusplus::bus_t& bus)
-    {
-        bus.attach_event(event.get(), SD_EVENT_PRIORITY_NORMAL);
-        while (true)
-        {
-            // 等到有事情，做完一件就回來
-            const int result = sd_event_run(event.get(), UINT64_MAX);
-            if (result < 0)
-            {
-                throw std::system_error(-result, std::generic_category(),
-                                        "sd_event_run");
-            }
-            // sdbusplus 把 method 丟出的例外先留著，叫這個才會丟出來。
-            // 和 D-Bus 斷線了，也是它會說
-            bus.process_discard();
-        }
-    }
-
-  private:
-    struct Release
-    {
-        void operator()(sd_event* loop) const
-        {
-            sd_event_unref(loop);
-        }
-    };
-    using Event = std::unique_ptr<sd_event, Release>;
-
-    static Event create()
-    {
-        sd_event* loop = nullptr;
-        const int result = sd_event_new(&loop);
-        if (result < 0)
-        {
-            throw std::system_error(-result, std::generic_category(),
-                                    "sd_event_new");
-        }
-        return Event(loop);
-    }
-
-    Event event;
-    std::function<void()> task;
-    sdbusplus::Timer timer;
 };
 
 std::string readBootId(const char* path)
@@ -160,7 +94,7 @@ int main(int argc, char* argv[])
 
     try
     {
-        EventLoop loop;
+        bootcounter::EventLoop loop;
         bootcounter::Counter counter(
             bootcounter::StateFile(argv[1]),
             readBootId(argc == 3 ? argv[2] : "/proc/sys/kernel/random/boot_id"),
@@ -177,7 +111,14 @@ int main(int argc, char* argv[])
 
         // 名稱最後才登記。別人看到這個名稱時，物件和次數都已經準備好了
         bus.request_name(Service::default_service);
-        loop.run(bus);
+        bus.attach_event(loop.get(), SD_EVENT_PRIORITY_NORMAL);
+        while (true)
+        {
+            loop.once();
+            // sdbusplus 把 method 丟出的例外先留著，叫這個才會丟出來。
+            // 和 D-Bus 斷線了，也是它會說
+            bus.process_discard();
+        }
     }
     catch (const std::exception& error)
     {
