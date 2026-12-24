@@ -134,7 +134,17 @@ ok=$?
 row "重開機之後加 1" "從 ${before:-看不懂} 變成 ${REDFISH:-看不懂}，busctl 說 ${DBUS:-問不到}" $ok
 
 # 4. 停掉它：頁面照樣 200，少的只有我們的那一塊，別的欄位一個都沒變
-all=$(others)
+# 剛到 Ready 時，這一頁自己還會變：evb-ast2600 的板子要再過幾秒才出現，Links 就多一項。
+# 等到連續 30 秒都一樣才開始比，不然會算到停掉計數器頭上
+all=
+quiet=0
+for ((i = 0; i < 40 && quiet < 10; i++)); do
+    get /redfish/v1/Managers/bmc
+    now=$(others)
+    if [ "$now" = "$all" ]; then quiet=$((quiet + 1)); else quiet=0; fi
+    all=$now
+    sleep 3
+done
 bmc systemctl stop $SERVICE
 look
 # 找整頁有沒有那個名稱：只剩空殼、或搬到別的地方，也算留下東西

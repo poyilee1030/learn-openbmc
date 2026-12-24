@@ -172,8 +172,8 @@ t 2</pre></div>
 <p>兩邊的值一樣，不代表是從那裡來的。Step 4 的工具可以列出 bmcweb 為了這一頁，在 D-Bus 上問過誰：</p>
 <div class="cmd in"><pre>tools/redfish-trace /redfish/v1/Managers/bmc | cut -c 1-130 | sed -n '1p;/BootCounter/p;/LastReboot/p'</pre></div>
 <div class="out"><span class="cap">輸出（全部有 11 次，這裡只留兩次）</span><pre>GET /redfish/v1/Managers/bmc 回 200，bmcweb 在 D-Bus 上問了 11 次：
-  Get xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime = 179
-  Get io.github.poyilee1030.BootCounter /io/github/poyilee1030/boot_counter io.github.poyilee1030.BootCounter Count = </pre></div>
+  Get xyz.openbmc_project.State.BMC /xyz/openbmc_project/state/bmc0 xyz.openbmc_project.State.BMC LastRebootTime = 1798077638000
+  Get io.github.poyilee1030.BootCounter /io/github/poyilee1030/boot_counter io.github.poyilee1030.BootCounter Count = 2</pre></div>
 <p>Step 4 量的時候，這一頁問 10 次，現在是 11 次，多的就是我們的。</p>
 
 <h2 id="s3">11.3 欄位叫什麼名字，放在哪裡</h2>
@@ -217,8 +217,8 @@ redfish '$metadata' | grep "Namespace=\"$S"</pre></div>
   libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
   python3-yaml python3-mako python3-inflection python3-jsonschema
 scripts/test-bmcweb.sh ~/openbmc-lab/bmcweb</pre></div>
-<div class="out"><span class="cap">輸出（節錄：只留最後的結果）</span><pre>1/2 boot_counter_test  OK  0.15s
-2/2 openbmc_managers_test OK  0.17s
+<div class="out"><span class="cap">輸出（節錄：只留最後的結果）</span><pre>1/2 boot_counter_test  OK  0.06s
+2/2 openbmc_managers_test OK  0.10s
 Ok:  2
 Expected Fail:  0
 Fail:  0
@@ -309,7 +309,7 @@ D-Bus 回答了
 handler 做完，有 1 個人握著 <b class="n">3</b>
 送出 {} <b class="n">4</b>
 D-Bus 回答了
-==11444==ERROR: AddressSanitizer: stack-use-after-scope on address 0x7f00b9d00020 at pc <b class="n">5</b></pre></div>
+==11500==ERROR: AddressSanitizer: stack-use-after-scope on address 0x7f734c700020 at pc <b class="n">5</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>兩個人握著：<code>main</code> 的變數，和 callback 自己那一份。</span></li>
 <li><b class="n">2</b><span><code>main</code> 早就放手了，回應還在。callback 寫好、被丟掉，它才送出去。</span></li>
@@ -366,13 +366,13 @@ bmc systemctl start boot-counter
 look</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>Redfish 上沒有這一塊
 Failed to get property Count on interface io.github.poyilee1030.BootCounter: The name is not activatable
-Managers/bmc 回 200，0.273594 秒
+Managers/bmc 回 200，0.225196 秒
     "poyilee1030_github_io": {
       "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
       "BootCount": 2
     }
 t 2</pre></div>
-<p>整頁還是 200，少的只有我們的那一塊。Step 4 看過同一個 bmcweb 裡的三種做法，各自的後果是這樣：</p>
+<p>整頁還是 200，少的只有我們的那一塊。問不到的時候有四種做法，看的人會各有誤會：</p>
 <table>
 <thead><tr><th>問不到時</th><th>看的人會以為</th><th>這裡</th></tr></thead>
 <tbody>
@@ -401,8 +401,8 @@ wait
 grep -c BootCount /tmp/page
 bmc 'kill -CONT $(systemctl show boot-counter -p MainPID --value)'
 look</pre></div>
-<div class="out"><span class="cap">輸出（會停將近半分鐘）</span><pre>Systems/system 回 200，0.409580 秒 <b class="n">1</b>
-Managers/bmc 回 200，25.242684 秒 <b class="n">2</b>
+<div class="out"><span class="cap">輸出（會停將近半分鐘）</span><pre>Systems/system 回 200，0.241550 秒 <b class="n">1</b>
+Managers/bmc 回 200，25.275508 秒 <b class="n">2</b>
 0 <b class="n">3</b>
     "poyilee1030_github_io": {
       "@odata.type": "#poyilee1030_github_io_BootCounter.v1_0_0.BootCounter",
@@ -417,7 +417,7 @@ t 0 <b class="n">4</b></pre></div>
 </ol>
 <p>所以「不會拖垮整頁」只對了一半：<strong class="kw">內容不會少，時間會。</strong>一頁要等最慢的那一個回答。這一頁問的其他服務也一樣，誰卡住都是 25 秒。bmcweb 沒有替單一欄位設短一點的時限，這裡也照它的做法。</p>
 <div class="box"><h4>回 200，不代表整頁都好</h4>
-<p>做這一章時查到上游的一個問題：頁面底下有 <code>Oem</code> 的子 handler 時，bmcweb 合併的那一步<strong>只搬內容，沒有搬狀態碼</strong>。主 handler 發生錯誤，內容寫著 <code>error</code>，狀態碼卻是 200。用一支單元測試確認過：應該是 500，拿到 200。同一步還漏了別的：其他頁面內容沒變時會回 304，<code>Managers/bmc</code> 永遠回 200，在 BMC 上試過。兩個都記在 ROADMAP 的 Step 18</p>
+<p>做這一章時查到上游的一個問題：頁面底下有 <code>Oem</code> 的子 handler 時，bmcweb 合併的那一步<strong>只搬內容，沒有搬狀態碼</strong>。主 handler 發生錯誤，內容寫著 <code>error</code>，狀態碼卻是 200。用一支單元測試確認過：應該是 500，拿到 200。同一步還漏了別的：其他頁面內容沒變時會回 304，<code>Managers/bmc</code> 永遠回 200，在 BMC 上試過。兩個都記在 ROADMAP 的 Step 18。</p>
 <p>所以驗收不只看 200，也把停掉前後的整頁拿來比，除了時間和我們的那一塊，一個字都不能變。</p></div>
 
 <h2 id="s7">11.7 這個數字是誰給的</h2>
@@ -442,7 +442,7 @@ active
     }
 t 0</pre></div>
 <p>bmcweb 問的是名稱，不是哪一支程式，所以<strong class="warn">假的數字照樣上了 Redfish，沒有任何警告</strong>。這裡沒有在 bmcweb 擋，理由是：</p>
-<table>
+<table class="nw">
 <thead><tr><th>考量</th><th>這裡的情況</th></tr></thead>
 <tbody>
 <tr><td>誰做得到</td><td>已經能在 BMC 上執行程式的人。Romulus 的 D-Bus 設定准任何人登記任何名稱</td></tr>
@@ -462,7 +462,8 @@ t 0</pre></div>
 | --- | --- | --- |
 | 第一次開機 | Redfish 說 1，busctl 說 1 | ✅ |
 | 說得出這個欄位是什麼
-      | #poyilee1030_github_io_BootCounter.v1_0_0.BootCounter，JSON schema 的標題是 #poyilee1030_github_io_BootCounter.v1_0_0
+      | #poyilee1030_github_io_BootCounter.v1_0_0.BootCounter，
+      JSON schema 的標題是 #poyilee1030_github_io_BootCounter.v1_0_0
       | ✅ |
 | 重開機之後加 1 | 從 1 變成 2，busctl 說 2 | ✅ |
 | 停掉開機計數器 | Managers/bmc 回 200，次數是 沒有，其他欄位沒變 | ✅ |

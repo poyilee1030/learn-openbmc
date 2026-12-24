@@ -48,6 +48,8 @@ esac
 #   no-schema    沒有 JSON schema                 other-schema 拿出來的是別的 schema
 #   no-metadata  $metadata 裡沒有                 no-property  schema 裡沒有 BootCount
 #   down         Redfish 連不上
+#   board2、3    沒有不對，只是重開機之後問到第 2、3 次，板子才出現，Links 多一項
+#   restless     Links 每次都不同
 BMC = r"""#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -64,6 +66,10 @@ def save():
 def manager():
     page = {"Id": "bmc", "DateTime": str(os.times().elapsed), "LastResetTime": "2026-12-22",
             "Oem": {"OpenBmc": {"@odata.type": "#OpenBMCManager.v1_1_0.Manager"}}}
+    state["looks"] = state.get("looks", 0) + (state["boot"] == 2)
+    save()
+    if bug and bug.startswith("board") and state["looks"] >= int(bug[-1]) or bug == "restless":
+        page["Links"] = {"ManagerForChassis": state["looks"] if bug == "restless" else 1}
     kind = {"@odata.type": f"#{SCHEMA}.v1_0_0.BootCounter"}
     if bug == "old" or bug == "late" and state["boot"] == 1:
         return 200, page
@@ -156,8 +162,10 @@ class AcceptStep11(unittest.TestCase):
             path.chmod(0o755)
         # 等不到的時候不要真的試 300 次
         script = (ROOT / "scripts/accept-step11.sh").read_text()
-        self.assertIn("i < 300;", script)
-        (self.dir / "scripts/accept-step11.sh").write_text(script.replace("i < 300;", "i < 4;"))
+        for real, short in (("i < 300;", "i < 4;"), ("i < 40 && quiet < 10;", "i < 8 && quiet < 3;")):
+            self.assertIn(real, script)
+            script = script.replace(real, short)
+        (self.dir / "scripts/accept-step11.sh").write_text(script)
         (self.dir / "scripts/accept-step11.sh").chmod(0o755)
 
     def accept(self, *args, bug=""):
@@ -208,6 +216,13 @@ class AcceptStep11(unittest.TestCase):
         for bug in ("zero", "half", "poor", "error", "500", "500-full", "wont-stop"):
             with self.subTest(bug=bug):
                 self.assertEqual(self.rejected(bug), [STOPPED])
+
+    def test_page_that_still_changes_by_itself(self):
+        # 重開機後才出現的東西，不能算到停掉計數器頭上（在 evb-ast2600 上發生過）
+        for bug in ("board2", "board3"):
+            with self.subTest(bug=bug):
+                self.assertEqual(self.accept(bug=bug), 0, self.out + self.err)
+        self.assertEqual(self.rejected("restless"), [STOPPED])
 
     def test_zero_is_a_count(self):
         self.assertEqual(self.rejected("hides-zero"), [ZERO])
