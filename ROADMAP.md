@@ -533,14 +533,32 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 **內容**
 
-- [ ] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點
-- [ ] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來
-- [ ] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
+- [x] `devtool modify linux-aspeed`，在 `aspeed-ast2600-evb.dts` 刪掉 `lm75@4d` 節點：[`scripts/build-image.sh -D no-lm75`](scripts/build-image.sh)，patch 是 [`image/evb-no-lm75.patch`](image/evb-no-lm75.patch)
+- [x] 先移走 Step 8 的 JSON，不然 dbus-sensors 會自己把裝置加回來。驗收時不用動檔案：Step 10 之後，EEPROM 留空（`-e none`），entity-manager 就不認得這塊板子，效果一樣
+- [x] 用 `echo lm75 0x4d > /sys/bus/i2c/devices/i2c-8/new_device` 手動加回來，比較兩種做法
+- [x] 把型號換成 12 bit 的 `ti,tmp105`，看溫度是不是變成 0.0625 度一格（後續清單的項目）：`scripts/build-image.sh -D tmp105`
 
 **驗收標準**
 
-- [ ] 量測端是 sysfs：`/sys/bus/i2c/devices/8-004d` 隨 device tree 消失和出現
-- [ ] 說得出 device tree 和 entity-manager 都在描述硬體，各自該放什麼
+- [x] 量測端是 sysfs：`/sys/bus/i2c/devices/8-004d` 隨 device tree 消失和出現
+- [x] 說得出 device tree 和 entity-manager 都在描述硬體，各自該放什麼：教學頁的 13.7
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/build-image.sh -D no-lm75 ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb -e none ~/openbmc-lab/build/evb-no-lm75.static.mtd -- bash
+```
+
+在那個 shell 裡，`8-004d` 已經不見了，但晶片還會回答：
+
+```bash
+BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1"
+$BMC ls /sys/bus/i2c/devices
+$BMC i2cdetect -y 8
+```
+
+**結果：** 〔結果〕數據在 [docs/baseline.md](docs/baseline.md#step-13改-device-tree)，教學頁是 [docs/step13.html](docs/step13.html)。
 
 ---
 
@@ -707,7 +725,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 13 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 14 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -808,7 +826,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
-- [ ] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）
+- [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 是。QEMU 模擬的本來就是 12 bit 的 TMP105，device tree 改成 `ti,tmp105` 之後，42.3 度從 42 變成 42.25，四層都一樣
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）

@@ -23,7 +23,8 @@
 | 10 FRU 資料 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。EEPROM 是 QEMU 模擬的，只有一顆。Redfish 上還看不到廠牌和序號 |
 | 11 在 bmcweb 加一個欄位 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只是自己的 image 裡有，上游不收自訂的欄位。沒有用官方的 Redfish 檢查工具驗過 |
 | 12 開機流程時間軸 | 完成。用 Step 11 的 image，在 GitHub Actions 的兩種 QEMU 上驗收，還沒在別的電腦上跑過。比例是 QEMU 的，真的板子會不同。只找出慢在哪裡，沒有改快 |
-| 13 到 18 | 還沒開始 |
+| 13 改 device tree | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。改的是別人的評估板，自己的板子在 Step 15 |
+| 14 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -220,3 +221,14 @@ tools/bmc-analyze plot > ~/openbmc-lab/boot.svg
 ```
 
 Romulus 沒有 SPL，`tools/boot-timeline` 後面要加 `--no-spl`。
+
+## 把感測器從 device tree 拿掉
+
+kernel 不會自己找 I2C 上的晶片，要有人告訴它。`-D no-lm75` 編出來的 image 沒有寫那顆溫度感測器，`-D tmp105` 的只換了型號。每次都要重編 kernel，不想自己編，就從 [Actions 的 Step 13 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step13-build.yml) 下載 `evb-dts`，三個 image 都在裡面：
+
+```bash
+scripts/build-image.sh -D no-lm75 ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-no-lm75.static.mtd -- tools/sensor-path --step 0.0625 42.3
+```
+
+溫度還是讀得到，而且變細了，從 42 變成 42.25：dbus-sensors 發現 kernel 沒有這個裝置，就照 JSON 寫的型號自己加了一個。加上 `-e none`，讓它不認得這塊板子，裝置才真的不見。
