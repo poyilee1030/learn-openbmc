@@ -282,6 +282,8 @@ def main():
     parser.add_argument("-t", "--timeout", type=seconds, default=30, help="每一次最多等幾秒，預設 %(default)s")
     parser.add_argument("--step", type=float, default=STEP, choices=(0.5, 0.25, 0.125, 0.0625), metavar="度",
                         help="感測器一格幾度，0.5、0.25、0.125 或 0.0625，也就是 9 到 12 bit。預設 %(default)s")
+    parser.add_argument("--sysfs", action="store_true",
+                        help="只看到 kernel 為止。entity-manager 不認得這塊板子時，後兩層本來就沒有")
     parser.add_argument("--https-port", type=int, default=2443, help="Redfish 的 port，預設 %(default)s")
     options = parser.parse_args()
     password = os.environ.get("BMC_PASSWORD", "0penBmc")
@@ -290,11 +292,10 @@ def main():
             raise NoAnswer("不知道 QEMU 的控制 socket 在哪裡。用 scripts/boot-bmc.sh -M ast2600-evb IMAGE -- bash 開機，"
                            "在那個 shell 裡執行")
         qemu = Qemu(options.qmp)
-        layers = {
-            "sysfs": Bmc(f"cat {SYSFS}", lambda line: int(line) / 1000, password),
-            "D-Bus": Bmc(f"busctl get-property {DBUS}", lambda line: float(line.split()[1]), password),
-            "Redfish": Redfish(options.https_port, password),
-        }
+        layers = {"sysfs": Bmc(f"cat {SYSFS}", lambda line: int(line) / 1000, password)}
+        if not options.sysfs:
+            layers["D-Bus"] = Bmc(f"busctl get-property {DBUS}", lambda line: float(line.split()[1]), password)
+            layers["Redfish"] = Redfish(options.https_port, password)
         if not options.target:
             return check(qemu, layers, None, options.timeout, options.step)
         warm_up(layers, options.timeout)

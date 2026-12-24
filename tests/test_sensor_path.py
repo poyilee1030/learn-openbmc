@@ -74,7 +74,7 @@ for _ in sys.stdin:
     elif broken == "nan":
         print("d nan", flush=True)
     elif layer == "sysfs":
-        print(int(value * 1000), flush=True)
+        print(round(value * 1000), flush=True)
     else:
         print(f"d {value:g}", flush=True)
 '''
@@ -247,6 +247,17 @@ class SensorPath(unittest.TestCase):
                 self.assertEqual(self.ask("--step", 0.0625, value), 0, self.out + self.err)
                 self.assertIn(f"每一層都該是 {step} 度", self.out)
                 self.assertEqual({self.rows()[0][layer][0] for layer in ("sysfs", "D-Bus", "Redfish")}, {seen})
+
+    def test_only_the_kernel(self):
+        # entity-manager 不認得板子的時候，D-Bus 和 Redfish 上本來就沒有，不能因此算問不到
+        self.change(broken={"dbus": "gone", "redfish": "gone"})
+        self.assertEqual(self.ask("--sysfs", 42.3), 0, self.out + self.err)
+        self.assertRegex(self.out, r"(?m)^sysfs +42 度 +[\d.]+ 秒$")
+        self.assertNotIn("Redfish", self.out)
+        self.change(new=raw(23500))  # noqa: F821
+        self.assertEqual(self.ask("--sysfs"), 0, self.out + self.err)
+        self.change(broken={"sysfs": 0.5})
+        self.assertEqual(self.ask("--sysfs"), 1)
 
     def test_wrong_step(self):
         # 說錯一格多大，就要說不同，兩個方向都是
