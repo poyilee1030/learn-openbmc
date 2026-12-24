@@ -73,7 +73,7 @@ scripts/accept-step12.sh qemu-system-arm IMAGE       # Step 12 驗收，約十�
 scripts/build-image.sh -D no-lm75 DIR                # 先套 image/evb-no-lm75.patch 再編 evb-ast2600，每次都要重編 kernel。另一個是 tmp105
 tools/sensor-path --sysfs 42.3                       # 只看到 kernel 為止。晶片設成 12 bit 的話加 --step 0.0625
 python3 tests/test_accept_step13.py                  # Step 13 驗收腳本自己的測試，約半分鐘
-scripts/accept-step13.sh qemu-system-arm LEARN NO_LM75 TMP105   # Step 13 驗收，約九分鐘，三個 image 是 -E、-D no-lm75、-D tmp105 編的
+scripts/accept-step13.sh qemu-system-arm LEARN NO_LM75 TMP105   # Step 13 驗收，約十分鐘，三個 image 是 -E、-D no-lm75、-D tmp105 編的
 ```
 
 ## 慣例

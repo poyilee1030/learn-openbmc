@@ -1,6 +1,6 @@
 #!/bin/bash
 # Step 13 的驗收：三個 image 只差在 device tree，看 kernel 的 I2C bus 8 上有沒有那顆溫度感測器、是誰加的、一格幾度。
-# 開機四次，約九分鐘。結果是 Markdown 表格，印在 stdout。
+# 開機四次，約十分鐘。結果是 Markdown 表格，印在 stdout。
 #
 #   scripts/accept-step13.sh QEMU LEARN NO_LM75 TMP105
 #

@@ -1207,7 +1207,7 @@ EPYC 7763。`evb-ast2600` 在這個分支上還沒有快取，只接得到 Romul
 
 ### 驗收
 
-`scripts/accept-step13.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51538421300)，每次開機四次，約九分鐘。「官方」是 Jenkins 的 11.0.2，`Ubuntu` 是 8.2.2：
+`scripts/accept-step13.sh` 在兩種 QEMU 上[各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51541692775)，每次開機四次，九到十二分鐘。「官方」是 Jenkins 的 11.0.2，`Ubuntu` 是 8.2.2：
 
 | 檢查 | 官方 QEMU | Ubuntu 的 QEMU | 符合 |
 | --- | --- | --- | --- |
@@ -1220,9 +1220,9 @@ EPYC 7763。`evb-ast2600` 在這個分支上還沒有快取，只接得到 Romul
 | 型號寫成 tmp105，還是 0.5 度一格 | sysfs 是 tmp105 by-hand，42.3 度讀到 42 | 相同 | ✅ ✅ |
 | 手動加的，寫了 update_interval 就是 0.0625 度一格 | 42.3 度讀到 42.25 | 相同 | ✅ ✅ |
 | 重開機之後，手動加的就不見了 | sysfs 是 none | 相同 | ✅ ✅ |
-| 認得板子的話，裝置自己回來 | 等了 5.5 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | 等了 4.4 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | ✅ ✅ |
+| 認得板子的話，裝置自己回來 | 等了 5.1 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | 等了 5.5 秒，sysfs 是 tmp75 by-hand，device tree 裡是 none | ✅ ✅ |
 | 自己回來的，寫了 update_interval，四層都是 0.0625 度一格 | 42.3 和 -10.3 度，讀到 42.25、-10.313 | 相同 | ✅ ✅ |
-| 換成別的板子，裝置又不見 | 等了 2.8 秒，sysfs 是 none | 等了 9.9 秒，sysfs 是 none | ✅ ✅ |
+| 換成別的板子，裝置又不見 | 等了 12.9 秒，sysfs 是 none | 等了 3.3 秒，sysfs 是 none | ✅ ✅ |
 | device tree 裡的型號換了，kernel 跟著換，還是 0.5 度一格 | sysfs 是 tmp105 ti,tmp105，42.3 度讀到 42 | 相同 | ✅ ✅ |
 | device tree 加的，寫了 update_interval，四層都是 0.0625 度一格 | 42.3 和 -10.3 度，讀到 42.25、-10.313 | 相同 | ✅ ✅ |
 | 每一次開機都順利 | 4 次都到了 Ready，沒有服務失敗 | 相同 | ✅ ✅ |
