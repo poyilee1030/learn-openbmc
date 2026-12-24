@@ -104,6 +104,7 @@ set +u
 cd "$SOURCE" || exit 2
 if [ $MACHINE = learn-board ]; then
     # setup 找 machine 時不跟著連結走，所以直接做它最後那一步：說範本在哪裡，請 oe-init-build-env 準備好編譯目錄
+    mkdir -p build/$MACHINE || exit 2
     # shellcheck source=/dev/null
     TEMPLATECONF=meta-learn-openbmc/meta-learn-board/conf/templates/default . ./oe-init-build-env build/$MACHINE > /dev/null ||
         bad_env "準備不了 $MACHINE 的編譯目錄"

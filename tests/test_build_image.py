@@ -30,6 +30,7 @@ fi
 # 設定檔已經有了就不動
 INIT = """
 [ -r "$TEMPLATECONF/bblayers.conf.sample" ] || return 1
+[ -d "${1%/*}" ] || { echo "Error: the directory ${1%/*} does not exist?" >&2; return 1; } # 上一層要先在，setup 會先建
 mkdir -p "$1/conf"
 [ -e "$1/conf/bblayers.conf" ] || sed "s|##OEROOT##|$PWD|g" "$TEMPLATECONF/bblayers.conf.sample" > "$1/conf/bblayers.conf"
 [ -e "$1/conf/local.conf" ] || cp "$TEMPLATECONF/local.conf.sample" "$1/conf/local.conf"
