@@ -1,7 +1,7 @@
 #!/bin/bash
 # 從原始碼編出 Romulus、evb-ast2600 或自己的 learn-board 的 image。openbmc 固定在 image/openbmc.commit 寫的那個 commit。
 #
-#   scripts/build-image.sh [-H | -L | -E | -D 名稱 | -B [-D 名稱]] 目錄
+#   scripts/build-image.sh [-g] [-H | -L | -E | -D 名稱 | -B [-D 名稱]] 目錄
 #
 #   目錄   放原始碼、下載的檔案、快取和編好的 image，要很大（見 docs/baseline.md 的 Step 6）
 #   -H     編 Hello World 版：用 devtool 把 image/hello.patch 套進 phosphor-state-manager，編完就收掉
@@ -10,11 +10,14 @@
 #   -D 名稱   和 -E 一樣，但先用 devtool 把 image/evb-名稱.patch 套進 kernel 的 device tree，編完就收掉。
 #          no-lm75 拿掉溫度感測器，tmp105 換掉它的型號，learn-lm75 交給自己寫的驅動。每次都要重編整個 kernel
 #   -B     換成自己的 machine learn-board，在 meta-learn-board。device tree 是自己的，也用自己寫的驅動
-#   -B -D 名稱   和 -B 一樣，但先套 image/learn-board-名稱.patch。lm75 換回 kernel 內建的驅動，no-lm75、tmp105 同上
+#   -B -D 名稱   和 -B 一樣，但先套 image/learn-board-名稱.patch。lm75 換回 kernel 內建的驅動，no-lm75、tmp105 同上。
+#          crash 改的不是 kernel，是把 Step 16 修好的 bug 放回開機計數器
+#   -g     另外留一份除錯資訊，給 tools/crash-trace 用。執行檔和除錯資訊要是同一次編的，才對得上。可以和上面的一起用
 #
 # 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd，
 # -E 的是 evb-learn.static.mtd，-D 的是 evb-名稱.static.mtd，
 # -B 的是 learn-board.static.mtd，再加 -D 是 learn-board-名稱.static.mtd。後面這兩個 machine 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。
+# 有 -g 的話，旁邊同名的 .debug.tar.zst 是除錯資訊，裡面也有 image 的全部檔案。
 # 旁邊同名的 .txt 是時間、磁碟和核心數，和印在 stdout 的一樣；.log 是 bitbake 說的全部的話。
 # 第一次要好幾個小時，之後靠 目錄/sstate 的快取。中斷了就再執行一次，編好的部分不用重來。
 #
@@ -35,7 +38,9 @@ RECIPE=
 PATCH=
 RESET=()
 BOARD=evb # -D 用哪塊板子的 patch
-while getopts HLEBD: opt; do
+SYMBOLS=
+while getopts gHLEBD: opt; do
+    [ "$opt" != g ] || { SYMBOLS=1; continue; }
     # 這幾個選項只能選一個，只有 -B 後面可以再接 -D
     [ "$NAME" = romulus ] || [ "$NAME$opt" = learn-boardD ] || usage
     case $opt in
@@ -45,7 +50,8 @@ while getopts HLEBD: opt; do
         B) NAME=learn-board MACHINE=learn-board BOARD=learn-board ;;
         # -r：連原始碼一起刪。不加的話 devtool 會搬去 attic 留著，kernel 的一份有好幾 GB
         D) [ $BOARD != evb ] || MACHINE=evb-ast2600
-            NAME=$BOARD-$OPTARG RECIPE=linux-aspeed PATCH=$BOARD-$OPTARG.patch RESET=(-r) ;;
+            NAME=$BOARD-$OPTARG RECIPE=linux-aspeed PATCH=$BOARD-$OPTARG.patch RESET=(-r)
+            [ "$OPTARG" != crash ] || RECIPE=boot-counter ;;
         *) usage ;;
     esac
 done
@@ -152,6 +158,15 @@ VIRTUAL-RUNTIME_obmc-sensors-hwmon = "dbus-sensors"
 VIRTUAL-RUNTIME_obmc-inventory-manager = "entity-manager"
 END
 fi
+if [ -n "$SYMBOLS" ]; then
+    # 執行檔裡的除錯資訊平常會拆出來，不放進 image。第一行請 bitbake 把它們另外收成一份，
+    # 最後一行把 image 的內容也放進去，gdb 只要指到一個目錄
+    cat >> "$BUILD/conf/auto.conf" << END || exit 2
+IMAGE_GEN_DEBUGFS = "1"
+IMAGE_FSTYPES_DEBUGFS = "tar.zst"
+IMAGE_CLASSES += "image-combined-dbg"
+END
+fi
 # 有哪些 layer 寫在 bblayers.conf，一行一個。每次都先拿掉 meta-learn 再決定要不要加，
 # 所以不會重複，搬過 repo 也不會留下舊的位置。效果和 bitbake-layers add-layer、remove-layer 一樣，
 # 那兩個每次都要先啟動 bitbake。learn-board 的範本裡本來就有，不用動
@@ -226,7 +241,8 @@ give_up() {
     exit 1
 }
 
-rm -f "$WORK/$NAME.static.mtd" "$WORK/$NAME.txt" # 舊的不能留著，不然沒編成時會被當成新的
+# 舊的不能留著，不然沒編成時會被當成新的。除錯資訊也是，它只認得同一次編的執行檔
+rm -f "$WORK/$NAME.static.mtd" "$WORK/$NAME.txt" "$WORK/$NAME.debug.tar.zst"
 : > "$LOG"
 START=$SECONDS
 
@@ -246,6 +262,10 @@ run bitbake obmc-phosphor-image || give_up "bitbake 失敗"
 if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.static.mtd"; }; then
     bad_env "複製 image 失敗"
 fi
+if [ -n "$SYMBOLS" ]; then
+    # -L：它是連結，要複製的是它指到的檔案
+    cp -L "${OUTPUT%.static.mtd}-dbg.tar.zst" "$WORK/$NAME.debug.tar.zst" || give_up "沒有編出除錯資訊"
+fi
 
 {
     echo "commit: $COMMIT"
@@ -256,4 +276,5 @@ fi
     sed -n 's/.*Sstate summary: Wanted \([0-9]*\) Local \([0-9]*\) .*/沿用的快取: \2 項，總共需要 \1 項/p' "$LOG" | tail -n 1
     echo "image: $WORK/$NAME.static.mtd"
     echo "SHA-256: $(sha256sum < "$WORK/$NAME.static.mtd" | cut -d' ' -f1)"
+    [ -z "$SYMBOLS" ] || echo "除錯資訊: $WORK/$NAME.debug.tar.zst，$(du -m "$WORK/$NAME.debug.tar.zst" | cut -f1) MB"
 } | tee "$WORK/$NAME.txt"

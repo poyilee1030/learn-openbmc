@@ -148,8 +148,33 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
     a=$(count)
     [ "$a" = "t 2" ] && [ "$(cat "$work/count")" = "1 boot-d" ] && grep -q '次數沒有存成' "$DIR/stderr"
     row "${label}無法寫入時重開機" "Count 是 ${a#t }，stderr 有說沒存成" $?
-    stop
+    # 十秒後會再試一次。測試的電腦可能很忙，多等一點
     rmdir "$work/count.tmp"
+    for ((i = 0; i < 200; i++)); do
+        [ "$(cat "$work/count")" = "2 boot-e" ] && break
+        sleep 0.1
+    done
+    a=$(cat "$work/count")
+    [ "$a" = "2 boot-e" ]
+    row "${label}之後可以寫入了" "自己補存，次數檔是 ${a% *}" $?
+    stop
+
+    # --- 等著再試的時候，Reset 先存成了。約好的時間到了，不能出事，也不能把舊的次數寫回去 ---
+    mkdir "$work/count.tmp"
+    start "$work/count" boot-g
+    rmdir "$work/count.tmp"
+    reset > /dev/null
+    code=$?
+    for ((i = 0; i < 130; i++)); do
+        kill -0 "$SERVER" 2> /dev/null || break
+        sleep 0.1
+    done
+    a=$(count)
+    [ $code -eq 0 ] && kill -0 "$SERVER" 2> /dev/null && [ "$a" = "t 0" ] && [ "$(cat "$work/count")" = "0 boot-g" ]
+    code=$?
+    [ $code -eq 0 ] || cat "$DIR/stderr" >&2
+    row "${label}等著再存的時候呼叫 Reset" "$(kill -0 "$SERVER" 2> /dev/null && echo "十三秒後服務還在，Count 是 ${a#t }" || echo "服務在第 $((i / 10)) 秒結束了")" $code
+    stop
 
     # --- 內容損壞 ---
     printf '12 boo' > "$work/count"

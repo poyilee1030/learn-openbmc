@@ -64,7 +64,7 @@ class AcceptStep05(unittest.TestCase):
     def test_all_good(self):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assertEqual(self.failed(), [])
-        self.assertEqual(self.out.count("✅"), 25)
+        self.assertEqual(self.out.count("✅"), 29)
 
     def test_no_cleared_signal(self):
         self.change(MAIN, "cleared(previous);", "static_cast<void>(previous);")
@@ -96,6 +96,22 @@ class AcceptStep05(unittest.TestCase):
         self.assertEqual(self.run_script(), 1)
         self.assertIn("單元測試", self.failed())
         self.assertIn("第一次啟動、kill -9 後重啟、重開機兩次", self.failed())
+
+    def test_the_crash_of_step_16(self):
+        # Step 16 放回去的 bug。patch 套不上去的話，這裡也會說
+        for name in ("counter.cpp", "counter.hpp"):
+            file = self.dir / "boot-counter/src" / name
+            self.addCleanup(file.write_text, file.read_text())
+        subprocess.run(["git", "apply", ROOT / "image/learn-board-crash.patch"], cwd=self.dir / "boot-counter", check=True)
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試", "等著再存的時候呼叫 Reset"])
+        self.assertIn("服務在第 ", self.out)
+        self.assertIn("heap-use-after-free", self.err)
+
+    def test_never_tries_again(self):
+        self.change(COUNTER, "        retry->schedule();\n", "")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試", "之後可以寫入了"])
 
     def test_no_fsync(self):
         # 單元測試抓不到，因為 kernel 還活著，資料還在它手上
