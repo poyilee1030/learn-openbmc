@@ -65,7 +65,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><span class="off">Step 14 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><a href="step14.html">Step 14 →</a></nav>
 
 <header>
 <span class="badge">Step 13</span>
@@ -560,7 +560,7 @@ scripts/accept-step13.sh qemu-system-arm $B/evb-learn.static.mtd \
 <details><summary><code>delete_device</code> 說 <code>No such file or directory</code>，但 <code>8-004d</code> 明明在。為什麼？</summary><p>它只看從 <code>new_device</code> 加進來的名單。device tree 加的不在上面，所以說找不到。</p></details>
 <details><summary>一張插在 PCIe 槽的卡上有感測器，卡可能插在四個槽的任何一個。device tree 該寫什麼？</summary><p>寫到槽為止：bus、mux 和四個分支。卡片上的感測器交給 entity-manager，它看到卡片的 EEPROM 才知道插在哪一槽，再由 dbus-sensors 加。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><span class="off">Step 14 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step12.html">← Step 12</a><a href="step14.html">Step 14 →</a></nav>
 </div>
 </body>
 </html>

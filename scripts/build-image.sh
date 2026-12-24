@@ -8,7 +8,7 @@
 #   -L     加上這個 repo 的 meta-learn，多了開機計數器。下次沒有 -L 時會把它拿掉
 #   -E     換成 evb-ast2600，一樣加上 meta-learn，多了 Step 8 的感測器設定
 #   -D 名稱   和 -E 一樣，但先用 devtool 把 image/evb-名稱.patch 套進 kernel 的 device tree，編完就收掉。
-#          no-lm75 拿掉溫度感測器，tmp105 換掉它的型號。每次都要重編整個 kernel
+#          no-lm75 拿掉溫度感測器，tmp105 換掉它的型號，learn-lm75 交給自己寫的驅動。每次都要重編整個 kernel
 #
 # 編好的 image 是 目錄/romulus.static.mtd，-H 的是 romulus-hello.static.mtd，-L 的是 romulus-learn.static.mtd，
 # -E 的是 evb-learn.static.mtd，-D 的是 evb-名稱.static.mtd。evb-ast2600 的 image 要簽章，第一次會產生一把私鑰放在 目錄/signing，不要給別人。

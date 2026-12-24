@@ -1,0 +1,86 @@
+name: Step 14
+
+# 溫度換算、名稱和腳本自己的檢查，再用這台電腦的 kernel 編一次驅動，約一分鐘；驗收用 Step 14 build 編好的兩個 image 開機，約十分鐘。
+# 這裡不編 image。只在手動觸發，或相關檔案改動時才跑。在 main 上只有手動觸發才開機。
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 有 evb-driver 的那一次執行，網址最後的數字
+        default: "51603935178"
+  push:
+    paths:
+      - .github/workflows/step14.yml
+      # 改了 learn-lm75 或 recipe，要先跑 Step 14 build，再把兩處的編號換掉。不然驗收到的還是舊的驅動
+      - learn-lm75/**
+      - meta-learn/recipes-kernel/**
+      - meta-learn/recipes-learn/images/**
+      - image/evb-learn-lm75.patch
+      - tools/sensor-path
+      - scripts/boot-bmc.sh
+      - scripts/accept-step08.sh
+      - scripts/accept-step14.sh
+      - tests/test_learn_lm75.py
+      - tests/test_accept_step14.py
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # 要比對 SRCREV 指的那個 commit
+      - run: shellcheck scripts/accept-step14.sh
+      - run: python3 tests/test_learn_lm75.py
+      - run: python3 tests/test_accept_step14.py
+      - name: Compile against this computer's kernel
+        # 不是 BMC 的那一版，也放不進去。只是在編一個多小時的 image 之前，先看編不編得過
+        run: make -C learn-lm75 W=1 KCFLAGS=-Werror
+
+  accept:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # 要拿別次執行的 artifact
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - name: Get checkpatch.pl
+        # 用編 image 的那一版 kernel 的，不用這台電腦的
+        run: |
+          for file in checkpatch.pl spelling.txt const_structs.checkpatch; do
+            wget -nv "https://raw.githubusercontent.com/openbmc/linux/5127917e2a7c75128496fc1f19809501e6854527/scripts/$file"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: evb-driver
+          # 過期之後到 Step 14 build 再編一次，手動觸發時填那次的編號
+          run-id: ${{ inputs.run || '51603935178' }}
+          github-token: ${{ github.token }}
+          path: images
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          sed -n 's/^model name.*: /CPU: /p' /proc/cpuinfo | head -1
+          set -o pipefail
+          scripts/accept-step14.sh -c checkpatch.pl "$Q" images/evb-{learn,learn-lm75}.static.mtd | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,4 @@
+# 有新的 I2C 裝置時，請 modprobe 找有沒有能用的 module。平常這是 systemd 附的 80-drivers.rules 做的，
+# 但 OpenBMC 編 systemd 時沒有開 kmod，那一份就不在 image 裡。
+# MODALIAS 由 kernel 給，寫的是這個裝置的型號。-b：看黑名單。-q：沒有合適的 module 不算錯誤，多數裝置都是這樣
+ACTION=="add", SUBSYSTEM=="i2c", ENV{MODALIAS}=="?*", RUN+="/sbin/modprobe -b -q $env{MODALIAS}"

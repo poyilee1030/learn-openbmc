@@ -574,15 +574,32 @@ $BMC i2cdetect -y 8
 
 **內容**
 
-- [ ] 驅動使用自己的 `compatible` 字串，用 `devm_hwmon_device_register_with_info` 註冊
-- [ ] 溫度換算寫成獨立函式，先測負數和邊界值
-- [ ] 做成 out-of-tree module，用 recipe 加進 image
+- [x] 驅動使用自己的 `compatible` 字串，用 `devm_hwmon_device_register_with_info` 註冊：[`learn-lm75.c`](learn-lm75/learn-lm75.c)，字串是 `poyilee1030,learn-lm75`。逗號後面不能叫 `lm75`，不然會被內建的驅動拿走
+- [x] 溫度換算寫成獨立函式，先測負數和邊界值：[`convert.h`](learn-lm75/convert.h)，在電腦上測。暫存器的 65,536 種值也全部和內建的算法比過
+- [x] 做成 out-of-tree module，用 recipe 加進 image：[`meta-learn/recipes-kernel/`](meta-learn/recipes-kernel)。OpenBMC 的 kernel 預設不能載入 module，也沒有人會自動載入，兩樣都要補上
 
 **驗收標準**
 
-- [ ] 量測端是 Redfish：Step 8 的測試不改，換成自己的驅動也全過
-- [ ] 和內建 `lm75` 在十個溫度點的讀數相同
-- [ ] `checkpatch.pl` 沒有 error
+- [x] 量測端是 Redfish：Step 8 的測試不改，換成自己的驅動也全過
+- [x] 和內建 `lm75` 在十個溫度點的讀數相同。兩邊都是 9 bit，一格 0.5 度
+- [x] `checkpatch.pl` 沒有 error
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/build-image.sh -D learn-lm75 ~/openbmc-lab/build
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn-lm75.static.mtd -- bash
+```
+
+在那個 shell 裡，管這顆晶片的是自己的驅動，溫度照樣走到 Redfish：
+
+```bash
+BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1"
+$BMC readlink /sys/bus/i2c/devices/8-004d/driver
+tools/sensor-path 42.3
+```
+
+**結果：** 十個溫度和內建的完全相同，零下和上下限也是，兩種 QEMU 都一樣。Step 8 的驗收一個字沒改就通過。沒有人保證驅動比讀溫度的服務早載入，16 次開機都是驅動先到，早 13 到 25 秒。開機也慢了一點，登入提示晚 3 到 5 秒。兩件事都記在後續清單。數據在 [docs/baseline.md](docs/baseline.md#step-14i2c-溫度感測器驅動)，教學頁是 [docs/step14.html](docs/step14.html)。
 
 ---
 
@@ -725,7 +742,7 @@ $BMC i2cdetect -y 8
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 14 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 15 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -800,6 +817,11 @@ $BMC i2cdetect -y 8
 | 2026-12-24 | 不自己改 lm75 驅動，驗收分成「只換型號」和「寫過 `update_interval`」 | 原本定的標準是換了型號就變成 0.0625 度一格，量了才知道驅動有 bug。這一步要改的是 device tree，kernel 的修正上游已經有了，列在後續清單 |
 | 2026-12-24 | 驗收也檢查「只換型號，還是 0.5 度一格」 | 教學頁寫了這個 bug。kernel 拿到修正時會紅，才知道文件過時 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
+| 2026-12-24 | 自己的驅動只做 9 bit，和 `national,lm75` 一樣 | 驗收要和內建的逐點相同。12 bit 的型號會碰到內建驅動的 bug（`05aaac8746c5`），比出來的不同就說不清是誰的錯。LM75 的手冊也說低 7 個 bit 沒有定義，本來就該丟掉 |
+| 2026-12-24 | module 和 kernel 的設定放進 `meta-learn`，`evb-learn` 也會有。只有 device tree 的那一行用 `-D learn-lm75` | 兩個 image 只差型號，比的才是驅動。Step 15 也要用到。沒有人寫那個型號時，module 只是放著，不會載入 |
+| 2026-12-24 | 自動載入用自己的一條 udev 規則，不重編 systemd 打開 `kmod` | 重編 systemd 會讓幾乎每一支服務都跟著重編。規則做的事一樣：kernel 說有新裝置，就請 `modprobe` 找驅動 |
+| 2026-12-24 | `learn-lm75/` 用 GPL-2.0-only | hwmon 的函式只開放給 GPL 的 module。repo 的其他部分還是沒有選授權 |
+| 2026-12-24 | 換算在電腦上測，用幾個小檔案代替 kernel 的標頭檔，不用 KUnit | KUnit 要先編一份 kernel。這裡要測的只有兩個函式，不到一秒就跑完 |
 
 ## 後續清單
 
@@ -824,7 +846,7 @@ $BMC i2cdetect -y 8
 - [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
 - [ ] Step 6 的驗收比開機時間，還是每一次都要在容差裡，偶爾會因為一次特別慢而紅。改成和 Step 7 一樣比中位數（Step 7 發現）
 - [x] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）。**結果：** 只有第一次開機會這樣，同一份 flash 再開就穩定。忽快忽慢的是產生 SSH 金鑰，要靠運氣；固定變慢的主要是 `/etc` 裡第一次才建立的檔案。慢 20 秒的那次還是沒有重現，見 `docs/baseline.md`
-- [ ] 選一個授權，放 `LICENSE` 檔案。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
+- [ ] 選一個授權，放 `LICENSE` 檔案。Step 14 的 `learn-lm75/` 已經是 GPL-2.0-only，因為 kernel 要求，其他部分還沒有決定。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
 - [x] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）。**結果：** bmcweb 這邊不管。實測過，被搶走時 Redfish 會說別人給的數字，沒有任何警告
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
@@ -842,7 +864,9 @@ $BMC i2cdetect -y 8
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
 - [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
-- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 要和內建的 lm75 比，會碰到它；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
+- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
+- [ ] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）
+- [ ] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）
 - [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）

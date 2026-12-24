@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 14：I2C 溫度感測器驅動</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.cmd.in::before{content:"在 boot-bmc.sh 給的 shell 裡執行"}
+.cmd.oe::before{content:"在編譯環境的終端機裡執行"}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step13.html">← Step 13</a><span class="off">Step 15 →</span></nav>
+
+<header>
+<span class="badge">Step 14</span>
+<h1>自己寫一支驅動，把晶片的暫存器變成一個檔案</h1>
+<p class="lead">到上一章為止，讀溫度的都是 kernel 內建的 <code>lm75</code>。這一章自己寫一支換掉它：兩百行不到的 C，負責把晶片裡的兩個 byte 變成 <code>temp1_input</code> 這個檔案。寫完之後，上面的 dbus-sensors、D-Bus 和 Redfish 一個字都不用改，也不知道底下換人了。最花工夫的不是讀溫度，是讓 kernel 在對的時候找到它。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>你的電腦</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">14.2</a></td><td><code>learn-lm75/convert.h</code><span class="new">新增</span></td><td>暫存器和溫度之間的換算，不碰硬體</td></tr>
+<tr><td><a href="#s3">14.3</a></td><td><code>learn-lm75/learn-lm75.c</code>、<code>Makefile</code><span class="new">新增</span></td><td>驅動本體</td></tr>
+<tr><td><a href="#s4">14.4</a></td><td><code>image/evb-learn-lm75.patch</code><span class="new">新增</span></td><td>device tree 裡換一個字，把晶片交給它</td></tr>
+<tr><td><a href="#s5">14.5</a></td><td><code>meta-learn/recipes-kernel/</code><span class="new">新增</span></td><td>讓 kernel 能載入 module、把驅動放進 image、開機時自動載入</td></tr>
+<tr><td><a href="#s8">14.8</a></td><td><code>scripts/accept-step14.sh</code><span class="new">新增</span></td><td>驗收：和內建的驅動比十個溫度，再跑一次 Step 8 的驗收</td></tr>
+<tr><td>—</td><td><code>learn-lm75/test/</code>、<code>tests/test_learn_lm75.py</code>、<code>tests/test_accept_step14.py</code>、<code>.github/workflows/step14.yml</code>、<code>step14-build.yml</code><span class="new">新增</span></td><td>換算和腳本自己的檢查，在 GitHub 上編譯和驗收的設定</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>驅動只回答三件事：我認得哪種晶片、有哪些檔案、有人讀的時候去哪裡拿。其他的都由 kernel 的框架代勞。<br>
+<strong>誰和誰互動：</strong>上面是 hwmon 框架，它建檔案，有人讀就呼叫驅動；下面是 I2C 框架，驅動請它去問晶片。<br>
+<strong>這一步不做：</strong>不碰中斷和 12 bit 的型號，也不送上游。內建的 <code>lm75</code> 還留在 kernel 裡，只是這顆晶片不歸它管。</div>
+</header>
+
+<h2 id="s1">14.1 讀一次溫度，經過哪些人</h2>
+<figure class="fig">
+<svg viewBox="0 0 900 330" role="img" aria-label="讀一次 temp1_input 的路。dbus-sensors 讀檔案，hwmon 框架呼叫我們的 read，read 請 I2C 框架問晶片。晶片回兩個 byte，在我們這裡換算成 -10500，hwmon 印成文字，dbus-sensors 再除以 1000 放上 D-Bus">
+<defs><marker id="m1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="24" font-weight="700">去：我要溫度</text>
+<rect x="16" y="40" width="156" height="92" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="94" y="66" text-anchor="middle" font-weight="700">dbus-sensors</text><text class="s-sm" x="94" y="87" text-anchor="middle">每 0.5 秒讀一次</text><text class="s-sm" x="94" y="104" text-anchor="middle">打開的檔案</text>
+<rect x="194" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="272" y="66" text-anchor="middle" font-weight="700">hwmon 框架</text><text class="s-sm" x="272" y="87" text-anchor="middle">這個檔案是哪支</text><text class="s-sm" x="272" y="104" text-anchor="middle">驅動的？先排隊</text>
+<rect x="372" y="40" width="156" height="92" rx="10" class="s-box b-ok"/><text class="s-lbl" x="450" y="66" text-anchor="middle" font-weight="700">我們的驅動</text><text class="s-sm" x="450" y="87" text-anchor="middle">溫度在 0 號</text><text class="s-sm" x="450" y="104" text-anchor="middle">暫存器</text>
+<rect x="550" y="40" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="628" y="66" text-anchor="middle" font-weight="700">I2C 框架</text><text class="s-sm" x="628" y="87" text-anchor="middle">在 bus 8 上送出</text><text class="s-sm" x="628" y="104" text-anchor="middle">位址 0x4d</text>
+<rect x="728" y="40" width="156" height="92" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="806" y="66" text-anchor="middle" font-weight="700">晶片</text><text class="s-sm" x="806" y="87" text-anchor="middle">交出 0 號</text><text class="s-sm" x="806" y="104" text-anchor="middle">暫存器</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="174" y1="86" x2="190" y2="86" marker-end="url(#m1)"/><line x1="352" y1="86" x2="368" y2="86" marker-end="url(#m1)"/><line x1="530" y1="86" x2="546" y2="86" marker-end="url(#m1)"/><line x1="708" y1="86" x2="724" y2="86" marker-end="url(#m1)"/></g>
+<text class="s-key" x="183" y="150" text-anchor="middle">read()</text>
+<text class="s-key" x="361" y="150" text-anchor="middle">.read</text>
+<text class="s-key" x="539" y="150" text-anchor="middle">i2c_smbus_…</text>
+<text class="s-key" x="717" y="150" text-anchor="middle">起始、位址</text>
+<text class="s-lbl" x="16" y="196" font-weight="700">回：同一個 -10.5 度，每一站的樣子都不同</text>
+<rect x="16" y="212" width="156" height="92" rx="10" class="s-box b-obmc"/><text class="s-key" x="94" y="240" text-anchor="middle">-10.5</text><text class="s-sm" x="94" y="264" text-anchor="middle">除以 1000，</text><text class="s-sm" x="94" y="281" text-anchor="middle">放上 D-Bus</text>
+<rect x="194" y="212" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-key" x="272" y="240" text-anchor="middle">"-10500\n"</text><text class="s-sm" x="272" y="264" text-anchor="middle">印成文字，</text><text class="s-sm" x="272" y="281" text-anchor="middle">結尾換行</text>
+<rect x="372" y="212" width="156" height="92" rx="10" class="s-box b-ok"/><text class="s-key" x="450" y="240" text-anchor="middle">-10500</text><text class="s-sm" x="450" y="264" text-anchor="middle">右移 7 位，</text><text class="s-sm" x="450" y="281" text-anchor="middle">乘 500</text>
+<rect x="550" y="212" width="156" height="92" rx="10" class="s-box b-linux"/><text class="s-key" x="628" y="240" text-anchor="middle">0xF580</text><text class="s-sm" x="628" y="264" text-anchor="middle">兩個 byte</text><text class="s-sm" x="628" y="281" text-anchor="middle">對調回來</text>
+<rect x="728" y="212" width="156" height="92" rx="10" class="s-box b-qemu"/><text class="s-key" x="806" y="240" text-anchor="middle">F5 80</text><text class="s-sm" x="806" y="264" text-anchor="middle">高的 byte</text><text class="s-sm" x="806" y="281" text-anchor="middle">先送</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="192" y1="258" x2="176" y2="258" marker-end="url(#m1)"/><line x1="370" y1="258" x2="354" y2="258" marker-end="url(#m1)"/><line x1="548" y1="258" x2="532" y2="258" marker-end="url(#m1)"/><line x1="726" y1="258" x2="710" y2="258" marker-end="url(#m1)"/></g>
+</svg>
+<figcaption>圖 14.1 — 綠色的那一格就是這一章寫的全部。左右兩邊是 kernel 本來就有的，換一種晶片時不用動。</figcaption>
+</figure>
+<p>驅動夾在兩個框架中間，所以才這麼短。和自己寫一支讀 I2C 的程式比，差在這裡：</p>
+<table>
+<thead><tr><th>事情</th><th>誰做</th><th>我們要寫什麼</th></tr></thead>
+<tbody>
+<tr><td>建 <code>temp1_input</code>、決定權限、把數字印成文字</td><td>hwmon 框架</td><td>一張表：有哪些檔案、誰能讀寫</td></tr>
+<tr><td>兩個人同時讀時排隊</td><td>hwmon 框架</td><td>不用寫</td></tr>
+<tr><td>bus 上的起始、位址、確認、重試</td><td>I2C 框架和 AST2600 的控制器驅動</td><td>要讀哪一個暫存器</td></tr>
+<tr><td>兩個 byte 代表幾度</td><td class="kw">我們</td><td>換算</td></tr>
+<tr><td>哪一種晶片歸我管</td><td class="kw">我們</td><td>型號的名單</td></tr>
+</tbody></table>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>hwmon</td><td>kernel 裡管溫度、電壓、風扇的框架。規定好檔名和單位，上面的程式就不用認得晶片</td><td>溫度的單位是千分之一度，42 度是 <code>42000</code></td></tr>
+<tr><td>module、<code>.ko</code></td><td>編好、還沒放進 kernel 的一塊程式，執行中才載入。<code>ko</code> 是 kernel object</td><td><code>learn-lm75.ko</code>。內建的 <code>lm75</code> 則是直接編在 kernel 裡</td></tr>
+<tr><td>out-of-tree</td><td>原始碼不在 kernel 的那棵目錄裡，自己一個資料夾</td><td><code>learn-lm75/</code></td></tr>
+<tr><td>probe</td><td>kernel 替裝置找到驅動之後，第一個呼叫的函式。回 0 就是「這顆我接了」</td><td><code>learn_lm75_probe()</code></td></tr>
+<tr><td>SMBus</td><td>I2C 上面的一套約定：先送暫存器編號，再讀寫 1 或 2 個 byte</td><td>LM75 只需要這幾種動作</td></tr>
+<tr><td><code>devm_</code></td><td>device managed。這樣申請的東西綁在裝置上，裝置或驅動不見時自動還回去</td><td>像 C++ 的 RAII，只是跟著裝置的壽命，不是跟著變數</td></tr>
+<tr><td>MODALIAS</td><td>kernel 用一行字寫出「這個裝置是什麼」，讓人去找對的 module</td><td>見 <a href="#s4">14.4</a></td></tr>
+<tr><td>udev</td><td>BMC 上的一支服務，kernel 說有新裝置，它就照規則做事</td><td>由它叫 <code>modprobe</code>，見 <a href="#s5">14.5</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">14.2 兩個 byte 怎麼變成溫度</h2>
+<h3>先跑一次：換算不需要晶片</h3>
+<p>換算全部放在 <code>convert.h</code>，不碰硬體，所以在電腦上就能編來跑。<code>test/</code> 裡有三個很小的標頭檔，代替 kernel 的 <code>&lt;linux/...&gt;</code>。在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>sudo apt install gcc
+cat &gt; /tmp/try.c &lt;&lt; 'END'
+#include &lt;stdio.h&gt;
+#include "convert.h"
+int main(void)
+{
+	unsigned short reg[] = { 0x1900, 0xf580, 0xf5ff, 0x8000 };
+	long mc[] = { 80249, 80250, -10250, 200000 };
+
+	puts("reg        driver   unsigned   divide");
+	for (int i = 0; i &lt; 4; i++)
+		printf("0x%04x  %9ld  %9ld  %7d\n", reg[i], learn_lm75_reg_to_mc(reg[i]),
+		       (reg[i] &gt;&gt; 7) * 500L, (short)reg[i] / 128 * 500);
+	puts("write      reg      read back  no clamp");
+	for (int i = 0; i &lt; 4; i++)
+		printf("%-9ld  0x%04x   %9ld  %8ld\n", mc[i], learn_lm75_mc_to_reg(mc[i]),
+		       learn_lm75_reg_to_mc(learn_lm75_mc_to_reg(mc[i])),
+		       learn_lm75_reg_to_mc(DIV_ROUND_CLOSEST(mc[i], 500) * 128));
+	return 0;
+}
+END
+gcc -Ilearn-lm75 -Ilearn-lm75/test /tmp/try.c -o /tmp/try &amp;&amp; /tmp/try</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>reg        driver   unsigned   divide
+0x1900      25000      25000    25000 <b class="n">1</b>
+0xf580     -10500     245500   -10500 <b class="n">2</b>
+0xf5ff     -10500     245500   -10000 <b class="n">3</b>
+0x8000    -128000     128000  -128000 <b class="n">4</b>
+write      reg      read back  no clamp
+80249      0x5000       80000     80000
+80250      0x5080       80500     80500 <b class="n">5</b>
+-10250     0xf580      -10500    -10500
+200000     0x7d00      125000    -56000 <b class="n">6</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>正的溫度，三種寫法都一樣，所以只測正的看不出問題。</span></li>
+<li><b class="n">2</b><span class="warn"><strong>忘了先當成有號數，零下 10.5 度會變成 245.5 度。</strong></span></li>
+<li><b class="n">3</b><span>低 7 個 bit 有東西時，除法往 0 靠，差了一格；右移一律往下，和低位是什麼無關。</span></li>
+<li><b class="n">4</b><span>9 個 bit 放得下的最小值。</span></li>
+<li><b class="n">5</b><span>寫上限的時候取最近的一格。80.249 度是 80，80.25 度就是 80.5。</span></li>
+<li><b class="n">6</b><span class="warn"><strong>200 度超過範圍。沒有先夾住的話，會繞回去變成零下 56 度，</strong>警告就永遠開著。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 900 262" role="img" aria-label="暫存器 0xF580 的 16 個 bit。左邊 9 個是 1111 0101 1，右移 7 位之後，左邊補上符號位的 1，值是 -21，乘 500 是 -10500。沒有先當成有號數的話，左邊補 0，值是 491，變成 245.5 度">
+<text class="s-lbl" x="16" y="28" font-weight="700">暫存器 0xF580，先看成有號數，再右移 7 位</text>
+<text class="s-sm" x="16" y="71">讀到的</text>
+<rect x="130" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="148" y="70" text-anchor="middle">1</text>
+<rect x="172" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="190" y="70" text-anchor="middle">1</text>
+<rect x="214" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="232" y="70" text-anchor="middle">1</text>
+<rect x="256" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="274" y="70" text-anchor="middle">1</text>
+<rect x="298" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="316" y="70" text-anchor="middle">0</text>
+<rect x="340" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="358" y="70" text-anchor="middle">1</text>
+<rect x="382" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="400" y="70" text-anchor="middle">0</text>
+<rect x="424" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="442" y="70" text-anchor="middle">1</text>
+<rect x="466" y="46" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="484" y="70" text-anchor="middle">1</text>
+<rect x="508" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="526" y="70" text-anchor="middle">0</text>
+<rect x="550" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="568" y="70" text-anchor="middle">0</text>
+<rect x="592" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="610" y="70" text-anchor="middle">0</text>
+<rect x="634" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="652" y="70" text-anchor="middle">0</text>
+<rect x="676" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="694" y="70" text-anchor="middle">0</text>
+<rect x="718" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="736" y="70" text-anchor="middle">0</text>
+<rect x="760" y="46" width="36" height="38" rx="6" class="s-box " stroke-dasharray="4 4"/><text class="s-mono" x="778" y="70" text-anchor="middle">0</text>
+<text class="s-sm" x="130" y="102">符號</text><text class="s-sm" x="484" y="102" text-anchor="middle">半度</text><text class="s-sm" x="508" y="102">　　手冊沒有定義，丟掉</text>
+<text class="s-sm" x="16" y="143">先 (s16) 再 &gt;&gt;</text>
+<rect x="130" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="148" y="142" text-anchor="middle">1</text>
+<rect x="172" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="190" y="142" text-anchor="middle">1</text>
+<rect x="214" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="232" y="142" text-anchor="middle">1</text>
+<rect x="256" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="274" y="142" text-anchor="middle">1</text>
+<rect x="298" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="316" y="142" text-anchor="middle">1</text>
+<rect x="340" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="358" y="142" text-anchor="middle">1</text>
+<rect x="382" y="118" width="36" height="38" rx="6" class="s-box b-linux"/><text class="s-mono" x="400" y="142" text-anchor="middle">1</text>
+<rect x="424" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="442" y="142" text-anchor="middle">1</text>
+<rect x="466" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="484" y="142" text-anchor="middle">1</text>
+<rect x="508" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="526" y="142" text-anchor="middle">1</text>
+<rect x="550" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="568" y="142" text-anchor="middle">1</text>
+<rect x="592" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="610" y="142" text-anchor="middle">0</text>
+<rect x="634" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="652" y="142" text-anchor="middle">1</text>
+<rect x="676" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="694" y="142" text-anchor="middle">0</text>
+<rect x="718" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="736" y="142" text-anchor="middle">1</text>
+<rect x="760" y="118" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="778" y="142" text-anchor="middle">1</text>
+<text class="s-key" x="796" y="176" text-anchor="end">-21 × 500 = -10500</text>
+<text class="s-sm" x="16" y="215">直接 &gt;&gt;</text>
+<rect x="130" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="148" y="214" text-anchor="middle">0</text>
+<rect x="172" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="190" y="214" text-anchor="middle">0</text>
+<rect x="214" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="232" y="214" text-anchor="middle">0</text>
+<rect x="256" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="274" y="214" text-anchor="middle">0</text>
+<rect x="298" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="316" y="214" text-anchor="middle">0</text>
+<rect x="340" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="358" y="214" text-anchor="middle">0</text>
+<rect x="382" y="190" width="36" height="38" rx="6" class="s-box b-bad"/><text class="s-mono" x="400" y="214" text-anchor="middle">0</text>
+<rect x="424" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="442" y="214" text-anchor="middle">1</text>
+<rect x="466" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="484" y="214" text-anchor="middle">1</text>
+<rect x="508" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="526" y="214" text-anchor="middle">1</text>
+<rect x="550" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="568" y="214" text-anchor="middle">1</text>
+<rect x="592" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="610" y="214" text-anchor="middle">0</text>
+<rect x="634" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="652" y="214" text-anchor="middle">1</text>
+<rect x="676" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="694" y="214" text-anchor="middle">0</text>
+<rect x="718" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="736" y="214" text-anchor="middle">1</text>
+<rect x="760" y="190" width="36" height="38" rx="6" class="s-box b-ok"/><text class="s-mono" x="778" y="214" text-anchor="middle">1</text>
+<text class="s-key" x="796" y="248" text-anchor="end">491 × 500 = 245500</text>
+</svg>
+<figcaption>圖 14.2 — 右移之後，左邊空出來的 7 格要補什麼，看的是型別。有號數補符號，無號數補 0，差別只在負的時候看得到。</figcaption>
+</figure>
+<h3>兩個函式</h3>
+<figure class="code"><div class="cap"><code>learn-lm75/convert.h:30–37</code> — 讀：晶片 → 千分之一度</div><pre data-src="learn-lm75/convert.h" data-a="30" data-b="37"><span class="l" data-n="30">static inline long learn_lm75_reg_to_mc(u16 reg)</span><span class="l" data-n="31">{</span><span class="l" data-n="32"><span class="c">        /*</span></span><span class="l" data-n="33"><span class="c">         * 先當成有號數，再右移，負的才會一直是負的。右移同時丟掉低 7 個 bit，</span></span><span class="l" data-n="34"><span class="c">         * 而且一律往下：-10.3 度是 -10.5，不是 -10</span></span><span class="l" data-n="35"><span class="c">         */</span></span><span class="l hl" data-n="36">        return ((s16)reg &gt;&gt; 7) * LEARN_LM75_STEP;</span><span class="l" data-n="37">}</span></pre></figure>
+<figure class="code"><div class="cap"><code>learn-lm75/convert.h:39–46</code> — 寫：千分之一度 → 晶片</div><pre data-src="learn-lm75/convert.h" data-a="39" data-b="46"><span class="l" data-n="39">static inline u16 learn_lm75_mc_to_reg(long mc)</span><span class="l" data-n="40">{</span><span class="l" data-n="41"><span class="c">        /* 別人可以寫任何數字進來。先夾在範圍裡，不然超過的會繞回去，變成相反的溫度 */</span></span><span class="l hl" data-n="42">        mc = clamp_val(mc, LEARN_LM75_MIN, LEARN_LM75_MAX);</span><span class="l" data-n="43"></span><span class="l" data-n="44"><span class="c">        /* 用乘的，不用左移：負數左移在 C 裡沒有定義 */</span></span><span class="l hl" data-n="45">        return DIV_ROUND_CLOSEST(mc, LEARN_LM75_STEP) * LEARN_LM75_UNIT;</span><span class="l" data-n="46">}</span></pre></figure>
+<p><strong>讀往下捨去，寫取最近的，</strong>不是不一致。讀的時候晶片只交出 9 個 bit，剩下的不知道是什麼，只能丟掉；寫的時候知道使用者想要幾度，就給最近的那一格。內建的 <code>lm75</code> 也是這樣做，兩邊把暫存器的 65,536 種值和 26 萬個溫度全部比過，每一個都相同。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">從感測器讀到 16 bit 的 <code>0xF580</code>，手冊說高 9 個 bit 是溫度，一格 0.5 度。你怎麼換算？</p>
+<p>先轉成有號的 16 bit，再右移 7 位，乘 0.5，是 -10.5 度。順序不能反：先右移再轉型，符號就沒了，會變成 245.5 度。用右移不用除以 128，因為除法往 0 靠，低位有雜訊時負數會差一格。kernel 裡不用浮點數，所以乘的是 500，單位是千分之一度。最後我會拿零下、最小一格、上下限這幾個值來測，因為只測室溫的話，這些錯誤全部看不出來。</p></div>
+<h2 id="s3">14.3 驅動本體：probe、讀、寫</h2>
+<h3>先跑一次：編出一個 .ko</h3>
+<p>module 用 kernel 自己的 Makefile 編。先用你電腦的 kernel 試，幾秒就知道編不編得過，不用等 image：</p>
+<div class="cmd"><pre>sudo apt install make kmod linux-headers-$(uname -r)
+make -C learn-lm75 2&gt;&amp;1 | grep -E 'CC|LD|error'
+modinfo learn-lm75/learn-lm75.ko | grep -E 'license|alias|name|vermagic'
+make -C learn-lm75 clean &gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（GitHub 的機器，你的 <code>vermagic</code> 會不同）</span><pre>  CC [M]  learn-lm75.o
+  CC [M]  learn-lm75.mod.o
+  CC [M]  .module-common.o
+  LD [M]  learn-lm75.ko
+filename:       ~/learn-openbmc/learn-lm75/learn-lm75.ko
+license:        GPL <b class="n">1</b>
+alias:          of:N*T*Cpoyilee1030,learn-lm75C* <b class="n">2</b>
+alias:          of:N*T*Cpoyilee1030,learn-lm75
+alias:          i2c:learn-lm75
+name:           learn_lm75
+vermagic:       7.0.0-1020-azure SMP preempt mod_unload modversions <b class="n">3</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>一定要是 GPL。</strong>hwmon 的登記函式只開放給 GPL 的 module，寫別的會在載入時說找不到那個函式。所以 <code>learn-lm75/</code> 這個目錄用 GPL-2.0-only。</span></li>
+<li><b class="n">2</b><span>這支驅動認得誰。前兩行給 device tree 加的裝置，第三行給 <code>new_device</code> 加的，<a href="#s4">14.4</a> 會用到。</span></li>
+<li><b class="n">3</b><span><strong>編它的 kernel 是哪一版。</strong>和執行中的不同就載入不了，所以這個檔案不能放進 BMC，它是給你的電腦的。只編不載入，你的系統不會有任何改變。</span></li>
+</ol>
+<h3>kernel 找到晶片之後：probe</h3>
+<figure class="fig">
+<svg viewBox="0 0 900 250" role="img" aria-label="probe 的四步：確認 bus 會做這些動作、讀一次設定暫存器確認晶片在、睡著的話叫醒、向 hwmon 登記。任何一步失敗就回負的錯誤碼，裝置就沒有驅動">
+<defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="16" y="20" width="200" height="98" rx="10" class="s-box b-linux"/><text class="s-lbl" x="116" y="46" text-anchor="middle" font-weight="700">1. bus 會不會做</text><text class="s-sm" x="116" y="67" text-anchor="middle">讀寫 1 和 2 個 byte？</text><text class="s-sm" x="116" y="84" text-anchor="middle">第 122 行起</text>
+<rect x="16" y="176" width="200" height="40" rx="8" class="s-box b-bad"/><text class="s-sm" x="116" y="201" text-anchor="middle">不會：-EOPNOTSUPP</text>
+<rect x="238" y="20" width="200" height="98" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="338" y="46" text-anchor="middle" font-weight="700">2. 晶片在不在</text><text class="s-sm" x="338" y="67" text-anchor="middle">讀一次設定暫存器</text><text class="s-sm" x="338" y="84" text-anchor="middle">第 130 行起</text>
+<rect x="238" y="176" width="200" height="40" rx="8" class="s-box b-bad"/><text class="s-sm" x="338" y="201" text-anchor="middle">沒人回答：印原因，回錯誤碼</text>
+<rect x="460" y="20" width="200" height="98" rx="10" class="s-box b-qemu"/><text class="s-lbl" x="560" y="46" text-anchor="middle" font-weight="700">3. 是不是在睡</text><text class="s-sm" x="560" y="67" text-anchor="middle">是的話，叫醒它</text><text class="s-sm" x="560" y="84" text-anchor="middle">第 138 行起</text>
+<rect x="460" y="176" width="200" height="40" rx="8" class="s-box b-bad"/><text class="s-sm" x="560" y="201" text-anchor="middle">叫不醒：印原因，回錯誤碼</text>
+<rect x="682" y="20" width="200" height="98" rx="10" class="s-box b-ok"/><text class="s-lbl" x="782" y="46" text-anchor="middle" font-weight="700">4. 向 hwmon 登記</text><text class="s-sm" x="782" y="67" text-anchor="middle">三個檔案這時才出現</text><text class="s-sm" x="782" y="84" text-anchor="middle">第 150 行起</text>
+<rect x="682" y="176" width="200" height="40" rx="8" class="s-box b-bad"/><text class="s-sm" x="782" y="201" text-anchor="middle">登記失敗：把它的錯誤碼傳回去</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="218" y1="69" x2="234" y2="69" marker-end="url(#m3)"/><line x1="440" y1="69" x2="456" y2="69" marker-end="url(#m3)"/><line x1="662" y1="69" x2="678" y2="69" marker-end="url(#m3)"/><line x1="116" y1="120" x2="116" y2="170" marker-end="url(#m3)"/><line x1="338" y1="120" x2="338" y2="170" marker-end="url(#m3)"/><line x1="560" y1="120" x2="560" y2="170" marker-end="url(#m3)"/><line x1="782" y1="120" x2="782" y2="170" marker-end="url(#m3)"/></g>
+<text class="s-sm" x="450" y="240" text-anchor="middle">走到下面這一排，kernel 就把裝置收回去：裝置還在，但沒有驅動</text>
+</svg>
+<figcaption>圖 14.3 — probe 從頭到尾。前三步都是「先確定，再答應」，因為登記之後，上面的人就會相信這裡有一顆感測器。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>learn-lm75/learn-lm75.c:116–153</code> — probe 做完，檔案就出現了</div><pre data-src="learn-lm75/learn-lm75.c" data-a="116" data-b="153"><span class="l" data-n="116">static int learn_lm75_probe(struct i2c_client *client)</span><span class="l" data-n="117">{</span><span class="l" data-n="118">        struct device *dev = &amp;client-&gt;dev;</span><span class="l" data-n="119">        struct device *hwmon;</span><span class="l" data-n="120">        int conf, ret;</span><span class="l" data-n="121"></span><span class="l" data-n="122">        if (!i2c_check_functionality(client-&gt;adapter, I2C_FUNC_SMBUS_BYTE_DATA |</span><span class="l" data-n="123">                                     I2C_FUNC_SMBUS_WORD_DATA))</span><span class="l" data-n="124">                return -EOPNOTSUPP;</span><span class="l" data-n="125"></span><span class="l" data-n="126"><span class="c">        /*</span></span><span class="l" data-n="127"><span class="c">         * device tree 說有，不代表真的有。先讀一次，沒有人回答就到此為止，</span></span><span class="l" data-n="128"><span class="c">         * 不要留下一個每次讀都失敗的感測器</span></span><span class="l" data-n="129"><span class="c">         */</span></span><span class="l hl" data-n="130">        conf = i2c_smbus_read_byte_data(client, REG_CONF);</span><span class="l" data-n="131">        if (conf &lt; 0)</span><span class="l" data-n="132">                return dev_err_probe(dev, conf, "the chip does not answer\n");</span><span class="l" data-n="133"></span><span class="l" data-n="134"><span class="c">        /*</span></span><span class="l" data-n="135"><span class="c">         * 休眠中的話，讀到的會一直是睡著之前的溫度。叫醒之後等它量完一次，</span></span><span class="l" data-n="136"><span class="c">         * 不然第一次讀到的還是舊的。其他的設定不動</span></span><span class="l" data-n="137"><span class="c">         */</span></span><span class="l" data-n="138">        if (conf &amp; CONF_SHUTDOWN) {</span><span class="l" data-n="139">                ret = i2c_smbus_write_byte_data(client, REG_CONF,</span><span class="l" data-n="140">                                                conf &amp; ~CONF_SHUTDOWN);</span><span class="l" data-n="141">                if (ret)</span><span class="l" data-n="142">                        return dev_err_probe(dev, ret, "can't wake the chip up\n");</span><span class="l" data-n="143">                msleep(CONVERSION_MS);</span><span class="l" data-n="144">        }</span><span class="l" data-n="145"></span><span class="l" data-n="146"><span class="c">        /*</span></span><span class="l" data-n="147"><span class="c">         * devm：裝置拿掉或驅動卸載時，kernel 會自動取消登記，所以沒有 remove()。</span></span><span class="l" data-n="148"><span class="c">         * 名稱不能用 client-&gt;name，那裡面有減號，hwmon 不准</span></span><span class="l" data-n="149"><span class="c">         */</span></span><span class="l hl" data-n="150">        hwmon = devm_hwmon_device_register_with_info(dev, "learn_lm75", client,</span><span class="l" data-n="151">                                                     &amp;learn_lm75_chip, NULL);</span><span class="l" data-n="152">        return PTR_ERR_OR_ZERO(hwmon);</span><span class="l" data-n="153">}</span></pre></figure>
+<p>沒有 <code>remove()</code>，也沒有全域變數。<code>devm_</code> 開頭的登記會在裝置或驅動不見時自動取消，每顆晶片要記的東西只有 <code>client</code>（在哪條 bus、哪個位址），登記時交給 hwmon，之後它呼叫我們時會帶回來。板子上有十顆，probe 就被呼叫十次，彼此不會弄混。</p>
+<h3>有人讀檔案的時候：read</h3>
+<figure class="code"><div class="cap"><code>learn-lm75/learn-lm75.c:49–66</code> — 每讀一次 temp1_input 就呼叫一次</div><pre data-src="learn-lm75/learn-lm75.c" data-a="49" data-b="66"><span class="l" data-n="49">static int learn_lm75_read(struct device *dev, enum hwmon_sensor_types type,</span><span class="l" data-n="50">                           u32 attr, int channel, long *val)</span><span class="l" data-n="51">{</span><span class="l" data-n="52">        struct i2c_client *client = dev_get_drvdata(dev);</span><span class="l" data-n="53">        int reg = learn_lm75_reg(attr);</span><span class="l" data-n="54">        int raw;</span><span class="l" data-n="55"></span><span class="l" data-n="56">        if (reg &lt; 0)</span><span class="l" data-n="57">                return reg;</span><span class="l" data-n="58"></span><span class="l" data-n="59"><span class="c">        /* 晶片先送高的 byte，SMBus 規定先送低的，所以要用會對調的這一個 */</span></span><span class="l hl" data-n="60">        raw = i2c_smbus_read_word_swapped(client, reg);</span><span class="l" data-n="61">        if (raw &lt; 0)</span><span class="l hl" data-n="62">                return raw;</span><span class="l" data-n="63"></span><span class="l" data-n="64">        *val = learn_lm75_reg_to_mc(raw);</span><span class="l" data-n="65">        return 0;</span><span class="l" data-n="66">}</span></pre></figure>
+<ul>
+<li><strong>為什麼是 <code>_swapped</code>：</strong>晶片先送高的 byte，SMBus 約定先送低的。少了它，25 度（<code>0x1900</code>）會變成 <code>0x0019</code>，讀到 0 度。</li>
+<li><strong>為什麼用同一個變數接兩種東西：</strong>kernel 的慣例，負的是錯誤碼，不是負的才是資料。所以一定要先檢查，再換算。</li>
+<li><strong>出錯時不留上一次的值：</strong>讀檔案的人會拿到錯誤，上面的 dbus-sensors 才知道要說「讀不到」。給舊的溫度，過熱就沒有人發現。</li>
+</ul>
+<p>寫上限的 <code>learn_lm75_write()</code> 是反過來做同樣的事。有哪些檔案、誰能讀寫，則是一張表和一個函式：</p>
+<figure class="code"><div class="cap"><code>learn-lm75/learn-lm75.c:83–96</code> — 檔案的權限，回 0 就不建</div><pre data-src="learn-lm75/learn-lm75.c" data-a="83" data-b="96"><span class="l" data-n="83">static umode_t learn_lm75_is_visible(const void *data,</span><span class="l" data-n="84">                                     enum hwmon_sensor_types type,</span><span class="l" data-n="85">                                     u32 attr, int channel)</span><span class="l" data-n="86">{</span><span class="l" data-n="87">        switch (attr) {</span><span class="l" data-n="88">        case hwmon_temp_input:</span><span class="l hl" data-n="89">                return 0444;</span><span class="l" data-n="90">        case hwmon_temp_max:</span><span class="l" data-n="91">        case hwmon_temp_max_hyst:</span><span class="l hl" data-n="92">                return 0644;</span><span class="l" data-n="93">        default:</span><span class="l" data-n="94">                return 0;</span><span class="l" data-n="95">        }</span><span class="l" data-n="96">}</span></pre></figure>
+<figure class="code"><div class="cap"><code>learn-lm75/learn-lm75.c:105–108</code> — 一顆感測器，三個檔案</div><pre data-src="learn-lm75/learn-lm75.c" data-a="105" data-b="108"><span class="l" data-n="105">static const struct hwmon_channel_info * const learn_lm75_info[] = {</span><span class="l hl" data-n="106">        HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT | HWMON_T_MAX | HWMON_T_MAX_HYST),</span><span class="l" data-n="107">        NULL</span><span class="l" data-n="108">};</span></pre></figure>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">寫一支 I2C 感測器的 Linux 驅動，你會寫哪些東西？</p>
+<p>四塊。一張型號的名單，讓 kernel 知道哪個裝置歸我。一個 probe，先讀一次晶片確認它在，再向 hwmon 登記。一個 read，去問暫存器、換算成千分之一度，出錯就把錯誤碼往上傳。最後是換算，我會獨立成一個檔案，在電腦上測。檔案怎麼建、鎖、I2C 的時序都是框架的事，不自己做。申請東西用 <code>devm_</code> 開頭的函式，就不用寫 remove，中間失敗也不會漏掉。</p></div>
+
+<h2 id="s4">14.4 kernel 憑什麼把這顆晶片交給你</h2>
+<h3>先跑一次：看它被誰接走</h3>
+<ul>
+<li><strong>不在自己的電腦上編：</strong>到<a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51603935178">這一章用的那次執行</a>，下載最下面的 <code>evb-driver</code>，解壓縮到 <code>~/openbmc-lab/build/</code>。</li>
+<li><strong>自己編：</strong>先做 <a href="#s5">14.5</a> 的第一塊指令。</li>
+</ul>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl
+scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn-lm75.static.mtd -- bash</pre></div>
+<p>等一兩分鐘，它會給你一個 shell。<strong>標題寫「在 boot-bmc.sh 給的 shell 裡執行」的都貼在這裡：</strong></p>
+<div class="cmd in"><pre>BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
+BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+bmc() { $BMC "cd /sys/bus/i2c/devices; $*" &lt; /dev/null; }
+bmc 'cd 8-004d; basename $(readlink driver); strings of_node/compatible; cat name modalias'
+bmc 'grep learn /usr/lib/modules/*/modules.alias; cat /proc/modules'
+tools/sensor-path 42.3 -10.3</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>learn-lm75 <b class="n">1</b>
+poyilee1030,learn-lm75 <b class="n">2</b>
+learn-lm75 <b class="n">3</b>
+of:Nlm75T(null)Cpoyilee1030,learn-lm75 <b class="n">4</b>
+alias of:N*T*Cpoyilee1030,learn-lm75C* learn_lm75 <b class="n">5</b>
+alias of:N*T*Cpoyilee1030,learn-lm75 learn_lm75
+alias i2c:learn-lm75 learn_lm75
+learn_lm75 12288 0 - Live 0x7f000000 (O) <b class="n">6</b>
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度
+sysfs    42 度  0.10 秒
+D-Bus    42 度  0.15 秒
+Redfish  42 度  0.26 秒 <b class="n">7</b>
+設成 -10.3 度，每一層都該是 -10.5 度
+QEMU     -10.296 度
+sysfs    -10.5 度  0.10 秒
+D-Bus    -10.5 度  0.51 秒
+Redfish  -10.5 度  0.63 秒</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>接走的是自己的驅動，</strong>不是 <code>lm75</code>。</span></li>
+<li><b class="n">2</b><span>device tree 寫的型號：「廠商,型號」。</span></li>
+<li><b class="n">3</b><span>kernel 把廠商去掉，剩下的當裝置的名稱。</span></li>
+<li><b class="n">4</b><span>MODALIAS：同一件事寫成一行字，<code>N</code> 後面是 node 的名稱，<code>C</code> 後面是型號。</span></li>
+<li><b class="n">5</b><span>image 裡的對照表，從 <code>.ko</code> 收集來的。拿 ④ 來比對，就知道要載入哪一支。</span></li>
+<li><b class="n">6</b><span>載入了。這台 BMC 只有這一支 module，其他的驅動都編在 kernel 裡。<code>O</code> 是 out-of-tree。</span></li>
+<li><b class="n">7</b><span class="good"><strong>四層都對，和 Step 8 一樣 0.5 度一格、往下捨去。</strong>上面的人不知道底下換了驅動。</span></li>
+</ol>
+<p>要它接手，device tree 只換一個字，驅動裡寫同一個字：</p>
+<figure class="code"><div class="cap"><code>image/evb-learn-lm75.patch:12–13</code> — 晶片、位址都沒變</div><pre data-src="image/evb-learn-lm75.patch" data-a="12" data-b="13"><span class="l" data-n="12">-		compatible = "national,lm75";</span><span class="l hl" data-n="13">+		compatible = "poyilee1030,learn-lm75";</span></pre></figure>
+<figure class="code"><div class="cap"><code>learn-lm75/learn-lm75.c:161–171</code> — 兩份名單，和把它們寫進 .ko 的 MODULE_DEVICE_TABLE</div><pre data-src="learn-lm75/learn-lm75.c" data-a="161" data-b="171"><span class="l" data-n="161">static const struct of_device_id learn_lm75_of_match[] = {</span><span class="l hl" data-n="162">        { .compatible = "poyilee1030,learn-lm75" },</span><span class="l" data-n="163">        { }</span><span class="l" data-n="164">};</span><span class="l" data-n="165">MODULE_DEVICE_TABLE(of, learn_lm75_of_match);</span><span class="l" data-n="166"></span><span class="l" data-n="167">static const struct i2c_device_id learn_lm75_id[] = {</span><span class="l hl" data-n="168">        { "learn-lm75" },</span><span class="l" data-n="169">        { }</span><span class="l" data-n="170">};</span><span class="l" data-n="171">MODULE_DEVICE_TABLE(i2c, learn_lm75_id);</span></pre></figure>
+<h3>取名 <code>poyilee1030,lm75</code> 會怎樣</h3>
+<p>廠商是自己的，型號用原本的，看起來很合理。把 image 裡 device tree 的那個字串改成這樣，其他不動，開機之後用同一行指令看：</p>
+<div class="out"><span class="cap">輸出：device tree 寫 <code>poyilee1030,lm75</code>（這個 image 不在下載的檔案裡）</span><pre>lm75 <b class="n">1</b>
+poyilee1030,lm75 <b class="n">2</b>
+lm75 <b class="n">3</b>
+of:Nlm75T(null)Cpoyilee1030,lm75</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span class="warn"><strong>被內建的驅動拿走了，</strong>而且溫度讀得到，沒有任何警告。</span></li>
+<li><b class="n">2</b><span>device tree 確實寫著自己的廠商。</span></li>
+<li><b class="n">3</b><span>去掉廠商之後，名稱就是 <code>lm75</code>。</span></li>
+</ol>
+<p>I2C 的配對<strong class="kw">不只看一次</strong>。每支驅動都依序問這幾個問題，有一個答「是」就算配到：</p>
+<table>
+<thead><tr><th>順序</th><th>拿什麼比</th><th><code>poyilee1030,lm75</code><br>對上內建的 <code>lm75</code></th><th><code>poyilee1030,learn-lm75</code><br>對上內建的 <code>lm75</code></th></tr></thead>
+<tbody>
+<tr><td>1</td><td>整串 <code>compatible</code></td><td>不同</td><td>不同</td></tr>
+<tr><td>2</td><td>裝置的名稱，對驅動名單裡逗號後面的字</td><td class="warn">相同，配到了</td><td>不同</td></tr>
+<tr><td>3</td><td>裝置的名稱，對 <code>i2c_device_id</code> 那張表</td><td class="warn">也相同</td><td>不同</td></tr>
+</tbody></table>
+<p>第 2、3 步是為了 <code>new_device</code>：手動加的裝置沒有 device tree，只有一個名稱可以比。可是<a href="https://github.com/openbmc/linux/blob/5127917e2a7c75128496fc1f19809501e6854527/drivers/i2c/i2c-core-of.c">程式裡</a>不會先看有沒有 device tree，所以有寫的也會走到這裡。內建的驅動開機時就在，module 晚了好幾秒才載入，輪不到它。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你寫的驅動載入成功，probe 卻從來沒有被呼叫，你怎麼查？</p>
+<p>先看裝置在不在，不在的話，看 device tree 的那個 node 是不是 disabled。在的話，看它的 <code>driver</code> 連結指到誰。沒有連結，就是配對不到：拿 <code>modalias</code> 的內容和 <code>modinfo</code> 的 alias 比，通常是型號打錯。有連結但是指到別人，就是被搶走了。還有一個容易漏掉的：<code>compatible</code> 寫 <code>自己的廠商,lm75</code>，會被內建的 <code>lm75</code> 接走，因為 I2C 也會只拿逗號後面的字去比。沒有錯誤訊息，溫度也是對的，要特地去看 <code>driver</code> 才會發現。</p></div>
+<h2 id="s5">14.5 放進 image，還要有人載入它</h2>
+<h3>先跑一次：編出來</h3>
+<p>下載過 <code>evb-driver</code> 的話跳過這一塊。要自己編的話，先離開剛才的 shell，在 repo 的根目錄執行：</p>
+<div class="cmd"><pre>scripts/build-image.sh -E ~/openbmc-lab/build
+scripts/build-image.sh -D learn-lm75 ~/openbmc-lab/build</pre></div>
+<div class="out"><span class="cap">第二個最後的輸出（GitHub 的機器）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: INTEL(R) XEON(R) PLATINUM 8573C，4 核心
+時間: 26 分鐘
+磁碟: 最多比開始前多用了 17 GB
+沿用的快取: 558 項，總共需要 603 項
+image: ~/openbmc-lab/build/evb-learn-lm75.static.mtd
+SHA-256: d1ce6e9fcbd5abf27190719dafac93f20678b05f25747b23f49dfbc104bec257</pre></div>
+<p><code>-E</code> 的 <code>evb-learn</code> 裡也有這支驅動，只是 device tree 沒有寫那個型號，它就只是一個放著的檔案。兩個 image 只差 device tree 的那一個字，驗收時比的才是驅動。</p>
+<h3>OpenBMC 少了兩樣東西</h3>
+<p>一般的 Linux 把 <code>.ko</code> 裝好就會自己載入，OpenBMC 不會。韌體裡有什麼在編的時候就定了，所以它把 module 這一整套都關掉，省空間，也少一條把程式放進 kernel 的路：</p>
+<table>
+<thead><tr><th>你可能以為本來就有</th><th>實際上</th><th>補法</th></tr></thead>
+<tbody>
+<tr><td>kernel 能載入 module</td><td><code>CONFIG_MODULES</code> 沒有開，連 <code>insmod</code> 這個動作都不存在</td><td><code>modules.cfg</code> 打開它</td></tr>
+<tr><td>有新裝置，systemd 會找驅動</td><td>OpenBMC 的 systemd 編的時候沒有開 <code>kmod</code>，負責這件事的規則不在 image 裡</td><td>自己寫一條 udev 規則</td></tr>
+<tr><td>module 的套件只有一個 <code>.ko</code></td><td>它會連帶建議安裝整個 kernel，根目錄多出一份好幾 MB、用不到的 <code>zImage</code></td><td>在 kernel 的 recipe 拿掉那個建議</td></tr>
+</tbody></table>
+<figure class="fig">
+<svg viewBox="0 0 900 372" role="img" aria-label="開機時自動載入的過程。kernel 照 device tree 建裝置，找不到驅動，先放著。udev 啟動後要 kernel 把所有裝置再報一次，規則叫 modprobe 拿 MODALIAS 去查 modules.alias，載入 learn-lm75.ko。module 登記驅動，kernel 重新配對，呼叫 probe，檔案出現，dbus-sensors 才讀得到">
+<defs><marker id="m4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="16" y="40" width="196" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="114" y="66" text-anchor="middle" font-weight="700">1. 建裝置</text><text class="s-sm" x="114" y="87" text-anchor="middle">照 device tree 建好 8-004d，</text><text class="s-sm" x="114" y="104" text-anchor="middle">還沒有驅動認得它</text>
+<rect x="246" y="40" width="196" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="344" y="66" text-anchor="middle" font-weight="700">2. 說出它是什麼</text><text class="s-sm" x="344" y="87" text-anchor="middle">udev 起來之後，要 kernel</text><text class="s-sm" x="344" y="104" text-anchor="middle">把每個裝置再報一次</text>
+<rect x="476" y="40" width="196" height="92" rx="10" class="s-box b-ok"/><text class="s-lbl" x="574" y="66" text-anchor="middle" font-weight="700">3. 規則：叫 modprobe</text><text class="s-sm" x="574" y="87" text-anchor="middle">這一條是我們加的，</text><text class="s-sm" x="574" y="104" text-anchor="middle">OpenBMC 沒有</text>
+<rect x="706" y="40" width="178" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="795" y="66" text-anchor="middle" font-weight="700">4. 查對照表</text><text class="s-sm" x="795" y="87" text-anchor="middle">modules.alias 說是</text><text class="s-sm" x="795" y="104" text-anchor="middle">learn-lm75.ko</text>
+<rect x="706" y="224" width="178" height="92" rx="10" class="s-box b-ok"/><text class="s-lbl" x="795" y="250" text-anchor="middle" font-weight="700">5. 載入 .ko</text><text class="s-sm" x="795" y="271" text-anchor="middle">它向 I2C 框架登記：</text><text class="s-sm" x="795" y="288" text-anchor="middle">這種型號歸我</text>
+<rect x="476" y="224" width="196" height="92" rx="10" class="s-box b-linux"/><text class="s-lbl" x="574" y="250" text-anchor="middle" font-weight="700">6. 重新配對</text><text class="s-sm" x="574" y="271" text-anchor="middle">放著的 8-004d</text><text class="s-sm" x="574" y="288" text-anchor="middle">終於有人認得</text>
+<rect x="246" y="224" width="196" height="92" rx="10" class="s-box b-ok"/><text class="s-lbl" x="344" y="250" text-anchor="middle" font-weight="700">7. probe()</text><text class="s-sm" x="344" y="271" text-anchor="middle">確認晶片在，</text><text class="s-sm" x="344" y="288" text-anchor="middle">向 hwmon 登記</text>
+<rect x="16" y="224" width="196" height="92" rx="10" class="s-box b-obmc"/><text class="s-lbl" x="114" y="250" text-anchor="middle" font-weight="700">8. dbus-sensors</text><text class="s-sm" x="114" y="271" text-anchor="middle">感測器在，直接用</text><text class="s-sm" x="114" y="288" text-anchor="middle">device tree 加的這一個</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="214" y1="86" x2="240" y2="86" marker-end="url(#m4)"/><line x1="444" y1="86" x2="470" y2="86" marker-end="url(#m4)"/><line x1="674" y1="86" x2="700" y2="86" marker-end="url(#m4)"/><line x1="795" y1="134" x2="795" y2="218" marker-end="url(#m4)"/><line x1="704" y1="270" x2="678" y2="270" marker-end="url(#m4)"/><line x1="474" y1="270" x2="448" y2="270" marker-end="url(#m4)"/><line x1="244" y1="270" x2="218" y2="270" marker-end="url(#m4)"/></g>
+<text class="s-key" x="450" y="164" text-anchor="middle">MODALIAS=of:Nlm75T(null)Cpoyilee1030,learn-lm75</text>
+<text class="s-sm" x="450" y="350" text-anchor="middle">內建的驅動只有 1、6、7、8：編在 kernel 裡，一建裝置就配到了</text>
+</svg>
+<figcaption>圖 14.4 — 做成 module 之後多出來的路。少了第 3 步，後面全部不會發生，而且沒有任何錯誤訊息。</figcaption>
+</figure>
+<p>圖裡的第 3 步就是這一條規則，和 systemd 原本那一份做的事一樣，只是限定 I2C：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-kernel/learn-lm75/files/80-learn-modprobe.rules:1–4</code> — kernel 說有新裝置，就請 modprobe 去找</div><pre data-src="meta-learn/recipes-kernel/learn-lm75/files/80-learn-modprobe.rules" data-a="1" data-b="4"><span class="l" data-n="1"><span class="c"># 有新的 I2C 裝置時，請 modprobe 找有沒有能用的 module。平常這是 systemd 附的 80-drivers.rules 做的，</span></span><span class="l" data-n="2"><span class="c"># 但 OpenBMC 編 systemd 時沒有開 kmod，那一份就不在 image 裡。</span></span><span class="l" data-n="3"><span class="c"># MODALIAS 由 kernel 給，寫的是這個裝置的型號。-b：看黑名單。-q：沒有合適的 module 不算錯誤，多數裝置都是這樣</span></span><span class="l hl" data-n="4">ACTION=="add", SUBSYSTEM=="i2c", ENV{MODALIAS}=="?*", RUN+="/sbin/modprobe -b -q $env{MODALIAS}"</span></pre></figure>
+<p>另外兩樣在 kernel 的 recipe。檔名結尾是 <code>.bbappend</code>，加在 OpenBMC 自己的 recipe 後面（<a href="step07.html">Step 7</a>）：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-kernel/linux/linux-aspeed_%.bbappend:1–8</code> — 只給 evb-ast2600，Romulus 的 image 不受影響</div><pre data-src="meta-learn/recipes-kernel/linux/linux-aspeed_%.bbappend" data-a="1" data-b="8"><span class="l" data-n="1"><span class="c"># OpenBMC 的 kernel 預設不能載入 module，所有驅動都編在裡面。要用 learn-lm75 就得打開。</span></span><span class="l" data-n="2"><span class="c"># 只給 evb-ast2600，Romulus 的 image 不受影響</span></span><span class="l" data-n="3">FILESEXTRAPATHS:prepend:evb-ast2600 := "${THISDIR}/${BPN}:"</span><span class="l hl" data-n="4">SRC_URI:append:evb-ast2600 = " file://modules.cfg"</span><span class="l" data-n="5"></span><span class="l" data-n="6"><span class="c"># 任何一個 module 的套件都會帶進 kernel-base，它又建議安裝 kernel 本身，根目錄裡就會多一份好幾 MB 的 zImage。</span></span><span class="l" data-n="7"><span class="c"># BMC 是從 flash 的另一區讀 kernel 的，用不到</span></span><span class="l hl" data-n="8">RRECOMMENDS:${KERNEL_PACKAGE_NAME}-base:evb-ast2600 = ""</span></pre></figure>
+<p>驅動自己的 recipe 比 Step 7 的還短，因為 <code>inherit module</code> 會處理怎麼編、放哪裡、分成哪個套件：</p>
+<figure class="code"><div class="cap"><code>meta-learn/recipes-kernel/learn-lm75/learn-lm75_git.bb:8–25</code> — 程式在 git，這裡寫的是哪一個 commit</div><pre data-src="meta-learn/recipes-kernel/learn-lm75/learn-lm75_git.bb" data-a="8" data-b="25"><span class="l" data-n="8"><span class="c"># 和 boot-counter 一樣：程式在 git，這裡只寫是哪一個 commit。改了 learn-lm75/ 要先 commit、push，再換這裡，</span></span><span class="l" data-n="9"><span class="c"># 忘了換的話 tests/test_learn_lm75.py 會抓出來</span></span><span class="l" data-n="10">SRC_URI = "git://github.com/poyilee1030/learn-openbmc.git;protocol=https;nobranch=1;subpath=learn-lm75;destsuffix=${BP} \</span><span class="l" data-n="11">           file://80-learn-modprobe.rules \</span><span class="l" data-n="12">           "</span><span class="l hl" data-n="13">SRCREV = "b740a670edff42016219f1d72ad3a8d1b52630ea"</span><span class="l" data-n="14">PV = "1.0+git"</span><span class="l" data-n="15"></span><span class="l" data-n="16"><span class="c"># 用正在編的那一份 kernel 編。module 和 kernel 一定要同一版，差一點都載入不了</span></span><span class="l hl" data-n="17">inherit module</span><span class="l" data-n="18"></span><span class="l" data-n="19"><span class="c"># .ko 會自己分成另一個套件 kernel-module-learn-lm75-版本，由這一個帶進 image</span></span><span class="l" data-n="20">do_install:append() {</span><span class="l" data-n="21">    install -D -m 0644 ${UNPACKDIR}/80-learn-modprobe.rules \</span><span class="l" data-n="22">        ${D}${nonarch_base_libdir}/udev/rules.d/80-learn-modprobe.rules</span><span class="l" data-n="23">}</span><span class="l" data-n="24">FILES:${PN} += "${nonarch_base_libdir}/udev/rules.d"</span><span class="l" data-n="25">RDEPENDS:${PN} += "kmod udev"</span></pre></figure>
+<h3>在 BMC 上確認</h3>
+<p>回到 <a href="#s4">14.4</a> 的 shell（離開過的話，照那裡的兩塊指令再開一次）：</p>
+<div class="cmd in"><pre>bmc 'zcat /proc/config.gz | grep -E "MODULES=|MODULE_UNLOAD=|SENSORS_LM75="'
+bmc 'ls /usr/lib/udev/rules.d | grep ^80; find /usr/lib/modules -name "*.ko"; ls /boot | wc -l'
+bmc 'dmesg | grep learn'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y <b class="n">1</b>
+CONFIG_SENSORS_LM75=y <b class="n">2</b>
+80-learn-modprobe.rules <b class="n">3</b>
+80-net-setup-link.rules
+80-obmc-console-uart.rules
+/usr/lib/modules/6.18.68-5127917/updates/learn-lm75.ko <b class="n">4</b>
+0 <b class="n">5</b>
+[   34.475233] learn_lm75: loading out-of-tree module taints kernel. <b class="n">6</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>現在能載入，也能卸載。</span></li>
+<li><b class="n">2</b><span>內建的 <code>lm75</code> 是 <code>y</code>，編在 kernel 裡，拿不掉。<code>m</code> 才是 module。</span></li>
+<li><b class="n">3</b><span>自己的規則在，systemd 原本的 <code>80-drivers.rules</code> 不在。</span></li>
+<li><b class="n">4</b><span>放在 <code>updates</code>：同名的話，這裡的優先。</span></li>
+<li><b class="n">5</b><span><code>/boot</code> 裡有 0 個檔案。沒有拿掉那個建議的話，這裡會多一份用不到的 <code>zImage</code>。</span></li>
+<li><b class="n">6</b><span>kernel 註記它跑了不是自己人的程式（taint）。不影響功能，是給看當機報告的人知道的。</span></li>
+</ol>
+<h3>少了那條規則會怎樣</h3>
+<p>在另一次開機把 <code>80-learn-modprobe.rules</code> 刪掉、重開機。晶片的裝置還在，沒有驅動，Redfish 回 404。<strong>沒有一個服務失敗，也沒有一行錯誤訊息。</strong>手動 <code>modprobe</code> 之後，<code>temp1_input</code> 回來了，Redfish 還是 404，因為讀溫度的服務開機時找過一次，沒找到就不再找了，要重新啟動它。</p>
+<div class="box"><h4>這裡沒有人在等</h4>
+<p>規則是在背景跑的，讀溫度的服務不會等它。GitHub 的機器上開了 16 次，驅動在開機後第 24 到 28 秒載入，那個服務第 37 到 50 秒才啟動，每一次都趕得上，最少差 13 秒。這是時間剛好夠，不是有人保證。驅動編進 kernel 的話，順序是固定的，就沒有這個問題。</p></div>
+
+<h2 id="s6">14.6 拿掉它、再放回去</h2>
+<h3>先跑一次：BMC 開著的時候換驅動</h3>
+<div class="cmd in"><pre>bmc 'rmmod learn_lm75; ls 8-004d'
+sleep 2
+curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Chassis/QEMU_Board/Sensors/temperature_QEMU_Temp | grep -m 1 '"Reading"'
+bmc 'i2cset -y 8 0x4d 1 1; modprobe learn-lm75; i2cget -f -y 8 0x4d 1; cat 8-004d/hwmon/hwmon*/temp1_input'
+bmc 'systemctl restart xyz.openbmc_project.hwmontempsensor'
+tools/sensor-path 61.5</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>modalias
+name
+of_node
+power
+subsystem
+uevent <b class="n">1</b>
+  "Reading": null, <b class="n">2</b>
+0x00 <b class="n">3</b>
+-10500 <b class="n">4</b>
+設成 61.5 度，每一層都該是 61.5 度
+QEMU     61.5 度
+sysfs    61.5 度  0.15 秒
+D-Bus    61.5 度  0.69 秒
+Redfish  61.5 度  0.87 秒 <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>裝置還在，<code>driver</code> 和 <code>hwmon</code> 不見了。<strong>我們沒有寫任何清理的程式，</strong>是 <code>devm_</code> 做的。</span></li>
+<li><b class="n">2</b><span>感測器還在 Redfish 上，但沒有讀數。<code>null</code> 是「有這顆，現在讀不到」，404 才是「沒有這顆」。</span></li>
+<li><b class="n">3</b><span>趁沒有驅動的時候，把晶片設成休眠（設定暫存器寫 1）。載入之後變回 <code>0x00</code>，是 probe 叫醒它的。</span></li>
+<li><b class="n">4</b><span>溫度讀得到了。</span></li>
+<li><b class="n">5</b><span>dbus-sensors 開著的是舊的檔案，驅動回來了它也不知道，要重新啟動才會四層都對。</span></li>
+</ol>
+<h3>device tree 說有，其實沒有</h3>
+<p><a href="step13.html">Step 13</a> 看過，device tree 寫了不存在的晶片，kernel 照樣建裝置。這時 probe 的第一次讀就派上用場：</p>
+<div class="cmd in"><pre>bmc 'echo learn-lm75 0x4e &gt; i2c-8/new_device; ls 8-004e; dmesg | tail -n 2'
+bmc 'echo 0x4e &gt; i2c-8/delete_device'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>modalias
+name
+power
+subsystem
+uevent <b class="n">1</b>
+[  109.077945] learn-lm75 8-004e: error -ENXIO: the chip does not answer <b class="n">2</b>
+[  109.084225] i2c i2c-8: new_device: Instantiated device learn-lm75 at 0x4e</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>裝置建好了，沒有 <code>driver</code>，也沒有 <code>hwmon</code>。probe 回了錯誤，kernel 就不把裝置交給它。</span></li>
+<li><b class="n">2</b><span><strong>log 說得出原因。</strong>前面是哪支驅動、哪個裝置，後面是錯誤碼。<code>dev_err_probe()</code> 印的。</span></li>
+</ol>
+<p>沒有那一次讀的話，<code>temp1_input</code> 還是會出現，然後每次讀都失敗，看起來像晶片壞了。</p>
+
+<h2 id="s7">14.7 改一行，再試一次</h2>
+<p>不能載入 module 的時候，改一行驅動就要重編整個 image、重開機。現在只要編這一個檔案，複製過去，換掉就好。</p>
+<h3>先跑一次：讓它打聲招呼</h3>
+<p>這一節需要自己編過 image 的那個目錄。BMC 開著，<strong>另外開一個終端機</strong>，從編譯環境開始：</p>
+<div class="cmd oe"><pre>cd ~/openbmc-lab/build/openbmc
+. ./setup evb-ast2600
+devtool modify learn-lm75
+F=workspace/sources/learn-lm75/learn-lm75.c
+sed -i 's/^\treturn PTR_ERR_OR_ZERO(hwmon);/\tdev_info(dev, "hello\\n");\n&amp;/' $F
+git -C workspace/sources/learn-lm75 diff | grep '^[-+]'
+devtool build learn-lm75 2&gt;&amp;1 | grep 'Tasks Summary'
+cp workspace/sources/learn-lm75/learn-lm75.ko /tmp/
+devtool reset -r learn-lm75</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略 devtool 和 bitbake 的進度）</span><pre>--- a/learn-lm75.c
++++ b/learn-lm75.c
++	dev_info(dev, "hello\n");
+NOTE: Tasks Summary: Attempted 815 tasks of which 798 didn't need to be rerun and all succeeded.</pre></div>
+<p>回到 BMC 開著的那個 shell：</p>
+<div class="cmd in hand"><pre>$BMC 'cat &gt; /tmp/learn-lm75.ko' &lt; /tmp/learn-lm75.ko
+bmc 'rmmod learn_lm75; insmod /tmp/learn-lm75.ko; dmesg | tail -n 1; cat 8-004d/hwmon/hwmon*/temp1_input'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>[  112.523183] learn-lm75 8-004d: hello
+61500</pre></div>
+<p>重編這一支用了 25 秒，複製和換掉不到一秒，BMC 不用重開。<a href="#s5">14.5</a> 重編整個 image 是 26 分鐘。重開機之後會變回 image 裡的那一份，因為 <code>/tmp</code> 在記憶體裡。</p>
+<div class="box"><h4><code>insmod</code> 和 <code>modprobe</code> 差在哪裡</h4>
+<table class="nw">
+<thead><tr><th></th><th><code>insmod</code></th><th><code>modprobe</code></th></tr></thead>
+<tbody>
+<tr><td>給它什麼</td><td>檔案的路徑</td><td>名稱，或 MODALIAS 那一串</td></tr>
+<tr><td>去哪裡找</td><td>不找，就是那個檔案</td><td><code>/usr/lib/modules/版本/</code>，照 <code>depmod</code> 事先整理的清單</td></tr>
+<tr><td>需要別的 module 時</td><td>失敗</td><td>先載入需要的</td></tr>
+<tr><td>什麼時候用</td><td>試自己剛編好的</td><td>其他時候，udev 用的也是它</td></tr>
+</tbody></table>
+<p>載入前，kernel 會檢查這個檔案是不是編給它的，先看 CPU，再看 <code>vermagic</code>。拿 <a href="#s3">14.3</a> 編給電腦的那一份放進 BMC，<code>insmod</code> 只說 <code>Invalid module format</code>，原因在 <code>dmesg</code>：<code>Invalid architecture in ELF header: 62</code>，62 是 x86-64。</p></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">驅動編進 kernel，還是做成 module，你怎麼選？</p>
+<p>看它什麼時候要用、多久改一次。開機一定要有的，像 flash 和 console，編進去，不然根目錄都還沒掛上，去哪裡找 <code>.ko</code>。開發中的做成 module，改完不到一分鐘就能換，不用重開機。出貨的 BMC 我會跟 OpenBMC 一樣全部編進去：硬體是固定的，關掉 module 又少一條把程式放進 kernel 的路。做成 module 還有一個代價，它和 kernel 要同一版，兩個要一起更新。</p></div>
+
+<h2 id="s8">14.8 驗收</h2>
+<h3>先跑一次：完整的驗收</h3>
+<p>先離開前面的 shell。它自己開機三次，約八分鐘。<code>checkpatch.pl</code> 是 kernel 檢查寫法的工具，<a href="#s3">14.3</a> 裝的 <code>linux-headers</code> 裡就有：</p>
+<div class="cmd"><pre>B=~/openbmc-lab/build
+scripts/accept-step14.sh qemu-system-arm $B/evb-learn.static.mtd $B/evb-learn-lm75.static.mtd 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>兩支驅動讀到的溫度，單位是度：
+
+| 設成 | 內建的 lm75 | 自己的 | 相同 |
+| --- | --- | --- | --- |
+| -128 | -128 | -128 | ✅ |
+| -55 | -55 | -55 | ✅ |
+| -10.3 | -10.5 | -10.5 | ✅ |
+| -0.1 | -0.5 | -0.5 | ✅ |
+| 0 | 0 | 0 | ✅ |
+| 0.4 | 0 | 0 | ✅ |
+| 25 | 25 | 25 | ✅ |
+| 42.3 | 42 | 42 | ✅ |
+| 85.7 | 85.5 | 85.5 | ✅ |
+| 127.9 | 127.5 | 127.5 | ✅ |
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| checkpatch.pl 沒有 error
+      | learn-lm75.c：total: 0 errors, 0 warnings, 185 lines checked；
+      convert.h：total: 0 errors, 0 warnings, 48 lines checked
+      | ✅ |
+| 對照組用的是內建的驅動 | lm75 national,lm75 | ✅ |
+| 內建的，十個溫度都往下捨去到 0.5 度 | -128 -55 -10.5 -0.5 0 0 25 42 85.5 127.5 | ✅ |
+| 開機就用自己的驅動，沒有人動手 | learn-lm75 poyilee1030,learn-lm75 | ✅ |
+| 十個溫度，和內建的相同 | 10 個相同 | ✅ |
+| 寫上下限，和內建的相同
+      | 寫 80250 -10250 200000 -200000，兩個檔案都讀回 80500 -10500 125000 -55000
+      | ✅ |
+| 卸載之後，裝置還在，讀不到溫度 | 驅動是 none | ✅ |
+| 再載入就回來了 | 驅動是 learn-lm75 | ✅ |
+| Step 8 的驗收，一個字不改 | 10 項符合，0 項不符合 | ✅ |
+| 每一次開機都順利 | 都到了 Ready，沒有服務失敗 | ✅ |</pre></div>
+<ul>
+<li><strong>先證明對照組是對照組。</strong>第一次開機用的真的是內建的 <code>lm75</code>，第二次真的是自己的。兩次都是同一支的話，十個溫度當然會相同。</li>
+<li><strong>十個溫度，六個不在格子上，四個是零下。</strong>42 度這種，算法寫錯也會對。</li>
+<li><strong>先看對不對，再看相不相同。</strong>兩邊錯得一樣，不算通過。</li>
+<li><strong>Step 8 的驗收一個字都沒改。</strong>它從 QEMU 改溫度，一路看到 Redfish，不知道中間換了驅動。</li>
+<li><strong>為什麼沒有碰到上一章的 bug：</strong>那個 bug 只影響 12 bit 的型號。這裡兩邊都是 9 bit。</li>
+</ul>
+
+<h2 id="s9">14.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>先右移，再轉成有號數</h4><dl><dt>症狀</dt><dd>室溫都對，零下變成兩百多度</dd><dt>後果</dt><dd>冷的時候反而觸發過熱</dd><dt>正解</dt><dd>先 <code>(s16)</code>，再 <code>&gt;&gt;</code></dd></dl></section>
+<section><h4>忘了對調兩個 byte</h4><dl><dt>症狀</dt><dd>25 度讀到 0 度，25.5 度讀到 -128 度</dd><dt>後果</dt><dd>看起來像接觸不良</dd><dt>正解</dt><dd>溫度這種 2 byte 的暫存器用 <code>i2c_smbus_read_word_swapped()</code></dd></dl></section>
+<section><h4>型號和內建的驅動同名</h4><dl><dt>症狀</dt><dd>溫度讀得到，改驅動卻一點作用都沒有</dd><dt>後果</dt><dd>跑的一直是別人的驅動</dd><dt>正解</dt><dd>看 <code>readlink 8-004d/driver</code>。逗號後面的字也要不同</dd></dl></section>
+<section><h4>忘了 <code>MODULE_DEVICE_TABLE</code></h4><dl><dt>症狀</dt><dd>手動 <code>modprobe</code> 就好，開機時不會自己載入</dd><dt>後果</dt><dd>名單沒有寫進 <code>.ko</code>，<code>modules.alias</code> 裡查不到</dd><dt>正解</dt><dd>每張名單後面都加一行，用 <code>modinfo</code> 看有沒有 alias</dd></dl></section>
+<section><h4>hwmon 的名稱用了減號</h4><dl><dt>症狀</dt><dd>kernel 說 <code>is not a valid name attribute</code></dd><dt>後果</dt><dd>lm-sensors 這類工具會讀錯名稱</dd><dt>正解</dt><dd>用底線。<code>client-&gt;name</code> 有減號，不能直接拿來用</dd></dl></section>
+<section><h4>改了驅動，忘了換 <code>SRCREV</code></h4><dl><dt>症狀</dt><dd>編得過，BMC 上還是舊的</dd><dt>後果</dt><dd>recipe 去 git 拿的是舊的 commit</dd><dt>正解</dt><dd>先 commit、push，再換。<code>tests/test_learn_lm75.py</code> 會抓</dd></dl></section>
+<section><h4>module 和 kernel 不是同一版</h4><dl><dt>症狀</dt><dd><code>insmod</code> 說 <code>Invalid module format</code></dd><dt>後果</dt><dd>載入不了</dd><dt>正解</dt><dd>先看 <code>dmesg</code> 說哪裡不合，再比 <code>uname -r</code> 和 <code>modinfo</code> 的 <code>vermagic</code></dd></dl></section>
+</div>
+
+<h2 id="s10">14.10 小結與下一步</h2>
+<ul>
+<li>hwmon 驅動是兩個框架中間的一小段：上面有人讀檔案，下面去問晶片，自己只負責換算。</li>
+<li>換算先獨立出來測，零下、最小一格和上下限都要有。</li>
+<li>誰接手看型號。I2C 連逗號後面的字也會拿去比，所以要取一個沒有人用過的。</li>
+<li>驅動寫好只是一半。kernel 要能載入 module，還要有人在裝置出現時去叫它。</li>
+</ul>
+<p><strong>目前的限制：</strong>晶片是 QEMU 模擬的，它不用時間量溫度，也不會偶爾沒有回應，真的 LM75 沒有試過。休眠的設定，QEMU 收下但不影響讀數，所以只看得到 probe 有把它清掉。上限改了，晶片的警告腳位會不會動，這一章沒有看。開機也慢了一點：登入提示比上一章晚 3 到 5 秒，原因還沒有查。驅動裝在別人的評估板上，下一章換成自己的 machine。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>暫存器讀到 <code>0xFFFF</code>，這支驅動會說幾度？內建的呢？</summary><p>都是 -0.5 度。先當成有號數是 -1，右移 7 位還是 -1，乘 500 是 -500。要小心的是，bus 出問題時也可能讀到全部是 1，看起來像合理的溫度。</p></details>
+<details><summary>把 <code>evb-learn</code> 開起來，<code>lsmod</code> 會看到這支驅動嗎？</summary><p>不會。檔案在 image 裡，但 device tree 寫的是 <code>national,lm75</code>，那個裝置已經有內建的驅動了，MODALIAS 也對不到它，沒有人會去載入。</p></details>
+<details><summary>同一條 bus 上焊了三顆這種晶片，驅動要改什麼？</summary><p>不用改。device tree 寫三個 node，probe 會被呼叫三次，每次的 <code>client</code> 不同。驅動裡沒有全域變數，所以不會互相影響。</p></details>
+<details><summary>為什麼 <code>temp1_max</code> 寫 80250，讀回來是 80500？</summary><p>晶片一格是 0.5 度，存不下 80.25，probe 沒有做錯，是寫的時候取了最近的一格，剛好在中間就往遠離 0 的方向。讀回來的才是晶片真正在用的值，所以寫完要讀一次。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step13.html">← Step 13</a><span class="off">Step 15 →</span></nav>
+</div>
+</body>
+</html>
