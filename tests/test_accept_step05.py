@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/accept-step05.sh 的測試：把服務故意改壞，驗收要抓得到。
 
-每一次都在複本上真的編譯、真的放到 D-Bus 上，全部約五分鐘。需要的套件和驗收腳本相同。
+每一次都在複本上真的編譯、真的放到 D-Bus 上，全部約十分鐘。需要的套件和驗收腳本相同。
 在 repo 根目錄執行：python3 tests/test_accept_step05.py
 """
 import os
@@ -64,7 +64,7 @@ class AcceptStep05(unittest.TestCase):
     def test_all_good(self):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assertEqual(self.failed(), [])
-        self.assertEqual(self.out.count("✅"), 29)
+        self.assertEqual(self.out.count("✅"), 27)
 
     def test_no_cleared_signal(self):
         self.change(MAIN, "cleared(previous);", "static_cast<void>(previous);")
@@ -111,7 +111,7 @@ class AcceptStep05(unittest.TestCase):
     def test_never_tries_again(self):
         self.change(COUNTER, "        retry->schedule();\n", "")
         self.assertEqual(self.run_script(), 1)
-        self.assertEqual(self.failed(), ["單元測試", "之後可以寫入了"])
+        self.assertEqual(self.failed(), ["單元測試", "無法寫入，之後又可以了"])
 
     def test_no_fsync(self):
         # 單元測試抓不到，因為 kernel 還活著，資料還在它手上

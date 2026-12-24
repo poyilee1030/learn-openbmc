@@ -148,33 +148,8 @@ on_the_bus() { # on_the_bus <列名稱前面加的字>
     a=$(count)
     [ "$a" = "t 2" ] && [ "$(cat "$work/count")" = "1 boot-d" ] && grep -q '次數沒有存成' "$DIR/stderr"
     row "${label}無法寫入時重開機" "Count 是 ${a#t }，stderr 有說沒存成" $?
-    # 十秒後會再試一次。測試的電腦可能很忙，多等一點
-    rmdir "$work/count.tmp"
-    for ((i = 0; i < 200; i++)); do
-        [ "$(cat "$work/count")" = "2 boot-e" ] && break
-        sleep 0.1
-    done
-    a=$(cat "$work/count")
-    [ "$a" = "2 boot-e" ]
-    row "${label}之後可以寫入了" "自己補存，次數檔是 ${a% *}" $?
     stop
-
-    # --- 等著再試的時候，Reset 先存成了。約好的時間到了，不能出事，也不能把舊的次數寫回去 ---
-    mkdir "$work/count.tmp"
-    start "$work/count" boot-g
     rmdir "$work/count.tmp"
-    reset > /dev/null
-    code=$?
-    for ((i = 0; i < 130; i++)); do
-        kill -0 "$SERVER" 2> /dev/null || break
-        sleep 0.1
-    done
-    a=$(count)
-    [ $code -eq 0 ] && kill -0 "$SERVER" 2> /dev/null && [ "$a" = "t 0" ] && [ "$(cat "$work/count")" = "0 boot-g" ]
-    code=$?
-    [ $code -eq 0 ] || cat "$DIR/stderr" >&2
-    row "${label}等著再存的時候呼叫 Reset" "$(kill -0 "$SERVER" 2> /dev/null && echo "十三秒後服務還在，Count 是 ${a#t }" || echo "服務在第 $((i / 10)) 秒結束了")" $code
-    stop
 
     # --- 內容損壞 ---
     printf '12 boo' > "$work/count"
@@ -269,6 +244,40 @@ save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、�
     row "存檔的順序" "${order:-沒有看到}" $code
 }
 
+saved_later() { # 沒存成的，十秒後會再試一次。要真的等，所以兩種情況同時開始
+    local one=$DIR/later work=$DIR/cancelled first a code i
+    mkdir -p "$one/count.tmp" "$work/count.tmp"
+    # 一支什麼都不做，等它自己補存。後來的那支會把 D-Bus 上的名稱搶過去，不過這裡只看它的次數檔
+    start "$one/count" boot-a
+    first=$SERVER
+    # 另一支在等的時候呼叫 Reset，而且存成了。約好的時間到了，不能當掉，也不能把舊的次數寫回去（Step 16）
+    echo boot-b > "$DIR/boot_id"
+    "$BIN" "$work/count" "$DIR/boot_id" 2> "$DIR/stderr" &
+    SERVER=$!
+    for ((i = 0; i < 100; i++)); do [ "$(bus status $NAME 2> /dev/null | sed -n 's/^PID=//p')" = $SERVER ] && break; sleep 0.1; done
+    rmdir "$one/count.tmp" "$work/count.tmp"
+    reset > /dev/null
+    code=$?
+    for ((i = 0; i < 130; i++)); do
+        kill -0 $SERVER 2> /dev/null || break
+        sleep 0.1
+    done
+    a=$(cat "$one/count" 2>&1)
+    [ "$a" = "1 boot-a" ]
+    row "無法寫入，之後又可以了" "自己補存，次數檔是 ${a% *}" $?
+    a=$(count)
+    if ! kill -0 $SERVER 2> /dev/null; then
+        cat "$DIR/stderr" >&2
+        row "等著再存的時候呼叫 Reset" "服務在第 $((i / 10)) 秒結束了" 1
+    else
+        [ $code -eq 0 ] && [ "$a" = "t 0" ] && [ "$(cat "$work/count")" = "0 boot-b" ]
+        row "等著再存的時候呼叫 Reset" "十三秒後服務還在，Count 是 ${a#t }，次數檔也是" $?
+    fi
+    kill -9 "$first" 2> /dev/null
+    wait "$first" 2> /dev/null
+    stop
+}
+
 if [ "${1:-}" = --on-the-bus ]; then
     DIR=$2
     # 沒有這行，不是在桌面登入的環境會連到 system bus。
@@ -282,6 +291,7 @@ if [ "${1:-}" = --on-the-bus ]; then
     failed_fsync
     BIN=$4/boot-counter
     on_the_bus "ASan 和 UBSan："
+    saved_later
     exit 0
 fi
 
