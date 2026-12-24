@@ -72,8 +72,9 @@ settle() { # 執行工具，直到每個欄位都問得到：daemon 啟動後還
     done
 }
 
-# 1. 追蹤表的每一列：兩邊的值相等，而且 bmcweb 真的問過那裡
-trace
+# 1. 追蹤表的每一列：兩邊的值相等，而且 bmcweb 真的問過那裡。
+# 用 entity-manager 的板子，機殼要到 Ready 之後幾秒才有，所以問不到的話等一下。值不同的不等
+settle
 [ $RESULT -eq 0 ] && [ "$SAME" -ge 5 ]
 ok=$?
 [ $ok -eq 0 ] || echo "$SAID" >&2

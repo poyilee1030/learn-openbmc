@@ -6,7 +6,7 @@ name: Step 15 build
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。在分支上，只有推了這個檔案的修改才會跑。
 # 改了 meta-learn-board、meta-learn 或 image/learn-board-*.patch 都要重編，做法就是跟著改這個檔案，例如下面這一行。
-# 上一次重編的原因：加上 phosphor-wait-power-off@.service
+# 上一次重編的原因：加上 phosphor-wait-power-off@.service，範本裡私鑰的檔名
 # 重編之後，要把 step15.yml 裡的執行編號換成這一次的，不然驗收到的是舊的 image。
 on:
   workflow_dispatch:
@@ -74,7 +74,7 @@ jobs:
         id: board
         run: |
           echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
-          timeout --signal=INT --kill-after=10m 190m scripts/build-image.sh -B ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout --signal=INT --kill-after=10m 180m scripts/build-image.sh -B ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Wait for the hash server
         # 它的資料庫也在快取的目錄裡。還沒關就開始存的話，檔案存到一半不見，整份都不算（Step 14 就是這樣沒存到）
         if: ${{ !cancelled() && steps.board.outcome != 'skipped' }}
@@ -91,7 +91,7 @@ jobs:
       - name: The same board with another sensor in the device tree
         run: |
           for name in lm75 no-lm75 tmp105; do
-            timeout --signal=INT --kill-after=5m 45m scripts/build-image.sh -B -D $name ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
+            timeout --signal=INT --kill-after=5m 40m scripts/build-image.sh -B -D $name ~/bb | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - name: Logs and disk
         if: always()
@@ -141,10 +141,10 @@ jobs:
           sed "s|@OPENBMC@|$PWD|" meta-learn-openbmc/image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
           sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
           . setup learn-board
-          (umask 077 && openssl genrsa -out ~/learn-board.pem 2048 2> /dev/null)
-          sed -i "s|^#SIGNING_KEY = .*|SIGNING_KEY = \"$HOME/learn-board.pem\"|" conf/local.conf
+          (umask 077 && openssl genrsa -out ~/learn-board-1.pem 2048 2> /dev/null)
+          sed -i "s|^#SIGNING_KEY = .*|SIGNING_KEY = \"$HOME/learn-board-1.pem\"|" conf/local.conf
           grep '^SIGNING_KEY' conf/local.conf
-          # 下面三行不在 README 裡：沿用上一個工作編好的，不然一次編不完；磁碟也只有這麼大
+          # 下面這幾行不在 README 裡：沿用上一個工作編好的，不然一次編不完；磁碟也只有這麼大
           cat >> conf/local.conf << END
           SSTATE_DIR = "$HOME/bb/sstate"
           BB_HASHSERVE_DB_DIR = "$HOME/bb/sstate"

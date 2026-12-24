@@ -25,6 +25,7 @@ STEPS = (1, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
 #   twice     全新的 flash，計數器卻說第二次          badload   服務啟動時載入失敗
 #   unknown   問不到服務什麼時候啟動                 refused   重新啟動服務失敗
+#   crash     沒有關電的那支服務，管主機狀態的當掉     shaky     那支服務在，管主機狀態的還是當掉過
 #   stepN     Step N 的驗收有一項不符合             busyN     Step N 的驗收說環境有問題
 #   emptyN    Step N 的驗收什麼都沒印，卻說通過
 BOARD = r"""#!/usr/bin/env python3
@@ -46,6 +47,8 @@ if tool == "sshpass":
     for root in ("etc", "sys", "proc"):
         command = command.replace(f"/{root}/", f"{here}/{root}/")
     sys.exit(subprocess.run(["sh", "-c", command]).returncode)
+elif tool == "obmcutil":
+    (here / "on").touch()
 elif tool == "hostname":
     print("evb-ast2600" if bug == "hostname" else "learn-board")
 elif tool == "rmmod":
@@ -62,7 +65,7 @@ elif tool == "busctl":
     print("t 2" if bug == "twice" else "t 1")
 elif tool == "systemctl":
     if "--failed" in sys.argv:
-        if bug == "sick":
+        if bug == "sick" or (here / "on").exists():  # 主機開不起來，會留下失敗的服務
             print("xyz.service loaded failed failed Something")
     elif "restart" in sys.argv:
         with open(here / "restarts", "a") as log:
@@ -72,6 +75,10 @@ elif tool == "systemctl":
         sys.exit(bug == "refused")
     elif "ExecMainStartTimestampMonotonic" in sys.argv:
         print("" if bug == "unknown" else 45_500_000)
+    elif "ExecMainExitTimestampMonotonic" in sys.argv:
+        print(90_000_000 if (here / "on").exists() and bug != "crash" else 0)
+    elif "NRestarts" in sys.argv:
+        print(int((here / "on").exists() and bug in ("crash", "shaky")))
     elif "ExecStartPre" in sys.argv:
         if bug != "noload":
             print("{ path=/sbin/modprobe ; argv[]=/sbin/modprobe learn-lm75 ; ignore_errors=yes ; start_time=[x] ; stop_time=[y] ; pid=1 ; code=exited ; status=" +
@@ -117,7 +124,7 @@ else:
 """
 
 CHECKS = ["說自己是誰", "自己的 device tree", "只有板子上有的", "開機計數器", "自己的驅動，溫度走到 Redfish", "驅動比服務早",
-          "重新啟動服務，驅動就回來", "這次開機順利"]
+          "重新啟動服務，驅動就回來", "主機開機失敗，程式沒有當掉", "這次開機順利"]
 RED = {
     "machine": ["說自己是誰"],
     "hostname": ["說自己是誰"],
@@ -135,6 +142,8 @@ RED = {
     "gone": ["重新啟動服務，驅動就回來"],
     "stuck": ["重新啟動服務，驅動就回來"],
     "refused": ["重新啟動服務，驅動就回來"],
+    "crash": ["主機開機失敗，程式沒有當掉"],
+    "shaky": ["主機開機失敗，程式沒有當掉"],
     "sick": ["這次開機順利"],
     "leftover": ["這次開機順利"],
 }
@@ -147,7 +156,7 @@ class Run:
         with tempfile.TemporaryDirectory() as folder:
             here = Path(folder)
             for name in ("scripts/boot-bmc.sh", "tools/sensor-path", *(f"scripts/accept-step{step:02}.sh" for step in STEPS),
-                         *(f"bin/{tool}" for tool in ("sshpass", "hostname", "rmmod", "dmesg", "busctl", "systemctl"))):
+                         *(f"bin/{tool}" for tool in ("sshpass", "obmcutil", "hostname", "rmmod", "dmesg", "busctl", "systemctl"))):
                 path = here / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(BOARD)

@@ -445,6 +445,16 @@ class BuildImage(unittest.TestCase):
         self.assertEqual(self.run_script("-B", self.work), 0, self.err)
         self.assertEqual(self.layers(), [f"{moved}/meta-learn", f"{moved}/meta-learn-board"])
 
+    def test_board_when_the_template_got_a_new_layer(self):
+        # 編譯目錄只在第一次抄範本。之後範本多了一個 layer，編得過，卻沒有它
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        sample = self.repo / "meta-learn-board/conf/templates/default/bblayers.conf.sample"
+        sample.write_text(sample.read_text().replace("  ##OEROOT##/meta-aspeed", "  ##OEROOT##/meta-new \\\n  ##OEROOT##/meta-aspeed"))
+        self.assertEqual(self.run_script("-B", self.work), 2)
+        self.assertIn("meta-new", self.err)
+        (self.work / "openbmc/build/learn-board/conf/bblayers.conf").unlink()  # 照它說的做就好了
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+
     def test_board_does_not_touch_the_others(self):
         self.assertEqual(self.run_script("-B", self.work), 0, self.err)
         first = self.key()

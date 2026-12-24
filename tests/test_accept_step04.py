@@ -137,9 +137,11 @@ class AcceptStep04(unittest.TestCase):
             path.chmod(0o755)
         shutil.copy(ROOT / "scripts/accept-step04.sh", self.dir / "scripts")
 
-    def accept(self, *args, **env):
+    def accept(self, *args, late="", **env):
         for name in ("stopped", "policy", "late", "timeouts"):
             (self.dir / name).unlink(missing_ok=True)
+        if late:
+            (self.dir / "late").write_text(late)
         env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "FAKE_DIR": str(self.dir),
                "FAKE_SIGNALS": "TransitioningToOn TransitioningToOff Off", "FAKE_SOURCE": SOURCE, **env}
         done = subprocess.run([self.dir / "scripts/accept-step04.sh", *(args or ("-s", "0", "qemu", "image"))],
@@ -165,6 +167,12 @@ class AcceptStep04(unittest.TestCase):
         self.assertIn("| State.Chassis@0 | Chassis/QEMU_Board | 200", self.out)
         self.assertIn("| Software.Manager | UpdateService/FirmwareInventory/3f02c098 | 404 |", self.out)
         self.assertEqual(self.out.count("✅"), 12)
+
+    def test_the_board_is_found_a_little_late(self):
+        # 用 entity-manager 的板子，剛到 Ready 時還沒有機殼
+        self.assertEqual(self.accept(late="State.Chassis@0 2"), 0, self.out + self.err)
+        self.assertEqual(self.accept(late="State.Chassis@0 1000"), 1)
+        self.assertRegex(self.out, r"\| 追蹤表 \|.*❌")
 
     def test_one_field_differs(self):
         self.assertEqual(self.accept(FAKE_DIFFER="Chassis.PowerState"), 1)

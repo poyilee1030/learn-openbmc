@@ -169,6 +169,21 @@ said=$(driver)
 ok=$?
 row "重新啟動服務，驅動就回來" "$([ "$gone" = gone ] && echo "rmmod 之後重新啟動" || echo "rmmod 沒有成功")，管那顆晶片的，和載入了幾支：${said:-問不到}" $ok
 
-# 這次開機的結束碼：有服務失敗，或問不到，都算不順利。上面的檢查有沒有過，看表就知道
+# 有服務失敗，或問不到，都算開機不順利。要在下一項之前看：主機開不起來，會留下失敗的服務
 failed=$(bmc 'systemctl --failed --no-legend --no-pager') || failed=問不到
+
+# 這塊板子沒有接主機，開機一定失敗。要看的是之後要先關電、再重試的時候，管主機狀態的程式還在不在。
+# 當掉的會被 systemd 拉起來，--failed 看不出來，所以看它重新啟動過幾次
+bmc obmcutil poweron >&2
+for _ in {1..20}; do
+    said=$(bmc systemctl show phosphor-wait-power-off@0 -p ExecMainExitTimestampMonotonic --value)
+    [ "${said:-0}" = 0 ] || break
+    sleep 3
+done
+again=$(bmc systemctl show xyz.openbmc_project.State.Host@0 -p NRestarts --value)
+[ "${said:-0}" != 0 ] && [ "$again" = 0 ]
+ok=$?
+row "主機開機失敗，程式沒有當掉" "關電的服務$([ "${said:-0}" != 0 ] && echo 跑過了 || echo 沒有跑)，管主機狀態的重新啟動過 ${again:-？} 次" $ok
+
+# 這次開機的結束碼。上面的檢查有沒有過，看表就知道
 [ -z "$failed" ] || { echo "失敗的服務：$failed" >&2; exit 1; }

@@ -108,6 +108,11 @@ if [ $MACHINE = learn-board ]; then
     # shellcheck source=/dev/null
     TEMPLATECONF=meta-learn-openbmc/meta-learn-board/conf/templates/default . ./oe-init-build-env build/$MACHINE > /dev/null ||
         bad_env "準備不了 $MACHINE 的編譯目錄"
+    # 範本只在第一次抄過來。之後改了範本，編得過，用的卻是舊的
+    while read -r layer; do
+        grep -q "/$layer " conf/bblayers.conf ||
+            bad_env "範本裡有 $layer，$BUILD/conf/bblayers.conf 沒有。你沒有改過它的話，刪掉再跑一次，會照範本重做"
+    done < <(sed -n 's|^ *##OEROOT##/\([^ ]*\) .*|\1|p' "$REPO/meta-learn-board/conf/templates/default/bblayers.conf.sample")
 else
     # shellcheck source=/dev/null
     . ./setup $MACHINE > /dev/null || bad_env "setup $MACHINE 失敗"
