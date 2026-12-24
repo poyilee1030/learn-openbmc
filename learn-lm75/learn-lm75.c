@@ -8,6 +8,7 @@
  *	temp1_max_hyst	降到這個溫度以下才解除
  */
 #include <linux/bits.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/hwmon.h>
 #include <linux/i2c.h>
@@ -23,6 +24,8 @@
 #define REG_MAX		0x03
 
 #define CONF_SHUTDOWN	BIT(0)	/* 1 是休眠，不量溫度 */
+
+#define CONVERSION_MS	300	/* 等它量完一次。手冊說通常是 100 毫秒，多留一些 */
 
 /* hwmon 的屬性是哪一個暫存器。負的是錯誤碼 */
 static int learn_lm75_reg(u32 attr)
@@ -128,12 +131,16 @@ static int learn_lm75_probe(struct i2c_client *client)
 	if (conf < 0)
 		return dev_err_probe(dev, conf, "the chip does not answer\n");
 
-	/* 休眠中的話，讀到的會一直是睡著之前的溫度。其他的設定不動 */
+	/*
+	 * 休眠中的話，讀到的會一直是睡著之前的溫度。叫醒之後等它量完一次，
+	 * 不然第一次讀到的還是舊的。其他的設定不動
+	 */
 	if (conf & CONF_SHUTDOWN) {
 		ret = i2c_smbus_write_byte_data(client, REG_CONF,
 						conf & ~CONF_SHUTDOWN);
 		if (ret)
 			return dev_err_probe(dev, ret, "can't wake the chip up\n");
+		msleep(CONVERSION_MS);
 	}
 
 	/*
