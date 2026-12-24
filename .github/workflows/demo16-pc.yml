@@ -1,0 +1,18 @@
+name: demo16 pc
+on: {push: {branches: [step-16-demo], paths: [.github/workflows/demo16-pc.yml]}}
+permissions: {}
+jobs:
+  pc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-16, path: repo, persist-credentials: false}
+      - shell: bash {0}
+        run: |
+          mkdir -p ~/openbmc-lab; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          bash ~/demo/v/pc.sh 2>&1 < /dev/null | sed 's/^/@V /'
