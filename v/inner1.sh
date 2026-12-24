@@ -1,4 +1,3 @@
-J=meta-learn/recipes-phosphor/configuration/entity-manager/qemu-ast2600-evb.json; sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "cat > /usr/share/entity-manager/configurations/learn-openbmc/qemu-ast2600-evb.json; systemctl stop xyz.openbmc_project.EntityManager; rm -f /var/configuration/system.json; systemctl start xyz.openbmc_project.EntityManager xyz.openbmc_project.hwmontempsensor" < $J; sleep 15
 echo '@@BLOCK 4'
 BMC="sshpass -p 0penBmc ssh -p 2222 -o StrictHostKeyChecking=no"
 BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"

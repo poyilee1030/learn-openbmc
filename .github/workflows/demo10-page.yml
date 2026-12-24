@@ -9,14 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions: {contents: read, actions: read}
-    strategy: {fail-fast: false, matrix: {what: [extra]}}
+    strategy: {fail-fast: false, matrix: {what: [page, extra, readme]}}
     steps:
       - uses: actions/checkout@v5
         with: {path: demo, persist-credentials: false}
       - uses: actions/checkout@v5
         with: {ref: step-10, path: repo, fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {name: evb-learn, run-id: "51454090469", github-token: "${{ github.token }}", path: image}
+        with: {name: evb-learn, run-id: "51463262582", github-token: "${{ github.token }}", path: image}
       - shell: bash {0}
         run: |
           mkdir -p ~/openbmc-lab/build; mv image/* ~/openbmc-lab/build/; mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc
@@ -24,7 +24,9 @@ jobs:
           M=~/openbmc-lab/build/evb-learn.static.mtd; cat ~/openbmc-lab/build/evb-learn.txt; grep -m1 'model name' /proc/cpuinfo
           case ${{ matrix.what }} in
             page) bash ~/demo/v/outer.sh 2>&1 < /dev/null | sed 's/^/@V /' ;;
+            readme) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null
+                   sed -n '/^## Step 10/,/^## Step 11/p' ROADMAP.md | sed -n '/^```bash/,/^```/p' | grep -v '^```' > /tmp/r.sh; cat /tmp/r.sh; bash -x /tmp/r.sh; echo "@@EXIT $?" ;;
             extra) sudo apt-get install -y -qq sshpass qemu-system-arm curl > /dev/null; cp -r ~/demo/demo .
                    scripts/boot-bmc.sh -M ast2600-evb -e none $M -- bash demo/k.sh ;;
           esac
-# 1798071055
+# 1798071155
