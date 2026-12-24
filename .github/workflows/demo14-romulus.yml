@@ -29,10 +29,12 @@ jobs:
     timeout-minutes: 360 # GitHub 的上限。下面兩次編譯的時限加起來要比它少，不然整個工作被砍掉，快取也存不到
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Packages
         run: |
           sudo apt-get update -qq
@@ -43,17 +45,12 @@ jobs:
         run: |
           sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake
           sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
-      - name: Restore shared state
-        id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: /home/runner/bb/sstate
-          key: sstate-romulus-${{ github.run_id }}
-          restore-keys: |
-            sstate-romulus-
-            sstate-both-learn-
-      - name: Build
+      - name: Build before and after
         run: |
-          echo "快取：${{ steps.cache.outputs.cache-matched-key }}"
+          gh run download 51375131914 -n sstate -D ~/step06; mkdir -p ~/bb; tar -C ~/bb -xf ~/step06/sstate.tar; rm -r ~/step06
+          git worktree add ~/main 6f0ba6d
+          ~/main/scripts/build-image.sh -L ~/bb; cp ~/bb/romulus-learn.static.mtd ~/before.mtd
           scripts/build-image.sh -L ~/bb
-          grep -q 200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8 ~/bb/romulus-learn.txt && echo SAME AS STEP 11
+          cmp ~/before.mtd ~/bb/romulus-learn.static.mtd && echo SAME BEFORE AND AFTER
+          sha256sum ~/before.mtd | grep 200bef8bf7f82d8d691f2a557188dd12b92653580fc4cc471e7f56d7015b24d8 && echo SAME AS STEP 11
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: poyilee1030/learn-openbmc}
