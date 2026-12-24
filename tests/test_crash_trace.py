@@ -5,6 +5,7 @@ core 和執行檔是這台電腦的，不是 ARM 的，讀法一樣。需要 g++
 在 repo 根目錄執行：python3 tests/test_crash_trace.py
 """
 import io
+import json
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ SOURCE = """\
 #include <functional>
 #include <memory>
 #include <string>
+#include "../include/own.hpp"
 
 struct Config
 {
@@ -40,6 +42,10 @@ std::function<std::size_t()> later;
 std::size_t event_loop(std::function<std::size_t()>& todo); // in the library
 int main(int argc, char**)
 {
+    if (argc > 2)
+    {
+        return read_register(nullptr);
+    }
     Config config;
     auto sensor = std::make_unique<Sensor>(config);
     later = [raw = sensor.get()] { return raw->reader() + 1; }; // the caller
@@ -52,6 +58,13 @@ int main(int argc, char**)
 }
 """
 # 函式庫也有除錯資訊，和 BMC 的一樣，但它不是「自己的程式」
+# 自己的標頭檔也叫 include/，不能和 /usr/include 的一起跳過
+HEADER = """\
+[[gnu::noinline]] inline int read_register(const volatile int* address)
+{
+    return *address;
+}
+"""
 LIBRARY = """\
 #include <functional>
 std::size_t event_loop(std::function<std::size_t()>& todo)
@@ -72,14 +85,17 @@ def build(where, source, out):
     src = where / "src"
     src.mkdir(parents=True)
     (src / "sensor.cpp").write_text(source)
+    (where / "include").mkdir()
+    (where / "include/own.hpp").write_text(HEADER)
     program = out / "usr/bin/sensor-daemon"
     debug = program.parent / ".debug/sensor-daemon"
     debug.parent.mkdir(parents=True)
     (out / "usr/src/debug/sensor/1.0").mkdir(parents=True)
     shutil.copytree(src, out / "usr/src/debug/sensor/1.0/src")
+    shutil.copytree(where / "include", out / "usr/src/debug/sensor/1.0/include")
     # 同名的檔案，不是要找的那一個
-    (out / "usr/src/debug/another/1.0").mkdir(parents=True)
-    (out / "usr/src/debug/another/1.0/sensor.cpp").write_text("wrong file\n" * 100)
+    (out / "usr/src/debug/another/1.0/src").mkdir(parents=True)
+    (out / "usr/src/debug/another/1.0/src/sensor.cpp").write_text("wrong file\n" * 100)
     (where / "loop.cpp").write_text(LIBRARY)
     run("g++", "-std=c++20", "-O2", "-g", "-shared", "-fPIC", str(where / "loop.cpp"), "-o", where / "libloop.so")
     run("g++", "-std=c++20", "-O2", "-g", f"-ffile-prefix-map={where}=/usr/src/debug/sensor/1.0", "-Wl,--build-id",
@@ -103,7 +119,7 @@ class CrashTrace(unittest.TestCase):
         cls.root = cls.dir / "crash.debug"
         program = build(cls.dir / "work", SOURCE, cls.root)
         cls.cores = {}
-        for name, args in (("segv", []), ("abort", ["x"])):
+        for name, args in (("segv", []), ("abort", ["x"]), ("header", ["x", "x"])):
             core = cls.dir / f"core.{name}"
             # 這台電腦的 core 可能被別的程式收走，所以請 gdb 在當掉的時候寫一份
             run("gdb", "-nx", "-batch", "-ex", "run", "-ex", f"gcore {core}", "--args", program, *args)
@@ -125,7 +141,7 @@ class CrashTrace(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
 
     def trace(self, *args, **env):
-        done = subprocess.run([TOOL, *args], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+        done = subprocess.run([TOOL, *args], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL, start_new_session=True,
                               env=dict(os.environ, **{"GDB": "gdb", "TMPDIR": str(self.tmp), **env}))
         self.out, self.err = done.stdout, done.stderr
         self.assertEqual(list(self.tmp.glob("tmp*")), [], "暫存檔沒有清掉")
@@ -178,6 +194,11 @@ class CrashTrace(unittest.TestCase):
         self.assertNotIn("位址", self.out, "SIGABRT 沒有想碰哪個位址")
         self.assertEqual(int(self.ours()[0][1]), line_of["the throw"])
 
+    def test_crash_in_a_header_of_the_program(self):
+        self.assertEqual(self.trace("-d", self.tar, self.cores["header"]), 0, self.out + self.err)
+        self.assertEqual(self.ours()[0][:2], ("include/own.hpp", "3"))
+        self.assertIn("return *address;", self.out)
+
     def test_debug_information_of_another_build(self):
         # 最容易騙到人的：gdb 照樣印得出檔名和行號，只是不對
         self.assertEqual(self.trace("-d", self.other, self.cores["segv"]), 2)
@@ -214,8 +235,8 @@ class CrashTrace(unittest.TestCase):
                 self.assertEqual(self.trace("-d", self.tar, path), 2)
                 self.assertNotIn("Traceback", self.err)
 
-    def bmc(self, *dumps, last="", loose=None):
-        """假的 BMC：目錄是真的，指令真的由 sh 執行。last 是 journal 記得的最後一個 core，loose 是還沒收進 dump 的"""
+    def bmc(self, *dumps, last="", loose=None, lost=False):
+        """假的 BMC：目錄是真的，指令真的由 sh 執行。last 是 journal 記得的最後一個 core，loose 是還沒收進 dump 的，lost 是有當掉但沒有存到 core"""
         (self.tmp / "bin").mkdir()
         store = self.tmp / "dumps"
         store.mkdir()
@@ -227,7 +248,11 @@ class CrashTrace(unittest.TestCase):
             path = store / str(number) / f"obmcdump_{number}_{1766600000 + number}.tar.xz"
             shutil.move(dump, path)
             os.utime(path, (1766600000 + number,) * 2)
+        entry = {"COREDUMP_EXE": "/usr/bin/sensor-daemon"}
+        if last:
+            entry["COREDUMP_FILENAME"] = f"/var/lib/systemd/coredump/{last}"
         fakes = {"sshpass": f"""#!/bin/sh
+[ "$FAKE_PASSWORD" != wrong ] || exit 5
 [ "$FAKE_DOWN" != 1 ] || {{ echo "Connection refused" >&2; exit 255; }}
 for last; do :; done
 case "$FAKE_HALF$last" in 1cat*) [ -e {self.tmp}/half ] || {{ touch {self.tmp}/half; exec head -c 2000 {store}/1/*; }} ;; esac
@@ -235,7 +260,7 @@ sh -c "$(echo "$last" | sed 's|/var/lib/phosphor-debug-collector/dumps|{store}|g
 """,
                  "journalctl": f"""#!/bin/sh
 case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
-[ -z "{last}" ] || echo "/var/lib/systemd/coredump/{last}"
+[ -z "{last}" ] && [ {lost} = False ] || echo '{json.dumps(entry)}'
 """}
         for name, text in fakes.items():
             (self.tmp / "bin" / name).write_text(text)
@@ -294,6 +319,16 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
         self.assertEqual(self.trace("-d", self.tar, "-w", "1", FAKE_DOWN="1", **self.bmc()), 2)
         self.assertIn("Connection refused", self.err)
 
+    def test_wrong_password_is_not_no_crash(self):
+        # sshpass 用 5 說密碼不對，一個字都沒有印
+        self.assertEqual(self.trace("-d", self.tar, FAKE_PASSWORD="wrong", **self.bmc(*self.dumps())), 2)
+        self.assertIn("BMC_PASSWORD", self.err)
+
+    def test_last_crash_left_no_core(self):
+        # 最後一次當掉的沒有存到 core，不能拿更早的那一次來充數
+        self.assertEqual(self.trace("-d", self.tar, **self.bmc(*self.dumps(), lost=True)), 2, self.out)
+        self.assertIn("/usr/bin/sensor-daemon", self.err)
+
     def test_missing_gdb(self):
         self.assertEqual(self.trace("-d", self.tar, self.cores["segv"], GDB="no-such-gdb"), 2)
         self.assertIn("gdb-multiarch", self.err)
@@ -303,6 +338,14 @@ case "$*" in *MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1*) ;; *) exit 1 ;; esac
         self.assertEqual(self.trace("-i", "-d", self.tar, self.cores["segv"]), 0, self.err)
         self.assertIn("SIGSEGV", self.out)
         self.assertNotIn("自己的程式", self.out)
+
+    def test_ctrl_c_belongs_to_gdb(self):
+        # 在 gdb 裡按 Ctrl+C 是要它停下手上的事，整組程式都會收到
+        fake = self.tmp / "gdb"
+        fake.write_text("#!/bin/sh\ntrap 'echo interrupted' INT\nkill -INT 0\nsleep 1\necho still here\n")
+        fake.chmod(0o755)
+        self.assertEqual(self.trace("-i", "-d", self.tar, self.cores["segv"], GDB=str(fake)), 0, self.err)
+        self.assertIn("still here", self.out)
 
     def test_usage(self):
         for args in ((), (self.cores["segv"],), ("-d", self.tar, "a", "b"), ("-d", self.tmp / "nothing", self.cores["segv"])):

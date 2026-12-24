@@ -264,7 +264,9 @@ if ! { cp "$OUTPUT" "$WORK/$NAME.part" && mv "$WORK/$NAME.part" "$WORK/$NAME.sta
 fi
 if [ -n "$SYMBOLS" ]; then
     # -L：它是連結，要複製的是它指到的檔案
-    cp -L "${OUTPUT%.static.mtd}-dbg.tar.zst" "$WORK/$NAME.debug.tar.zst" || give_up "沒有編出除錯資訊"
+    if ! { cp -L "${OUTPUT%.static.mtd}-dbg.tar.zst" "$WORK/$NAME.debug.part" && mv "$WORK/$NAME.debug.part" "$WORK/$NAME.debug.tar.zst"; }; then
+        give_up "沒有編出除錯資訊，或複製失敗"
+    fi
 fi
 
 {

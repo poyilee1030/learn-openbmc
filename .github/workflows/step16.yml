@@ -8,7 +8,7 @@ on:
     inputs:
       run:
         description: 有 learn-board-crash 的那一次執行，網址最後的數字
-        default: "@RUN@"
+        default: "51668821886"
   push:
     paths:
       - .github/workflows/step16.yml
@@ -67,7 +67,7 @@ jobs:
         with:
           name: learn-board
           # 過期之後到 Step 16 build 再編一次，手動觸發時填那次的編號
-          run-id: ${{ inputs.run || '@RUN@' }}
+          run-id: ${{ inputs.run || '51668821886' }}
           github-token: ${{ github.token }}
           path: images
       - name: Accept
