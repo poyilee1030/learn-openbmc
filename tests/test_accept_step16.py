@@ -26,6 +26,8 @@ FILES = ("learn-board.static.mtd", "learn-board-crash.static.mtd", "learn-board-
 #   hostold   看到的還是上一次的 core               hostsignal  它當掉的原因不同
 #   again     修好的也當掉                          stale     修好的把舊的次數寫回去
 #   nosave    之後可以寫入了，也不補存               other     修好的那次開機，有別的程式當掉
+#   hostfile  它的 backtrace 在別的檔案            hostcall  它的 backtrace 在別的函式
+#   asked     問失敗的服務時斷線了                  wrong     修好的檔案對了，D-Bus 上的次數不對
 #   leftover  都做完了，QEMU 卻關不掉               busy      說環境有問題
 BOARD = r"""#!/usr/bin/env python3
 import os, shutil, subprocess, sys
@@ -66,7 +68,7 @@ elif tool == "busctl":
         if bug == "stale" and not crash:
             (state / "count").write_text("1 boot-a\n")
     else:
-        print("t 7" if bug == "counted" and crash else "t 0")
+        print("t 7" if bug == ("counted" if crash else "wrong") else "t 0")
 elif tool == "journalctl":
     if read("boot-counter.crashes") != "0":
         print("Started Counts how many times this BMC has booted.")
@@ -82,6 +84,7 @@ elif tool == "systemctl":
     if "--failed" in args:
         if bug == "sick":
             print("xyz.service loaded failed failed Something")
+        sys.exit(255 if bug == "asked" and crash else 0)
     elif words[0] == "show":
         service, what = words[1], words[2]
         if what == "ActiveState":
@@ -120,7 +123,8 @@ elif tool == "crash-trace":
     print("原因：SIGABRT" if host and bug != "hostsignal" else "原因：SIGSEGV，想碰的位址是 0x4e9")
     print("\ngdb 的 backtrace：\n#0  x () at counter.cpp:1\n\n自己的程式，從當掉的地方往回：")
     if host:
-        print("  host_state_manager.cpp:161  phosphor::state::manager::Host::executeTransition\n      throw;")
+        print("  " + ("other.cpp" if bug == "hostfile" else "host_state_manager.cpp") + ":161  phosphor::state::manager::Host::"
+              + ("other" if bug == "hostcall" else "executeTransition") + "\n      throw;")
     else:
         if bug == "library":
             print("  src/other.cpp:3  something")
@@ -173,6 +177,10 @@ RED = {
     "hostline": [BAD[5]],
     "hostold": [BAD[5]],
     "hostsignal": [BAD[5]],
+    "hostfile": [BAD[5]],
+    "hostcall": [BAD[5]],
+    "asked": [BAD[1]],
+    "wrong": [GOOD[0]],
     "again": [GOOD[0]],
     "stale": [GOOD[0]],
     "nosave": [GOOD[1]],
