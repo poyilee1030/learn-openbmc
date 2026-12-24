@@ -21,7 +21,8 @@
 | 8 一顆感測器，從硬體走到 Redfish | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。感測器是 QEMU 模擬的，沒有真的晶片 |
 | 9 溫度門檻與事件 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只測過太熱，沒有測太冷。警告只在 D-Bus 和 Redfish 的狀態上，沒有存成事件紀錄 |
 | 10 FRU 資料 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。EEPROM 是 QEMU 模擬的，只有一顆。Redfish 上還看不到廠牌和序號 |
-| 11 到 18 | 還沒開始 |
+| 11 在 bmcweb 加一個欄位 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。只是自己的 image 裡有，上游不收自訂的欄位。沒有用官方的 Redfish 檢查工具驗過 |
+| 12 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -181,3 +182,21 @@ scripts/boot-bmc.sh -M ast2600-evb -e ~/openbmc-lab/other.bin ~/openbmc-lab/buil
 ```
 
 最後一行等半分鐘後會說問不到感測器。拿掉 `-e` 和它後面的檔案，寫進 EEPROM 的就是這塊板子自己的身分，溫度就讀得到。
+
+## 在 Redfish 上看開過幾次機
+
+從 Step 11 起，`-L` 和 `-E` 編出來的 image，`Managers/bmc` 會多一個 `BootCount`。不想自己編，就從 [Actions 的 Step 11 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step11-build.yml) 下載 `romulus-learn`：
+
+```bash
+scripts/build-image.sh -L ~/openbmc-lab/build
+scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
+    curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Managers/bmc
+```
+
+次數在 `Oem` 底下的 `poyilee1030_github_io`。給 bmcweb 的 patch 有自己的單元測試，在電腦上就能跑，不用編 image，第一次約十分鐘：
+
+```bash
+sudo apt install git curl g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
+    python3-yaml python3-mako python3-inflection python3-jsonschema
+scripts/test-bmcweb.sh ~/openbmc-lab/bmcweb
+```

@@ -467,15 +467,28 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 **內容**
 
-- [ ] 在 `Managers/bmc` 的 `Oem` 底下加欄位，讀取用非同步方式
-- [ ] daemon 不存在時省略欄位，不能回 500
-- [ ] 說明 callback 裡的物件為什麼還活著
+- [x] 在 `Managers/bmc` 的 `Oem` 底下加欄位，讀取用非同步方式：[給 bmcweb 的 patch](meta-learn/recipes-phosphor/interfaces/bmcweb/0001-managers-Show-the-boot-count.patch)，連同說明這個欄位的 schema
+- [x] daemon 不存在時省略欄位，不能回 500。整塊都不出現，不留空殼，也沒有預設值
+- [x] 說明 callback 裡的物件為什麼還活著。在教學頁的 11.5，寫錯時會怎樣也跑給你看
+- [x] 測試先寫：bmcweb 自己的單元測試，用 [`scripts/test-bmcweb.sh`](scripts/test-bmcweb.sh) 在電腦上跑，不用 bitbake
 
 **驗收標準**
 
-- [ ] 量測端是 Redfish：重開機後數字加 1，和 `busctl` 讀到的相同
-- [ ] 停掉開機計數器，`Managers/bmc` 仍回 200
-- [ ] Step 4 的測試全過
+- [x] 量測端是 Redfish：重開機後數字加 1，和 `busctl` 讀到的相同
+- [x] 停掉開機計數器，`Managers/bmc` 仍回 200
+- [x] Step 4 的測試全過
+
+**先跑一次**（✅ 實測）
+
+```bash
+scripts/build-image.sh -L ~/openbmc-lab/build
+scripts/boot-bmc.sh ~/openbmc-lab/build/romulus-learn.static.mtd -- \
+    curl -sk -u root:0penBmc https://127.0.0.1:2443/redfish/v1/Managers/bmc
+```
+
+輸出的 `Oem` 底下會多一塊 `poyilee1030_github_io`，裡面有 `BootCount`。
+
+**結果：** 〔結果〕
 
 ---
 
@@ -685,7 +698,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 11 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Step 12 到 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -747,6 +760,11 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 | 2026-12-24 | `boot-bmc.sh` 開 `ast2600-evb` 時，預設先寫好這塊板子的 FRU | 真的板子出廠時就燒好了。不這樣的話，Step 8 和 Step 9 的指令和驗收都要改。要留空就加 `-e none` |
 | 2026-12-24 | `tools/fru` 比 fru-device 嚴格：它看的那幾區，有任何一個 checksum 或長度不對，就算有問題 | 它是燒之前最後一次檢查。BMC 碰到一區的 checksum 錯照樣用，只寫在 log |
 | 2026-12-24 | 驗收也檢查「`WriteFru` 會收下開頭 checksum 錯的 FRU」 | 教學頁寫了這件事。上游修好時會紅，才知道文件過時 |
+| 2026-12-24 | 欄位放在 `Oem.poyilee1030_github_io`，不放進上游的 `Oem.OpenBmc` | Redfish 規格要求每個組織用自己的網域當名稱（DSP0266 的 9.8.3）。bmcweb 的文件也說，改過的 schema 不能再叫 OpenBMC |
+| 2026-12-24 | 讀不到次數時，整塊 `poyilee1030_github_io` 都不出現，不管是什麼原因 | 次數是附加的，不能連累整頁。只留 `@odata.type` 或給 0，都會讓人以為問到了。上游的慣例是型別不對要回 500，這裡沒有照做 |
+| 2026-12-24 | 改 bmcweb 用 patch 放在 `meta-learn`，不另外 fork | 上游不收自訂欄位，所以一定要自己留著。patch 只有五個新檔案和四行接線，換版本時容易看出衝突 |
+| 2026-12-24 | 兩個 machine 的 bmcweb 都加，所以 `romulus-learn` 不再和 Step 7 的相同 | 開機計數器兩邊都有，Step 4 的驗收也只認得 Romulus。拿掉 layer 還是會回到 Step 6 的 image，每個 byte 都相同 |
+| 2026-12-24 | 不檢查次數是誰給的 | 能搶走這個名稱的人，也能搶走 `State.Host` 或別的，只防這一個沒有用。要擋的話，該改的是登記名稱的那一方，見後續清單 |
 | 2026-12-23 | 第一份基線在 GitHub Actions 量，自己的電腦另外量一份 | 秒數跟著 CPU 走。同一個 image 和 QEMU，在 GitHub 給的不同機器上到 Ready 約 50 到 99 秒都有 |
 
 ## 後續清單
@@ -762,7 +780,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [x] Step 8：`evb-ast2600` 開機後停在 `NotReady`，先查 LED 服務為什麼一直啟動失敗。`boot-bmc.sh` 是等 Ready，在這台上會等到逾時（編 image 時發現）。**結果：** 有兩個原因。LED 服務沒有設定檔，會一直逾時、重來；另外 `phosphor-reset-chassis-running@0` 在等 D-Bus 上的 `/org/openbmc/control/power0`，這塊板子沒有人提供，也沒有時限。只修 LED 還是 `NotReady`，兩個都從 `meta-learn` 處理之後就到得了
 - [x] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）。**結果：** 事件，IPMI 讀 D-Bus 的 `Logging`，Redfish 讀 `/var/log/redfish*`，這台沒有那種檔案。感測器，IPMI 用編 image 時寫好的清單，Redfish 找掛在機殼底下的，這台的四個感測器都沒有掛上去
 - [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
-- [ ] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）
+- [x] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）。**結果：** 整塊都不出現。驗收會比對其他欄位，停掉前後一個都不能變
 - [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
 - [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
 - [x] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）。**結果：** 都實測了，1% 是 2.55 度。另外有兩種設定會讓它當掉，見 `docs/baseline.md`
@@ -773,7 +791,7 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [ ] Step 6 的驗收比開機時間，還是每一次都要在容差裡，偶爾會因為一次特別慢而紅。改成和 Step 7 一樣比中位數（Step 7 發現）
 - [ ] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）
 - [ ] 選一個授權，放 `LICENSE` 檔案。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
-- [ ] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）
+- [x] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）。**結果：** bmcweb 這邊不管。實測過，被搶走時 Redfish 會說別人給的數字，沒有任何警告
 - [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
@@ -787,6 +805,9 @@ scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/evb-learn.static.mtd -- t
 - [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要約四十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
 - [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
+- [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
+- [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
+- [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)
