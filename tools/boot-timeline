@@ -34,6 +34,7 @@ STAGES = [
     ("systemd", rb"systemd\[1\]: ", "啟動全部的服務"),
     ("登入提示", rb"^\S+ login: ", ""),
 ]
+PATIENCE = 60  # 問 BMC 最多等幾秒。平常幾秒就問完，它忙的時候要十幾秒
 FIRST = {True: "SPL", False: "U-Boot"}  # 有沒有 SPL → 開機從哪一段開始
 
 # 在 BMC 上一次問完。前五行是它的時鐘，每一行到的時候，這一端也記下自己的時間，才知道兩邊怎麼換算。
@@ -106,7 +107,7 @@ def find_stages(lines, spl):
 def ask_bmc(password):
     """回傳 ([(這一端的時刻, BMC 的秒數)], systemd 的起點, multi-user, Ready)。後三個是 BMC 的秒數，沒有就是 None。"""
     # 選項的理由見 scripts/boot-bmc.sh
-    ssh = ["sshpass", "-p", password, "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
+    ssh = ["timeout", "--foreground", str(PATIENCE), "sshpass", "-p", password, "ssh", "-F", "/dev/null", "-p", "2222", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PubkeyAuthentication=no",
            "-o", "ConnectTimeout=20", "root@127.0.0.1", ASK]
     clock, said = [], []
@@ -119,8 +120,12 @@ def ask_bmc(password):
                 else:
                     said.append(line)
             error = proc.stderr.read().strip()
-    except FileNotFoundError:
-        raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass") from None
+    except FileNotFoundError as missing:
+        raise NoAnswer(f"找不到 {missing.filename}") from None
+    if proc.returncode == 127:
+        raise NoAnswer("找不到 sshpass，Ubuntu 用 sudo apt install sshpass")
+    if proc.returncode == 124:
+        raise NoAnswer(f"問不到 BMC：等了 {PATIENCE} 秒，它沒有回答完")
     said = "".join(said)
     systemd = re.search(r"^UserspaceTimestampMonotonic=(\d+)$", said, re.M)
     # 不看結束碼：還沒到 Ready 時 grep 找不到，也是 1
@@ -140,10 +145,11 @@ def bmc_clock(lines, clock, zero):
     for seconds, text in lines:
         if m := re.match(rb"\[ *(\d+\.\d+)\] ", text):
             points.append((float(m[1]), seconds))
-    if not points:
-        raise NoAnswer("console 裡沒有 kernel 的時間，換算不了 BMC 的時鐘")
     now, own = min(((t - zero, up) for t, up in clock), key=lambda p: p[0] - p[1])
-    rate = max((now - seconds) / (own - up) for up, seconds in points)
+    if not any(up < own / 2 for up, _ in points):
+        raise NoAnswer("console 裡沒有 kernel 剛開機時的時間，換算不了 BMC 的時鐘")
+    # 只用前半段的點。離現在太近的，兩邊相差的那幾十毫秒除以很短的一段時間，比例就歪了
+    rate = max((now - seconds) / (own - up) for up, seconds in points if up < own / 2)
     return rate, lambda up: now - (own - up) * rate
 
 

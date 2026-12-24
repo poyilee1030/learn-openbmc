@@ -202,13 +202,17 @@ fi
 # console 上只有 kernel 之後的行有時間，而且是 BMC 自己的時鐘。所以另外記一份：每一行出現時，外面是第幾秒
 if command -v python3 > /dev/null; then
     export BMC_CONSOLE=$WORK/console.times
-    "$(dirname "$0")/../tools/boot-timeline" --follow "$WORK/console.log" < /dev/null > "$BMC_CONSOLE" 2> /dev/null &
+    "$(dirname "$0")/../tools/boot-timeline" --follow "$WORK/console.log" < /dev/null > "$BMC_CONSOLE" 2> "$WORK/clock.err" &
     CLOCK=$!
     # 它說好了才開 QEMU，不然 python 還在啟動時，前面那幾行就過去了
     for _ in {1..500}; do
-        [ ! -s "$BMC_CONSOLE" ] || break
+        if [ -s "$BMC_CONSOLE" ] || ! kill -0 "$CLOCK" 2> /dev/null; then break; fi
         sleep 0.01
     done
+    if [ ! -s "$BMC_CONSOLE" ]; then
+        echo "這次不記 console 每一行的時間，其他的不受影響：$(tail -n 1 "$WORK/clock.err")" >&2
+        unset BMC_CONSOLE
+    fi
 else
     echo "找不到 python3，這次不記 console 每一行的時間，其他的不受影響" >&2
 fi

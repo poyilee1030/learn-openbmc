@@ -15,10 +15,16 @@ import sys
 import tempfile
 import time
 import unittest
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "tools/boot-timeline"
+LOADER = SourceFileLoader("boot_timeline", str(TOOL))
+timeline = module_from_spec(spec_from_loader("boot_timeline", LOADER))
+LOADER.exec_module(timeline)
 ANALYZE = ROOT / "tools/bmc-analyze"
 EVB = ROOT / "tests/recorded/evb-console.log"
 ROMULUS = ROOT / "tests/recorded/romulus-console.log"
@@ -28,6 +34,9 @@ STAGES = ["通電", "SPL", "U-Boot", "kernel", "initramfs", "systemd"]
 # 其他的照錄到的格式說：systemctl show 的「名稱=微秒」，和 journalctl -o short-monotonic 的一行
 SSHPASS = r'''#!/usr/bin/env python3
 import os, sys, time
+if os.environ.get("FAKE_HANG"):
+    print("12.34 1.00", flush=True)
+    time.sleep(30)
 if os.environ.get("FAKE_REFUSED"):
     sys.exit("ssh: connect to host 127.0.0.1 port 2222: Connection refused")
 get = lambda name: float(os.environ[name])
@@ -218,6 +227,23 @@ class LiveBmc(Base):
         self.assertEqual(self.live(both, zero=105.66, ago=180), 0, self.err)
         # SPL 在 100.377 秒，重開機之後從它起算
         self.assertAlmostEqual(rows(self.out)["Ready"][0], 105.66 - 100.377 + 51.903941 * 1.2, delta=0.1)
+
+    def test_kernel_line_from_just_now(self):
+        # kernel 剛剛才印過東西。離現在太近，SSH 慢 0.05 秒就會把比例算歪，剛好同一刻的話還會除以 0
+        lines = [(5.66 + 1.2 * up, b"[%12.6f] x" % up) for up in (0.5, 3.0, 25.0, 79.0, 79.8, 80.0)]
+        now = 5.66 + 1.2 * 80 + 0.05
+        rate, outside = timeline.bmc_clock(lines, [(1000 + now, 80.0), (1000 + now + 0.3, 80.2)], 1000)
+        self.assertAlmostEqual(rate, 1.2, delta=0.005)
+        self.assertAlmostEqual(outside(50.0), 5.66 + 1.2 * 50, delta=0.1)
+
+    def test_bmc_that_stops_answering(self):
+        # 連上了，說到一半就沒有下文。不能一直等下去
+        env = {"PATH": f"{self.dir}:{os.environ['PATH']}", "FAKE_HANG": "1"}
+        began = time.monotonic()
+        with mock.patch.dict(os.environ, env), mock.patch.object(timeline, "PATIENCE", 1, create=True):
+            with self.assertRaises(timeline.NoAnswer):
+                timeline.ask_bmc("0penBmc")
+        self.assertLess(time.monotonic() - began, 10)
 
     def test_bmc_does_not_answer(self):
         self.assertEqual(self.live(FAKE_REFUSED="1"), 2)

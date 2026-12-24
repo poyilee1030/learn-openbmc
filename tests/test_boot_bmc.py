@@ -196,6 +196,19 @@ class BootBmc(unittest.TestCase):
         self.assertIn("at=none", self.out)
         self.assertIn("python3", self.err)
 
+    def test_boots_when_the_times_cannot_be_recorded(self):
+        # python3 在，記時間的那支卻跑不起來，例如 python 太舊。要說出來，不要讓人白等，也不要給一份空的
+        old = self.dir / "old"
+        old.mkdir()
+        (old / "python3").write_text("#!/bin/bash\necho SyntaxError >&2\nexit 1\n")
+        (old / "python3").chmod(0o755)
+        path, os.environ["PATH"] = os.environ["PATH"], f"{old}:{os.environ['PATH']}"
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        self.assertEqual(self.run_script(self.image, "--", "bash", "-c", "echo at=${BMC_CONSOLE-none}"), 0, self.err)
+        self.assertIn("at=none", self.out)
+        self.assertIn("SyntaxError", self.err)
+        self.assertLess(self.seconds, 4)
+
     # --- evb-ast2600 的 EEPROM，Step 10 ---
 
     def test_evb_has_an_eeprom_that_survives_a_reboot(self):

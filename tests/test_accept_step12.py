@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   no-kernel   console 少了 kernel 那一行       late-systemd  systemd 的前兩行沒有出現
 #   login       說的登入提示晚 1.5 秒           early-ready   說 Ready 的時候，BMC 其實還沒到
 #   late-ready  Ready 之後 20 秒才問到          no-boot       沒開起來
+#   leftover    都做完了，QEMU 卻關不掉
 #   busy-port   環境有問題                    still-slow    第二次開機沒有比較快
 BOOT = r"""#!/usr/bin/env python3
 import os, re, subprocess, sys, time
@@ -56,7 +57,8 @@ print("SHA-256: 0")
 print("login:", 56.9 if bug == "login" else 55.4, "秒")
 print("Ready:", {"early-ready": 60.0, "late-ready": 88.0}.get(bug, 69.8), "秒")
 print("multi-user: 51.6 秒", flush=True)
-sys.exit(1 if subprocess.run(sys.argv[sys.argv.index("--") + 1:]).returncode else 0)
+failed = subprocess.run(sys.argv[sys.argv.index("--") + 1:]).returncode
+sys.exit(1 if failed or bug == "leftover" else 0)
 """
 
 # 假的 tools/bmc-analyze，每一行是真的 systemd-analyze 印的樣子
@@ -64,6 +66,7 @@ ANALYZE = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/analyze"
 [ "$FAKE_ANALYZE" != empty ] || exit 0
 [ "$FAKE_ANALYZE" != fail ] || exit 1
+[ "${BMC_PASSWORD:-0penBmc}" = 0penBmc ] || exit 1
 echo "1min 1.057s dropbearkey.service"
 echo "17.676s xyz.openbmc_project.User.Manager.service"
 echo " 9.986s dev-mtdblock4.device"
@@ -105,7 +108,7 @@ class AcceptStep12(unittest.TestCase):
     def test_everything_fine(self):
         self.assertEqual(self.accept(), 0, self.out + self.err)
         self.assertNotIn("❌", self.out)
-        self.assertEqual(self.out.count("✅"), 6, self.out)
+        self.assertEqual(self.out.count("✅"), 7, self.out)
         # 每一段的範圍也要印，之後每一步拿來對照
         for name in ("通電", "SPL", "U-Boot", "kernel", "initramfs", "systemd"):
             self.assertRegex(self.out, rf"(?m)^\| {name} \| \d+\.\d\d 到 \d+\.\d\d \|")
@@ -168,6 +171,17 @@ class AcceptStep12(unittest.TestCase):
                 (self.dir / "boots").unlink(missing_ok=True)
                 self.assertEqual(self.accept(bug=f"{which}:no-boot"), 1)
                 self.assertIn("❌", self.out)
+
+    def test_boot_that_ends_badly(self):
+        # 表都印出來了，最後才失敗。每一列都對，也不能算通過
+        for which in ("1", "3"):
+            with self.subTest(which=which):
+                (self.dir / "boots").unlink(missing_ok=True)
+                self.assertEqual(self.accept(bug=f"{which}:leftover"), 1)
+                self.assert_only("每一次都順利結束")
+
+    def test_password_of_another_bmc(self):
+        self.assertEqual(self.accept(BMC_PASSWORD="other"), 0, self.out + self.err)
 
     def test_nothing_boots(self):
         self.assertEqual(self.accept(bug="all:no-boot"), 1)

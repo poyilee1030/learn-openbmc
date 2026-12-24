@@ -1,6 +1,6 @@
 #!/bin/bash
 # Step 12 的驗收：同一個 image 連續開機幾次，看 console 上的五段是不是都在、加起來對不對，
-# 並寫下每一段的範圍，和最慢的幾個服務。約十二分鐘。結果是 Markdown 表格，印在 stdout。
+# 並寫下每一段的範圍，和最慢的幾個服務。約十五分鐘。結果是 Markdown 表格，印在 stdout。
 #
 #   scripts/accept-step12.sh [-n 次數] QEMU IMAGE
 #
@@ -26,6 +26,7 @@ done
 shift $((OPTIND - 1))
 
 if [ -n "$INSIDE" ]; then
+    export BMC_PASSWORD=0penBmc # 你的 shell 裡可能設了別台 BMC 的密碼
     # 先拿時間軸：它要問 BMC，越晚問，BMC 越閒。後面那個要問每一個服務，十幾秒
     "$HERE/../tools/boot-timeline"
     code=$?
@@ -50,8 +51,10 @@ boot() { # boot <名稱> <boot-bmc.sh 的選項和 image...>：輸出放在 $DIR
     code=$?
     sed '/^--- blame/q' "$DIR/$name" >&2
     [ $code -ne 2 ] || exit 2
+    [ $code -eq 0 ] || BAD+=" $name"
 }
 QEMU=$1
+BAD= # 哪幾次的結束碼不是 0。表印得完整，QEMU 也可能關不掉
 for ((i = 1; i < RUNS; i++)); do boot "run$i" "$2"; done
 # 最後一次用 -k 留住 flash，再開一次：要看有什麼是只有第一次才要做的
 cp "$2" "$DIR/flash.mtd" || exit 2
@@ -59,7 +62,7 @@ boot "run$RUNS" -k "$DIR/flash.mtd"
 boot again -k "$DIR/flash.mtd"
 
 echo "CPU: $(sed -n 's/^model name.*: //p' /proc/cpuinfo | head -n 1)"
-python3 - "$DIR" "$RUNS" << 'END'
+python3 - "$DIR" "$RUNS" "$BAD" << 'END'
 import re
 import sys
 from pathlib import Path
@@ -107,6 +110,7 @@ def differences(name, values, low, high, explain):
     row(name, f"{explain} {result}", len(known) == len(values) and all(low <= v <= high for v in known))
 
 
+row("每一次都順利結束", f"不順利的：{sys.argv[3].strip()}" if sys.argv[3] else f"{runs + 1} 次，結束碼都是 0", not sys.argv[3])
 count = sum(b.whole for b in boots)
 row("五段都有起點", f"{runs} 次開機裡有 {count} 次", count == runs)
 
