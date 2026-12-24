@@ -15,12 +15,13 @@ jobs:
         with:
           persist-credentials: false
           ref: step-15
-      - run: shellcheck scripts/accept-step15.sh scripts/build-image.sh scripts/boot-bmc.sh scripts/accept-step0[147].sh
+      - run: shellcheck scripts/accept-step15.sh scripts/build-image.sh scripts/boot-bmc.sh scripts/accept-step0[1347].sh scripts/accept-step11.sh
       - run: python3 tests/test_learn_board.py
       - run: python3 tests/test_accept_step15.py
       - name: Compile the device tree
         # 在編一個多小時的 image 之前，先看語法對不對。用編 image 的那一版 kernel 的 dtsi
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq device-tree-compiler > /dev/null
           git clone -q --depth 1 --filter=blob:none --no-checkout --branch dev-6.18 https://github.com/openbmc/linux ~/linux
           cd ~/linux
@@ -37,3 +38,4 @@ jobs:
           perl ~/linux/scripts/checkpatch.pl --no-tree --ignore MISSING_SIGN_OFF "$PATCH" | tee ~/style
           grep -q '^total: 0 errors' ~/style
 
+# 2
