@@ -93,7 +93,7 @@ td:first-child code{white-space:nowrap}
 
 <h2 id="s1">15.1 一塊板子的 image，是哪幾個 layer 湊出來的</h2>
 <h3>先跑一次：問它是誰</h3>
-<p>先要有 image。可以從 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/0">Actions 的這一次執行</a>下載 <code>learn-board</code>（要登入 GitHub），解壓縮放進 <code>~/openbmc-lab/build</code>；也可以自己編，見 <a href="#s4">15.4</a>。在 repo 的根目錄，把它開起來，停在一個 shell：</p>
+<p>先要有 image。可以從 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51649091749">Actions 的這一次執行</a>下載 <code>learn-board</code>（要登入 GitHub），解壓縮放進 <code>~/openbmc-lab/build</code>；也可以自己編，見 <a href="#s4">15.4</a>。在 repo 的根目錄，把它開起來，停在一個 shell：</p>
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass curl ipmitool
 scripts/boot-bmc.sh -M ast2600-evb ~/openbmc-lab/build/learn-board.static.mtd -- bash</pre></div>
 <p>等一到兩分鐘，出現 <code>FRU: 寫進 EEPROM 了</code> 之後就可以打字。這一章之後的 BMC 指令，都在這個 shell 裡下：</p>
@@ -102,7 +102,12 @@ BMC="$BMC -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
 bmc() { $BMC "$*" &lt; /dev/null; }
 bmc 'grep -E "MACHINE|VERSION_ID" /etc/os-release; hostname'
 bmc 'cat /proc/device-tree/model; echo; tr "\0" "\n" &lt; /proc/device-tree/compatible'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>VERSION_ID=3.2.0-dev-412-g851a1c4d56
+OPENBMC_TARGET_MACHINE="learn-board" <b class="n">1</b>
+learn-board
+Learn Board BMC <b class="n">2</b>
+poyilee1030,learn-board <b class="n">3</b>
+aspeed,ast2600</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><strong>名稱是檔名來的。</strong>編 image 時，<code>conf/machine/learn-board.conf</code> 這個檔名（去掉 <code>.conf</code>）就是 <code>MACHINE</code>，os-release 和主機名稱都是抄它。</span></li>
 <li><b class="n">2</b><span>這一行是 device tree 寫的。它和上面的名稱<strong>是兩套，彼此不會檢查</strong>：把評估板的 device tree 配上自己的 machine，一樣編得過、開得起來。</span></li>
@@ -160,7 +165,12 @@ for v in MACHINE KERNEL_DEVICETREE MACHINEOVERRIDES FLASH_SIZE; do
     echo "$v = $(bitbake-getvar --value $v 2&gt; /dev/null | tail -n 1)"
 done
 bitbake-layers show-appends phosphor-state-manager 2&gt; /dev/null | grep learn</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>MACHINE = learn-board
+KERNEL_DEVICETREE = aspeed/aspeed-bmc-learn-board.dtb
+MACHINEOVERRIDES = evb-ast2600:phosphor-evb:armv7a:aspeed:aspeed-g6:learn-board <b class="n">1</b>
+FLASH_SIZE = 65536
+  ~/openbmc-lab/build/openbmc/meta-learn-openbmc/meta-learn/recipes-phosphor/state/phosphor-state-manager_%.bbappend
+  ~/openbmc-lab/build/openbmc/meta-learn-openbmc/meta-learn-board/recipes-phosphor/state/phosphor-state-manager_%.bbappend <b class="n">2</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><strong>名單裡有兩塊板子的名稱。</strong>所以寫給 <code>:evb-ast2600</code> 的設定，這塊板子也會套用。越後面越優先，<code>learn-board</code> 在最後，兩邊都有寫的時候用自己的。</span></li>
 <li><b class="n">2</b><span>同一個 recipe，兩個 layer 各補了一段，兩段都會生效。</span></li>
@@ -212,7 +222,19 @@ bitbake-layers show-appends phosphor-state-manager 2&gt; /dev/null | grep learn<
 <div class="cmd in"><pre>bmc 'ls /sys/class/net; ls /sys/bus/i2c/devices'
 bmc 'for d in 7-0050 8-004d; do echo "$d $(basename $(readlink /sys/bus/i2c/devices/$d/driver))"; done'
 tools/sensor-path 42.3</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>eth0 <b class="n">1</b>
+lo
+7-0050
+8-004d
+i2c-7
+i2c-8 <b class="n">2</b>
+7-0050 at24
+8-004d learn-lm75 <b class="n">3</b>
+設成 42.3 度，每一層都該是 42 度
+QEMU     42.296 度
+sysfs    42 度  0.07 秒
+D-Bus    42 度  0.30 秒
+Redfish  42 度  0.19 秒 <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>一個網路孔。評估板有四個。<code>lo</code> 是本機自己用的，每台 Linux 都有。</span></li>
 <li><b class="n">2</b><span><strong>只有兩條 I2C，各一顆晶片。</strong>評估板的 device tree 開了 14 條。沒有寫的，kernel 就當作不存在。</span></li>
@@ -237,7 +259,14 @@ tools/sensor-path 42.3</pre></div>
 <h3>先跑一次：編這塊板子</h3>
 <p>和前面的 step 一樣，一支腳本做完。第一次很久，之後有快取就快。要先放行 bitbake，見 <a href="step06.html">Step 6</a> 的 6.2：</p>
 <div class="cmd"><pre>scripts/build-image.sh -B ~/openbmc-lab/build</pre></div>
-<div class="out"><span class="cap">輸出的最後（GitHub 的機器）</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出的最後（GitHub 的機器）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V74 80-Core Processor，4 核心
+時間: 14 分鐘
+磁碟: 最多比開始前多用了 5 GB
+沿用的快取: 3351 項，總共需要 3404 項
+image: ~/openbmc-lab/build/learn-board.static.mtd
+SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95</pre></div>
 <h3>不用腳本，照 OpenBMC 的老方法也可以</h3>
 <p>驗收的第三項是「別人照 README 也編得出來」。別人不會認得這支腳本，但一定認得 <code>. setup 名稱</code>，所以 <a href="https://github.com/poyilee1030/learn-openbmc/blob/main/meta-learn-board/README.md"><code>meta-learn-board/README.md</code></a> 寫的是這一種：</p>
 <div class="cmd oe"><pre>mkdir -p ~/by-hand &amp;&amp; cd ~/by-hand
@@ -247,7 +276,10 @@ git checkout "$(cat meta-learn-openbmc/image/openbmc.commit)"
 . setup learn-board
 grep learn conf/bblayers.conf
 grep -E '^MACHINE|SIGNING_KEY =' conf/local.conf</pre></div>
-<div class="out"><span class="cap">輸出（節錄：省略 git 和 setup 的訊息）</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出（節錄：省略 git 和 setup 的訊息）</span><pre>  ~/by-hand/openbmc/meta-learn-openbmc/meta-learn \
+  ~/by-hand/openbmc/meta-learn-openbmc/meta-learn-board \ <b class="n">1</b>
+MACHINE ??= "learn-board" <b class="n">2</b>
+#SIGNING_KEY = "/home/你的帳號/learn-board-1.pem" <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>範本寫的是 <code>##OEROOT##/meta-learn-openbmc/…</code>，<code>setup</code> 換成真的路徑。所以 repo 一定要放在 openbmc 裡面，<strong>名稱也要一樣</strong>。</span></li>
 <li><b class="n">2</b><span><code>setup</code> 用 <code>conf/machine/</code> 的檔名找到這塊板子，再把同一個 layer 的範本抄過來。</span></li>
@@ -265,7 +297,16 @@ bmc "systemctl cat $S | grep -E '^# /|^Exec'"
 bmc "journalctl -b -o short-monotonic -u $S --no-pager | head -n 3 | cut -c 1-110"
 bmc "systemctl show $S -p ExecStartPre | grep -o 'path=[^ ]*\|status=[0-9]*'"
 bmc 'dmesg | grep learn_lm75'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre># /usr/lib/systemd/system/xyz.openbmc_project.hwmontempsensor.service
+ExecStart=/usr/libexec/dbus-sensors/hwmontempsensor
+# /usr/lib/systemd/system/xyz.openbmc_project.hwmontempsensor.service.d/10-learn-lm75.conf <b class="n">1</b>
+ExecStartPre=-/sbin/modprobe learn-lm75 <b class="n">2</b>
+[   36.562145] learn-board systemd[1]: Starting Hwmon Temp Sensor...
+[   39.824011] learn-board hwmontempsensor[371]: error getting SpecialMode status: 'No route to host'
+[   39.894042] learn-board systemd[1]: Started Hwmon Temp Sensor.
+path=/sbin/modprobe
+status=0 <b class="n">3</b>
+[   24.499769] learn_lm75: loading out-of-tree module taints kernel. <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>drop-in 的檔案。原本的服務一個字都沒改，systemd 把兩份合起來看。</span></li>
 <li><b class="n">2</b><span><strong>主程式啟動之前，先把 <code>modprobe</code> 做完。</strong>驅動已經在的話，它馬上就結束。</span></li>
@@ -325,7 +366,12 @@ bmc 'dmesg | grep learn_lm75'</pre></div>
 sleep 60
 bmc 'obmcutil state | head -n 3; systemctl show -p NRestarts xyz.openbmc_project.State.Host@0'
 bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.Ready <b class="n">1</b>
+CurrentPowerState   : xyz.openbmc_project.State.Chassis.PowerState.Off
+CurrentHostState    : xyz.openbmc_project.State.Host.HostState.TransitioningToOff <b class="n">2</b>
+NRestarts=0 <b class="n">3</b>
+Type=oneshot
+ExecStart=/bin/rm -f /run/openbmc/host@%i-request /run/openbmc/mpreboot@%i <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>BMC 自己還是好的。</span></li>
 <li><b class="n">2</b><span>主機沒有開起來。停在哪一個字每次可能不同，<a href="step03.html">Step 3</a> 在 Romulus 上也看過。</span></li>
@@ -334,10 +380,11 @@ bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div
 </ol>
 <h3>還沒補的時候</h3>
 <p>同樣一個 <code>obmcutil poweron</code>，在沒有這支服務的 <code>evb-learn-lm75</code> 上：</p>
-<div class="out"><span class="cap">journalctl（節錄，太長的折過）</span><pre>17:17:37 phosphor-host-state-manager: Auto reboot enabled and boot count at 3, rebooting <b class="n">1</b>
+<div class="out"><span class="cap">journalctl（節錄，太長的折過，... 是省略的字）</span><pre>17:17:37 phosphor-host-state-manager: Auto reboot enabled and boot count at 3, rebooting <b class="n">1</b>
 17:17:37 phosphor-host-state-manager: Failed to execute transition, unit:obmc-host-reboot@0.target,
-      exception:sd_bus_call[noreply]: org.freedesktop.systemd1.NoSuchUnit: Unit phosphor-wait-power-off@0.service not found. <b class="n">2</b>
-17:17:37 phosphor-host-state-manager: terminate called after throwing an instance of 'sdbusplus::exception::SdBusError' <b class="n">3</b>
+      exception:... NoSuchUnit: Unit phosphor-wait-power-off@0.service not found. <b class="n">2</b>
+17:17:37 phosphor-host-state-manager: terminate called after throwing
+      an instance of 'sdbusplus::exception::SdBusError' <b class="n">3</b>
 17:17:40 systemd: xyz.openbmc_project.State.Host@0.service: Main process exited, code=dumped, status=6/ABRT
 17:17:42 systemd: xyz.openbmc_project.State.Host@0.service: Scheduled restart job, restart counter is at 1. <b class="n">4</b>
 17:17:47 phosphor-host-state-manager: Initial Host State will be Off</pre></div>
@@ -372,21 +419,47 @@ bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div
 <text class="s-sm" x="450" y="244" text-anchor="middle">補上之後：不用等，直接說電關好了 → 照流程重試，重試完就停下來，程式一直都在</text></svg>
 <figcaption>圖 15.4 — 虛線那一格要由板子提供。少了它，出事的是最左邊那一支，離原因隔了三層。</figcaption>
 </figure>
-<p>OpenBMC 指名要 <code>phosphor-wait-power-off@.service</code>，但沒有附，因為「怎麼知道電關好了」每塊板子都不同。Romulus 有，它裝的是另一個套件；評估板沒有，所以一直都有這個問題，只是沒有人在上面開主機。這塊板子補一支：</p>
+<p>OpenBMC 指名要 <code>phosphor-wait-power-off@.service</code>，但沒有附，因為「怎麼知道電關好了」每塊板子都不同。Romulus 有，它裝的是另一個套件；評估板沒有，所以一直都有這個問題，只是平常不會在上面開主機，看不到。這塊板子補一支：</p>
 <figure class="code"><div class="cap"><code>meta-learn-board/recipes-phosphor/state/phosphor-state-manager/phosphor-wait-power-off@.service:1–19</code> — 沒有電源控制，就老實說不用等</div><pre data-src="meta-learn-board/recipes-phosphor/state/phosphor-state-manager/phosphor-wait-power-off@.service" data-a="1" data-b="19"><span class="l" data-n="1"><span class="c"># 等主機的電源關掉。obmc-powered-off@.service 指名要這一支，但 OpenBMC 沒有附：</span></span><span class="l" data-n="2"><span class="c"># 它要看板子怎麼控制電源。少了它，主機開機失敗、要先關電再重試的時候，</span></span><span class="l" data-n="3"><span class="c"># systemd 說找不到這支服務，phosphor-host-state-manager 就當掉。</span></span><span class="l" data-n="4"><span class="c">#</span></span><span class="l" data-n="5"><span class="c"># 這塊板子沒有接電源控制，電從來沒有開過，所以不用等，只收掉開機的要求。</span></span><span class="l" data-n="6"><span class="c"># 真的板子接了電源，就要在這裡等到 power good 的 GPIO 放掉</span></span><span class="l" data-n="7">[Unit]</span><span class="l" data-n="8">Description=Wait for Power%i to turn off</span><span class="l" data-n="9">Wants=obmc-power-stop-pre@%i.target</span><span class="l" data-n="10">After=obmc-power-stop-pre@%i.target</span><span class="l" data-n="11">Wants=obmc-power-stop@%i.target</span><span class="l" data-n="12">Before=obmc-power-stop@%i.target</span><span class="l" data-n="13">Before=obmc-power-off@%i.target</span><span class="l" data-n="14">Conflicts=obmc-chassis-poweron@%i.target</span><span class="l" data-n="15"></span><span class="l" data-n="16">[Service]</span><span class="l hl" data-n="17">Type=oneshot</span><span class="l" data-n="18">RemainAfterExit=yes</span><span class="l hl" data-n="19">ExecStart=/bin/rm -f /run/openbmc/host@%i-request /run/openbmc/mpreboot@%i</span></pre></figure>
 <p><strong>怎麼發現的：</strong>不是看 log 看到的。<a href="step03.html">Step 3</a> 的驗收在這塊板子上跑，說「1 次問不到」。追下去，才看到 BMC 的服務當掉又自己好了。會自己好的問題，沒有人一直問就不會發現。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">客戶說 Redfish 偶爾回 500，過幾秒又好了。你怎麼查？</p>
-<p>先弄清楚是哪一頁、和什麼動作同時發生，寫一支一直問的小程式，記下每次失敗的時間。再到 BMC 上看那幾秒的 journal，特別找服務重新啟動的紀錄，<code>systemctl show -p NRestarts</code> 一眼就看得出誰當過。這次就是這樣找到的：主機開機失敗後，管主機狀態的程式因為少一支服務而當掉，十秒後被 systemd 拉起來。修的時候補上那支服務，也該回報上游，因為少一個設定不應該讓整支程式結束。</p></div>
+<p>先弄清楚是哪一頁、和什麼動作同時發生，寫一支一直問的小程式，記下每次失敗的時間。再到 BMC 上看那幾秒的 journal，特別找服務重新啟動的紀錄，<code>systemctl show -p Id,NRestarts '*.service'</code> 看得出誰當過、幾次。這次就是這樣找到的：主機開機失敗後，管主機狀態的程式因為少一支服務而當掉，十秒後被 systemd 拉起來。修的時候補上那支服務，也該回報上游，因為少一個設定不應該讓整支程式結束。</p></div>
 
 <h2 id="s7">15.7 驗收：前面每一步，再跑一次</h2>
 <h3>先跑一次：這塊板子自己的檢查</h3>
 <p>先離開前面的 shell。約三分鐘：</p>
 <div class="cmd"><pre>scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>（還沒錄）</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: AMD EPYC 7763 64-Core Processor
+QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 說自己是誰 | OPENBMC_TARGET_MACHINE 和主機名稱：learn-board learn-board | ✅ |
+| 自己的 device tree | Learn Board BMC poyilee1030,learn-board aspeed,ast2600 | ✅ |
+| 只有板子上有的 | 網路和 I2C：eth0 lo i2c-7 i2c-8 | ✅ |
+| 開機計數器 | Count 是 1 | ✅ |
+| 自己的驅動，溫度走到 Redfish | 管那顆晶片的，和載入了幾支：learn-lm75 1 | ✅ |
+| 驅動比服務早 | 驅動第 31.799640 秒載入，服務第 55.3 秒啟動 | ✅ |
+| 重新啟動服務，驅動就回來 | rmmod 之後重新啟動，管那顆晶片的，和載入了幾支：learn-lm75 1 | ✅ |
+| 主機開機失敗，程式沒有當掉 | 關電的服務跑過了，管主機狀態的重新啟動過 0 次 | ✅ |
+| 這次開機順利 | 到了 Ready，沒有服務失敗 | ✅ |</pre></div>
 <h3>全部跑一次</h3>
-<p>拿掉 <code>-s 15</code> 就是全部，要〔HOURS〕。GitHub 上分成六份同時跑，兩種 QEMU 的結果：</p>
-〔ALLTABLE〕
+<p>拿掉 <code>-s 15</code> 就是全部，要一個半到兩個小時。Step 9 和 14 的驗收要多裝幾個套件，寫在腳本的開頭，少了一開始就會說。GitHub 上分成六份同時跑，兩種 QEMU 的結果：</p>
+<table>
+<thead><tr><th>Step</th><th>看什麼</th><th>符合的項數（官方／Ubuntu 的 QEMU）</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>開機五次，再開一個弄壞的</td><td>8／8，全部符合</td></tr>
+<tr><td>7</td><td>計數器，重開機兩次、<code>kill -9</code>、在寫入途中斷電，再加 Step 3 和 4 的</td><td>9／9，全部符合</td></tr>
+<tr><td>8</td><td>溫度從 QEMU 走到 Redfish</td><td>10／10，全部符合</td></tr>
+<tr><td>9</td><td>超過門檻時發出警告</td><td>9／9，全部符合</td></tr>
+<tr><td>10</td><td>EEPROM 的內容決定要不要用這份設定</td><td>11／11，全部符合</td></tr>
+<tr><td>11</td><td>Redfish 上的開機次數</td><td>6／6，全部符合</td></tr>
+<tr><td>12</td><td>開機時間軸</td><td>7／7，全部符合</td></tr>
+<tr><td>13</td><td>device tree 加減感測器，三個 image</td><td>15／15，全部符合</td></tr>
+<tr><td>14</td><td>自己的驅動和內建的比</td><td>20／20，全部符合</td></tr>
+</tbody></table>
 <ul>
 <li><strong>Step 2、5、6 不在裡面。</strong>前兩個只用到你的電腦，Step 6 是拿 Romulus 和官方的比，都和是哪一塊板子無關。</li>
 <li><strong>驗收腳本有改，但沒有放寬。</strong>改的都是原本寫死 Romulus 的地方，見下表。改過的也在 Romulus 上重跑過，都通過。</li>
@@ -459,7 +532,7 @@ bmc 'systemctl cat phosphor-wait-power-off@0 | grep -E "^Exec|^Type"'</pre></div
 <p><strong>目前的限制：</strong>板子是假想的，跑在 QEMU 的評估板上，所以 U-Boot 還是評估板的，也沒有試過任何真的硬體。主機的電源沒有接，<code>obmcutil poweron</code> 一定失敗，只是失敗得乾淨。網路的 MAC 位址每次開機都不同，因為沒有地方存。這一章看到一支程式當掉，是從 log 猜出原因的；下一章教怎麼從 core dump 找到出錯的那一行。</p>
 <p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>，kernel 是 6.18.68 的 <code>5127917</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
 <h3>自我測驗</h3>
-<details><summary>把 <code>learn-board.conf</code> 改名成 <code>my-board.conf</code>，還要改哪些地方？</summary><p>範本 <code>local.conf.sample</code> 裡的 <code>MACHINE ??=</code>，還有每一個寫著 <code>:learn-board</code> 的地方。後者漏了不會有錯誤訊息，只是那幾行不再生效，最明顯的是 device tree 的 patch 沒有套上去，編到一半說找不到 dtb。layer 的目錄名稱可以不改。</p></details>
+<details><summary>把 <code>learn-board.conf</code> 改名成 <code>my-board.conf</code>，還要改哪些地方？</summary><p>範本 <code>local.conf.sample</code> 裡的 <code>MACHINE ??=</code>、每一個寫著 <code>:learn-board</code> 的地方，還有寫死名稱的 <code>build-image.sh</code> 和驗收腳本。第二種漏了不會有錯誤訊息，只是那幾行不再生效，最明顯的是 device tree 的 patch 沒有套上去，編到一半說找不到 dtb。layer 的目錄名稱可以不改。</p></details>
 <details><summary>在 <code>meta-learn</code> 裡同時寫 <code>FOO:evb-ast2600 = "a"</code> 和 <code>FOO:learn-board = "b"</code>，兩塊板子各拿到什麼？</summary><p>評估板拿到 a，它的名單裡沒有 <code>learn-board</code>。這塊板子拿到 b：兩個都在名單裡，後面的贏，和寫的先後無關。</p></details>
 <details><summary>為什麼不直接在 device tree 裡，把溫度感測器的驅動寫成 module 的名稱？</summary><p>device tree 只描述硬體，不管軟體怎麼做。它說「這裡有一顆 <code>poyilee1030,learn-lm75</code>」，誰來管由驅動自己的名單決定。同一份 device tree 也要能給 U-Boot 或別的作業系統讀。</p></details>
 <details><summary>如果真的板子有接電源，<code>phosphor-wait-power-off@.service</code> 照抄這一份會怎樣？</summary><p>它馬上說「電關好了」，其實還沒有。後面的流程會在電還在的時候就再開一次，主機可能沒有真的重新上電，也可能傷到硬體。要改成等 power good 的訊號放掉，而且要有時限。</p></details>
