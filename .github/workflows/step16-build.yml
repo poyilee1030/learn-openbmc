@@ -5,7 +5,7 @@ name: Step 16 build
 #
 # 在 main 上只能手動觸發，不會因為合併就自己編起來。在分支上，只有推了這個檔案的修改才會跑。
 # 改了 boot-counter 或 image/learn-board-crash.patch 都要重編：先換 recipe 的 SRCREV，再改這個檔案，例如下面這一行。
-# 上一次重編的原因：計數器再試一次還是存不進去時，之後就不會再試了
+# 上一次重編的原因：再試的時候丟出沒有人接的例外，要留得下 core
 # 重編之後，要把 step16.yml 裡的執行編號換成這一次的，不然驗收到的是舊的 image。
 on:
   workflow_dispatch:
