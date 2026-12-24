@@ -41,7 +41,7 @@ class AcceptStep05(unittest.TestCase):
         file.write_text(text.replace(old, new))
 
     def start(self, *args, **env):
-        return subprocess.Popen([self.dir / "scripts/accept-step05.sh", *args], cwd="/", text=True,
+        return subprocess.Popen([self.dir / "scripts/accept-step05.sh", *args], cwd="/", text=True, errors="replace",
                                 env=dict(os.environ, TMPDIR=str(self.tmp), **env),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 

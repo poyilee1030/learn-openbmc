@@ -342,7 +342,8 @@ build() { # build <子目錄> <meson setup 的選項...>，編譯的輸出印在
 
 unit_tests() { # unit_tests <列的名稱> <子目錄>
     local code passed
-    "$BUILD/$2/boot-counter-test" > "$DIR/log" 2>&1
+    # 測試自己會清掉暫存目錄，但當掉的話來不及，所以放在 $DIR 裡，一起清
+    TMPDIR=$DIR "$BUILD/$2/boot-counter-test" > "$DIR/log" 2>&1
     code=$?
     passed=$(grep -c '^\[ *OK \]' "$DIR/log")
     [ $code -eq 0 ] && [ "$passed" -gt 0 ]

@@ -37,6 +37,7 @@ struct Sensor
     }
 };
 std::function<std::size_t()> later;
+std::size_t event_loop(std::function<std::size_t()>& todo); // in the library
 int main(int argc, char**)
 {
     Config config;
@@ -47,11 +48,19 @@ int main(int argc, char**)
         throw std::string("nobody catches this"); // the throw
     }
     sensor.reset();
-    return static_cast<int>(later());
+    return static_cast<int>(event_loop(later)); // the start
+}
+"""
+# 函式庫也有除錯資訊，和 BMC 的一樣，但它不是「自己的程式」
+LIBRARY = """\
+#include <functional>
+std::size_t event_loop(std::function<std::size_t()>& todo)
+{
+    return todo() + 1;
 }
 """
 line_of = {text: next(n for n, line in enumerate(SOURCE.splitlines(), 1) if f"// {text}" in line)
-           for text in ("the crash", "the caller", "the throw")}
+           for text in ("the crash", "the caller", "the throw", "the start")}
 
 
 def run(*args, cwd=None):
@@ -68,8 +77,13 @@ def build(where, source, out):
     debug.parent.mkdir(parents=True)
     (out / "usr/src/debug/sensor/1.0").mkdir(parents=True)
     shutil.copytree(src, out / "usr/src/debug/sensor/1.0/src")
+    # 同名的檔案，不是要找的那一個
+    (out / "usr/src/debug/another/1.0").mkdir(parents=True)
+    (out / "usr/src/debug/another/1.0/sensor.cpp").write_text("wrong file\n" * 100)
+    (where / "loop.cpp").write_text(LIBRARY)
+    run("g++", "-std=c++20", "-O2", "-g", "-shared", "-fPIC", str(where / "loop.cpp"), "-o", where / "libloop.so")
     run("g++", "-std=c++20", "-O2", "-g", f"-ffile-prefix-map={where}=/usr/src/debug/sensor/1.0", "-Wl,--build-id",
-        str(src / "sensor.cpp"), "-o", program)
+        str(src / "sensor.cpp"), where / "libloop.so", f"-Wl,-rpath,{where}", "-o", program)
     run("objcopy", "--only-keep-debug", program, debug)
     run("strip", program)
     run("objcopy", f"--add-gnu-debuglink={debug}", program)
@@ -96,6 +110,8 @@ class CrashTrace(unittest.TestCase):
             # 在 BMC 上，它就在 /usr/bin。把前面的目錄換成一樣長的斜線，好幾個斜線和一個是同一個意思
             core.write_bytes(core.read_bytes().replace(bytes(cls.root), b"/" * len(bytes(cls.root))))
             cls.cores[name] = core
+        shutil.rmtree(cls.dir / "work")  # 函式庫只剩除錯資訊裡的那一份。這台電腦上的不能拿來用
+        os.utime(cls.root, (0, 0))  # bitbake 把時間都寫成固定的
         cls.tar = cls.dir / "crash.debug.tar.zst"
         run("tar", "--zstd", "-cf", cls.tar, "-C", cls.root, ".")
         shutil.rmtree(cls.root)
@@ -139,9 +155,13 @@ class CrashTrace(unittest.TestCase):
         places = [(name, int(line)) for name, line, _ in self.ours()]
         self.assertEqual(places[0], ("src/sensor.cpp", line_of["the crash"]))
         self.assertIn(("src/sensor.cpp", line_of["the caller"]), places)
+        self.assertEqual(places[-1], ("src/sensor.cpp", line_of["the start"]), "要走得過函式庫那一層")
         self.assertIn("Sensor::reader", self.ours()[0][2])
         self.assertIn("return config.name.at(0); // the crash", self.out)
+        self.assertNotIn("loop", "".join(name for name, *_ in self.ours()), "函式庫的不算")
         self.assertTrue(self.root.is_dir(), "解開的留著，下次就不用等")
+        self.assertEqual(self.trace("-d", self.tar, self.cores["segv"]), 0)
+        self.assertNotIn("解開", self.err)
 
     def test_every_shape_of_core(self):
         packed = self.tmp / "core.x.zst"
@@ -155,6 +175,7 @@ class CrashTrace(unittest.TestCase):
         # 沒有人接的例外：最上面是 abort 那些，丟出來的地方在下面
         self.assertEqual(self.trace("-d", self.tar, self.cores["abort"]), 0, self.out + self.err)
         self.assertIn("SIGABRT", self.out)
+        self.assertNotIn("位址", self.out, "SIGABRT 沒有想碰哪個位址")
         self.assertEqual(int(self.ours()[0][1]), line_of["the throw"])
 
     def test_debug_information_of_another_build(self):
