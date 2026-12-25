@@ -1,0 +1,19 @@
+name: demo18 accept
+on: { push: { branches: [step-18-demo], paths: [.github/workflows/demo18-accept.yml] } }
+permissions: {}
+defaults: { run: { shell: bash } }
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { first: [1, 2] } }
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: step-18, persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-sh > /dev/null
+          scripts/accept-step18.sh -n ${{ matrix.first }} ~/lab | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "docker-log-${{ matrix.first }}", path: /home/runner/lab/docker-ci/*.log, retention-days: 90 }
