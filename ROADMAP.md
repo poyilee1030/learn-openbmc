@@ -910,6 +910,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 讓 core 帶著 build ID：在 kernel 設定打開 `CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS`，看 core 會變大多少。OpenBMC 給 AST2600 的設定是關的，所以只拿到一包 dump 時，沒辦法確認除錯資訊對不對（Step 16 發現）
 - [ ] 當掉又自己好的服務沒有人通知。看能不能把它變成 Redfish 的事件紀錄（Step 16 發現）
 - [ ] 大的 core 存不到：`systemd-coredump` 先不壓縮寫進 22 MB 的可寫區，放不下就整個沒有（48 次有 4 次）。可以試把 `/var/lib/systemd/coredump` 放到記憶體，那樣它會邊收邊壓。另外，壓縮後放不進 200 KB 的 dump 時會怎樣，只讀過原始碼（Step 16 發現）
+- [ ] Step 7 的「Reset 之後馬上斷電」偶爾會紅，是量的方法有問題，不是計數器。QEMU 告訴 BMC 寫好了的時候，還沒真的寫進電腦上的檔案（`hw/block/m25p80.c` 用 `blk_aio_pwritev`），這時砍掉 QEMU，那幾筆就不見了。[量過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51695705350)：平常 `Reset` 回來時約 10 筆幾乎都寫好了；硬碟忙的時候 25 次都沒寫完，只有 3 到 8 筆。可以改成等寫入的筆數不再增加才斷電，但要想好怎麼還抓得到「沒有 `fsync`」（Step 16 發現）
 - [ ] `learn-board` 每次開機的 MAC 位址都不同。真的板子要從 EEPROM 或 U-Boot 的設定帶進來（Step 15 發現）
 - [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
