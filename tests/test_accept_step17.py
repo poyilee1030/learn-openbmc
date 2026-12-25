@@ -50,9 +50,12 @@ class AcceptStep17(unittest.TestCase):
 
     def accept(self, *args):
         flow = "actions/workflows/verify-roadmap.yml/runs"
-        answers = {"pulls/18": self.pull,
+        # 真的 GitHub 找執行紀錄時只認 40 個字的 commit，給短的就說一次都沒有。查 commit 時短的也可以
+        whole = "abc1234" + "0" * 33
+        answers = {"pulls/18": self.pull, "commits/abc1234": {"sha": whole}, f"commits/{whole}": {"sha": whole},
+                   f"{flow}?event=workflow_dispatch&head_sha=abc1234&per_page=100": {"workflow_runs": []},
                    f"{flow}?event=pull_request&branch=broken&per_page=100": {"workflow_runs": self.on_pull},
-                   f"{flow}?event=workflow_dispatch&head_sha=abc1234&per_page=100": {"workflow_runs": self.repeated}}
+                   f"{flow}?event=workflow_dispatch&head_sha={whole}&per_page=100": {"workflow_runs": self.repeated}}
         for number, jobs in self.jobs.items():
             answers[f"actions/runs/{number}/jobs?per_page=100"] = {"jobs": jobs}
         (self.dir / "answers.json").write_text(json.dumps(answers))
@@ -126,6 +129,12 @@ class AcceptStep17(unittest.TestCase):
     def test_no_answer_is_not_a_failure(self):
         self.assertEqual(self.accept("99", "abc1234"), 2)
         self.assertIn("404", self.err)
+
+    def test_whole_commit(self):
+        self.assertEqual(self.accept("18", "abc1234" + "0" * 33), 0, self.out + self.err)
+
+    def test_no_such_commit(self):
+        self.assertEqual(self.accept("18", "def5678"), 2)
 
     def test_usage(self):
         for args in (("18",), ("x", "abc1234"), ("18", "main"), ("1", "abc1234", "3"), ("-z",)):

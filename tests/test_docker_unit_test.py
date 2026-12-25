@@ -12,8 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 假的 git：只有 clone 是假的，拿到的是一支會記下自己看到什麼的腳本。其他的照舊
+# 假的 git：只有 clone 和 pull 是假的，拿到的是一支會記下自己看到什麼的腳本。其他的照舊
 GIT = r"""#!/bin/bash
+case "$*" in *" pull "*) echo pull >> "$FAKE_DIR/log"; [ -z "$FAKE_OFFLINE" ]; exit ;; esac
 if [ "$1" != clone ]; then exec "$REAL_GIT" "$@"; fi
 [ -z "$FAKE_OFFLINE" ] || { echo "Could not resolve host: github.com" >&2; exit 128; }
 echo clone >> "$FAKE_DIR/log"
@@ -81,7 +82,12 @@ class DockerUnitTest(unittest.TestCase):
         (self.work / "boot-counter/left-over").write_text("")
         self.assertEqual(self.run_script(), 0, self.err)
         self.assertNotIn("left-over", (self.dir / "seen").read_text())
-        self.assertEqual((self.dir / "log").read_text(), "clone\n")  # 官方的腳本不用再下載
+        self.assertEqual((self.dir / "log").read_text(), "clone\npull\n")  # 官方的腳本要換成最新的
+
+    def test_offline_the_second_time(self):
+        self.assertEqual(self.run_script(), 0, self.err)
+        self.assertEqual(self.run_script(FAKE_OFFLINE="1"), 0, self.err)
+        self.assertIn("用上次的", self.err)
 
     def test_does_not_delete_your_directory(self):
         (self.work / "boot-counter").mkdir(parents=True)

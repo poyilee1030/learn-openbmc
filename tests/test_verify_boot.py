@@ -86,6 +86,12 @@ url = sys.argv[-1].split("2443", 1)[1]
 bmc = os.environ["BMC"]
 user = sys.argv[sys.argv.index("-u") + 1] if "-u" in sys.argv else None
 page = json.load(open(f"{bmc}/redfish.json")).get(url)
+if url == os.environ.get("FAKE_LATE"):  # 前三次說沒有
+    with open(f"{bmc}/late", "a+") as late:
+        late.seek(0)
+        if len(late.read()) < 3:
+            late.write("x")
+            page = None
 if page is None or (url != "/redfish/v1" and user != "root:0penBmc" and not os.environ.get("FAKE_OPEN")):
     text, code = '{"error": {}}', 404 if page is None else 401
 else:
@@ -99,7 +105,7 @@ else:
     print(text)
 """
 
-IPMITOOL = '#!/bin/sh\n[ -z "$FAKE_IPMI" ] || { echo "$FAKE_IPMI"; exit 0; }\necho "Chassis Power is off"\n'
+IPMITOOL = '#!/bin/sh\n[ -z "$FAKE_IPMI" ] || { echo "$FAKE_IPMI"; exit 0; }\n[ -z "$FAKE_IPMI_LATE" ] || [ -e "$BMC/ipmi" ] || { touch "$BMC/ipmi"; echo "Error: Unable to establish IPMI v2 / RMCP+ session"; exit 1; }\necho "Chassis Power is off"\n'
 
 PAGES = {
     "/redfish/v1": {"RedfishVersion": "1.17.0"},
@@ -242,6 +248,13 @@ class VerifyBoot(unittest.TestCase):
     def test_redfish_does_not_answer(self):
         del self.pages["/redfish/v1"]
         self.rejected("Redfish 首頁，不用登入")
+
+    def test_answers_may_come_a_little_late(self):
+        # 剛到 Ready 時，learn-board 的 Redfish 還要幾秒才說得出每一項，不能因為機器忙就紅
+        for url in PAGES:
+            with self.subTest(url=url):
+                self.assertEqual(self.verify(FAKE_LATE=url), 0, self.out + self.err)
+        self.assertEqual(self.verify(FAKE_IPMI_LATE="1"), 0, self.out + self.err)
 
     def test_redfish_version_differs_from_the_bmc(self):
         self.rejected("韌體版本", FAKE_VERSION="3.3.0")

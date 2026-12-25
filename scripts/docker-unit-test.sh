@@ -3,7 +3,8 @@
 #
 #   scripts/docker-unit-test.sh 目錄
 #
-# 第一次要在 Docker 裡把 OpenBMC 常用的函式庫全部編一遍，約四十分鐘、十幾 GB。之後用同一個 image，幾分鐘就好。
+# 第一次要在 Docker 裡把 OpenBMC 常用的函式庫全部編一遍，約四十分鐘、十幾 GB。同一個星期裡再跑，
+# 用的是同一個 image，幾分鐘就好；官方的腳本每個星期會重編一次。
 # 目錄裡會放官方的腳本，和一份只有開機計數器的 git repo，因為官方的流程是一個套件一個 repo。
 #
 # 那個 image 裡的工具和函式庫都是上游最新的，和 boot-counter/subprojects 釘住的版本不同。
@@ -29,7 +30,9 @@ SCRIPTS=$WORKSPACE/openbmc-build-scripts
 PACKAGE=$WORKSPACE/boot-counter
 MARK=$WORKSPACE/.boot-counter-is-a-copy
 if [ -e "$PACKAGE" ] && [ ! -e "$MARK" ]; then bad_env "$PACKAGE 已經有東西了，不是這支腳本放的，換一個目錄"; fi
-if [ ! -d "$SCRIPTS" ]; then
+if [ -d "$SCRIPTS" ]; then
+    git -C "$SCRIPTS" pull -q --ff-only || echo "官方的腳本更新不了，用上次的" >&2
+else
     git clone -q https://github.com/openbmc/openbmc-build-scripts "$SCRIPTS" || bad_env "下載不到官方的腳本"
 fi
 

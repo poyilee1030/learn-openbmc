@@ -47,7 +47,13 @@ for file in "${FILES[@]}"; do
 done
 
 LOG=$(mktemp) || exit 2
-trap 'rm -f "$LOG"' EXIT
+CHILD=
+# shellcheck disable=SC2317
+cleanup() { # Ctrl+C 會送給整組程式，kill 只送給這支腳本，所以要把還在跑的測試一起停掉
+    [ -z "$CHILD" ] || { kill -INT "$CHILD"; wait "$CHILD"; } 2> /dev/null
+    rm -f "$LOG"
+}
+trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -63,8 +69,10 @@ for ((i = WHICH - 1; i < ${#FILES[@]}; i += PARTS)); do
         # 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，
         # 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因
         env --default-signal=INT,QUIT python3 "$file" -v > "$LOG" 2>&1 &
-        wait $!
+        CHILD=$!
+        wait $CHILD
         code=$?
+        CHILD=
         ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)
         skipped=$(sed -n 's/^\(OK\|FAILED\) (.*skipped=\([0-9]*\).*/\2/p' "$LOG" | tail -n 1)
         if [ $code -ne 0 ] || [ "${ran:-0}" -eq 0 ]; then
