@@ -1,0 +1,16 @@
+name: demo17 extra
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-extra.yml, demo/extra.sh] } }
+permissions: {}
+jobs:
+  extra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: demo, persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { ref: step-17, path: repo, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: learn-board, run-id: "51689041467", github-token: "${{ github.token }}", path: images }
+      - run: cd repo && bash ../demo/demo/extra.sh
