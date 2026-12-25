@@ -8,3 +8,5 @@ learn-lm75/.*.cmd
 learn-lm75/.*.o
 learn-lm75/Module.symvers
 learn-lm75/modules.order
+# scripts/cross-build.sh 編出來的
+/build-bmc/
