@@ -11,6 +11,10 @@ namespace bootcounter
 State onStart(const std::optional<State>& saved, const std::string& bootId)
 {
     State state = saved.value_or(State{});
+    if (state.bootId == bootId)
+    {
+        return state;
+    }
     // 無號整數加過頭會變回 0，看起來像剛歸零，所以停在最大值
     if (state.count != std::numeric_limits<std::uint64_t>::max())
     {
