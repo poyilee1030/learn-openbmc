@@ -1,106 +1,107 @@
-name: Verify roadmap
+name: Every PR
 
-# 只在手動觸發，或這個 workflow 和它的腳本改動時才跑。
+# 每個 PR 都跑，不管改了什麼，約六分鐘：排版、每一支測試、編開機計數器，再把它放進 BMC 開機看看。
+# 合併到 main 之後也跑一次。只看改到的那一步、比較久的驗收，在 step01.yml 到 step16.yml。
 on:
-  workflow_dispatch:
+  pull_request:
   push:
-    paths:
-      - .github/workflows/verify-roadmap.yml
-      - scripts/verify-boot.sh
+    branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
+# 同一個 PR 又推了新的，舊的就不用跑完了。手動觸發和 main 上的每一次都要留著
+concurrency:
+  group: every-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  boot-romulus:
+  style:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/*.sh tests/fakes/* tools/bmc-analyze
+      - run: find boot-counter threshold -name '*.?pp' -print0 | xargs -0 clang-format --dry-run -Werror
+
+  tests:
+    # tests/ 裡的每一支，新加的不用寫在這裡。分成幾份，只是為了快一點
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        qemu: [jenkins, ubuntu]
+        part: ["1/4", "2/4", "3/4", "4/4"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Runner resources
-        run: nproc; free -g; df -h /; grep PRETTY /etc/os-release; sysctl kernel.apparmor_restrict_unprivileged_userns
-      - name: List images on the OpenBMC Jenkins
-        run: |
-          curl -sg --max-time 60 'https://jenkins.openbmc.org/job/latest-master/api/json?tree=activeConfigurations[name,color]' | jq -r '.activeConfigurations[] | "\(.color) \(.name)"'
-      - name: Download (stage 0)
-        run: |
-          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
-          wget -nv "https://jenkins.openbmc.org/job/latest-master/label=docker-builder,target=romulus/lastSuccessfulBuild/artifact/openbmc/build/tmp/deploy/images/romulus/obmc-phosphor-image-romulus.static.mtd"
-          chmod u+x qemu-system-arm
-          ls -l; sha256sum qemu-system-arm *.mtd
-      - name: Does the prebuilt QEMU start without extra packages?
-        run: ldd ./qemu-system-arm | grep "not found" || echo "no missing libraries"
+          fetch-depth: 0 # test_meta_learn.py 要和 SRCREV 那個 commit 比
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass ipmitool jq qemu-system-arm libfdt1 libslirp0 libpixman-1-0
-          qemu-system-arm --version | head -1
-      - name: Boot and check
+          sudo apt-get install -y -qq git g++ meson pkg-config libgtest-dev python3-yaml gdb gdb-multiarch \
+            zstd sshpass squashfs-tools > /dev/null
+      - name: Test
         run: |
-          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
-          scripts/verify-boot.sh "$Q" obmc-phosphor-image-romulus.static.mtd
+          set -o pipefail
+          scripts/run-tests.sh -p "${{ matrix.part }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # 階段 5：Ubuntu 24.04 內建的工具能不能直接編 sdbusplus，並跑起 Calculator 範例？
-  sdbusplus-native:
+  service:
+    # 開機計數器：編譯、單元測試、開 ASan 再測一次，放到一條臨時的 D-Bus 上檢查
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions: {}
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - name: Packages from the sdbusplus README
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq git meson libtool pkg-config g++ libsystemd-dev \
-            python3 python3-pip python3-yaml python3-mako python3-inflection > /dev/null
-          g++ --version | head -1; meson --version
-          git clone -q --depth 1 https://github.com/openbmc/sdbusplus; git -C sdbusplus log -1 --format=%H
-      - name: README packages only
-        continue-on-error: true
-        run: cd sdbusplus && meson setup build-readme 2>&1 | tail -25
-      - name: Library and calculator example
+          sudo apt-get install -y -qq git g++ meson pkg-config libsystemd-dev libgtest-dev nlohmann-json3-dev \
+            python3-yaml python3-mako python3-inflection python3-jsonschema dbus strace > /dev/null
+      - name: Check the service
         run: |
-          sudo apt-get install -y -qq libboost-all-dev > /dev/null
-          cd sdbusplus
-          for cxx in g++ g++-14; do
-            command -v $cxx || sudo apt-get install -y -qq $cxx > /dev/null
-            echo "=== $($cxx --version | head -1)"
-            rm -rf build
-            if CXX=$cxx CC=${cxx/g++/gcc} meson setup build -Dtests=disabled > setup.log 2>&1 &&
-               ninja -C build example/calculator-server example/calculator-client > ninja.log 2>&1; then
-              echo "BUILD OK with $cxx"; break
-            fi
-            echo "BUILD FAILED with $cxx"; tail -15 setup.log; grep -m5 -A3 "error:" ninja.log
-          done
-          # 不在桌面登入環境裡時，sd-bus 會選 system bus，所以明講要用 session bus
-          # 要在 dbus-run-session 裡面設，因為它啟動時會清掉這個變數
-          dbus-run-session -- bash -c '
-            export DBUS_STARTER_BUS_TYPE=session
-            ./build/example/calculator-server & sleep 1
-            busctl --user tree net.poettering.Calculator
-            busctl --user call net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator Multiply xx 6 7
-            busctl --user get-property net.poettering.Calculator /net/poettering/calculator net.poettering.Calculator LastResult
-            kill %1'
-
-  # 階段 8：在本機用 Docker 跑 phosphor-state-manager 的單元測試
-  unit-test-docker:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    permissions: {}
-    steps:
-      - name: Run the documented command
-        run: |
-          # 文件沒寫：腳本需要 Python 的 sh 套件
-          sudo apt-get install -y -qq python3-sh > /dev/null
-          mkdir ci_test_area && cd ci_test_area
-          git clone -q https://github.com/openbmc/openbmc-build-scripts.git
-          git clone -q https://github.com/openbmc/phosphor-state-manager
           set -o pipefail
-          WORKSPACE=$(pwd) UNIT_TEST_PKG=phosphor-state-manager \
-            ./openbmc-build-scripts/run-unit-test-docker.sh > ../ci.log 2>&1 || rc=$?
-          echo "exit code: ${rc:-0}"; tail -80 ../ci.log; exit ${rc:-0}
+          scripts/accept-step05.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  boot:
+    # 編一份給 BMC 的開機計數器，換掉 image 裡的那一支，重開機，看整台好不好
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # 要拿別次執行的 artifact
+    env:
+      # 有 learn-board 的那一次執行。留到 2027-03-24，過期之後到 Step 16 build 再編一次，換掉這個編號
+      IMAGES: "51689041467"
+      BMC_MACHINE: ast2600-evb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: learn-board
+          run-id: ${{ env.IMAGES }}
+          github-token: ${{ github.token }}
+          path: images
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-arm-linux-gnueabihf git g++ meson pkg-config libsystemd-dev nlohmann-json3-dev \
+            python3-yaml python3-mako python3-inflection python3-jsonschema qemu-system-arm sshpass ipmitool > /dev/null
+      - name: Build the service for the BMC
+        run: scripts/cross-build.sh
+      - name: Boot and check
+        run: |
+          set -o pipefail
+          scripts/verify-boot.sh qemu-system-arm images/learn-board.static.mtd build-bmc/boot-counter | tee -a "$GITHUB_STEP_SUMMARY"
