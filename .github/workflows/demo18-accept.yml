@@ -6,14 +6,20 @@ jobs:
   docker:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
-    strategy: { fail-fast: false, matrix: { first: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { first: [1, 2], only: ["", "1"] } }
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v5
         with: { ref: step-18, persist-credentials: false }
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq python3-sh > /dev/null
-          scripts/accept-step18.sh -n ${{ matrix.first }} ~/lab | tee -a "$GITHUB_STEP_SUMMARY"
+          free -m; swapon; df -h / | tail -1
+          sudo fallocate -l 24G /swap18 && sudo chmod 600 /swap18 && sudo mkswap /swap18 > /dev/null && sudo swapon /swap18; free -m
+          (while sleep 60; do echo "@M $(date +%T) $(free -m | awk '/Mem/{print $3} /Swap/{print $3}' | xargs) $(tail -n 1 ~/lab/docker-ci/bmcweb.log 2> /dev/null | cut -c1-90)" >> ~/mem.txt; done) &
+          git log -1 --format=%H; r=0
+          scripts/accept-step18.sh -n ${{ matrix.first }} ~/lab 2> ~/err.txt | tee -a "$GITHUB_STEP_SUMMARY" || r=1
+          cat ~/mem.txt; tail -40 ~/err.txt; exit $r
+        env: { TEST_ONLY: "${{ matrix.only }}" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "docker-log-${{ matrix.first }}", path: /home/runner/lab/docker-ci/*.log, retention-days: 90 }
+        with: { name: "docker-log-${{ matrix.first }}-${{ matrix.only }}", path: /home/runner/lab/docker-ci/*.log, retention-days: 90 }
