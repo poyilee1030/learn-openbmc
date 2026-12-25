@@ -48,6 +48,7 @@ done
 
 LOG=$(mktemp) || exit 2
 CHILD=
+# shellcheck disable=SC2317
 cleanup() { # Ctrl+C 會送給整組程式，kill 只送給這支腳本，所以要把還在跑的測試一起停掉
     [ -z "$CHILD" ] || { kill -INT "$CHILD"; wait "$CHILD"; } 2> /dev/null
     rm -f "$LOG"

@@ -48,9 +48,10 @@ rm -rf "$BMC"; mkdir "$BMC"
 echo $! > "$BMC/qemu"
 "$@"
 code=$?
-kill -0 $! 2> /dev/null && echo "$kind $(basename "$image")" >> "$FAKE_DIR/clean-shutdowns"
 kill $! 2> /dev/null
 wait $! 2> /dev/null
+# 看它是怎麼結束的，不要看它還在不在：機器忙的時候，被 kill -KILL 的還會再留一下
+[ $? -eq 143 ] && echo "$kind $(basename "$image")" >> "$FAKE_DIR/clean-shutdowns"
 [ $code -eq 0 ] || exit 1
 """
 
