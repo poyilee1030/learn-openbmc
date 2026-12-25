@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 18：準備一個上游 patch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.yn td:not(:first-child),.yn th:not(:first-child){text-align:center;white-space:nowrap}
+.cmd.mine{border-left-color:var(--obmc)}.cmd.mine::before{content:"決定要送的時候才執行";color:var(--obmc)}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step17.html">← Step 17</a><span class="off">最後一章</span></nav>
+
+<header>
+<span class="badge">Step 18</span>
+<h1>把 <code>||</code> 改成 <code>&amp;&amp;</code>，準備到可以送給上游</h1>
+<p class="lead">Step 4 停掉一個服務，Redfish 整頁回 500，原因是 bmcweb 有一個條件寫錯了。這一章把它修好，照 OpenBMC 的規定做成兩個 commit。修正只有一個運算子，其他的工作都在回答 reviewer 會問的事：真的有這個問題嗎、為什麼這樣改、怎麼證明修好了。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>電腦，這一章也包括 GitHub 和 Gerrit</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s2">18.2</a>、<a href="#s3">18.3</a></td><td><code>upstream/gerrit-mirror</code><span class="new">新增</span></td><td>不用帳號，看 OpenBMC 的 Gerrit 上誰正在改同一段、reviewer 說過什麼</td></tr>
+<tr><td><a href="#s4">18.4</a></td><td><code>upstream/bmcweb/*.patch</code><span class="new">新增</span></td><td>準備好的兩個 patch，還沒有簽名</td></tr>
+<tr><td><a href="#s5">18.5</a></td><td><code>scripts/build-bmcweb.sh</code><span class="new">新增</span></td><td>用 bitbake 只編 bmcweb，原始碼用自己改的那一份</td></tr>
+<tr><td><a href="#s5">18.5</a></td><td><code>scripts/compare-bmcweb.sh</code><span class="new">新增</span></td><td>在同一台 BMC 上輪流換上改之前、改之後的 bmcweb，比它們的回答</td></tr>
+<tr><td><a href="#s6">18.6</a></td><td><code>scripts/docker-unit-test.sh</code></td><td>Step 17 的官方流程，現在也能測別的 repo</td></tr>
+<tr><td><a href="#s6">18.6</a></td><td><code>scripts/accept-step18.sh</code><span class="new">新增</span></td><td>驗收：對今天的上游，這兩個 patch 還能不能送</td></tr>
+<tr><td>—</td><td><code>step18.yml</code>、<code>step18-build.yml</code><span class="new">新增</span>、上面每一支自己的測試</td><td>在 GitHub 上跑同樣的事</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>patch 的內容很小，但送出去的不只是程式，還有<strong>讓別人不用重查一次就能相信它的證據。</strong><br>
+<strong>誰和誰互動：</strong>你的電腦把 commit 推到 OpenBMC 的 Gerrit，Jenkins 自動測，reviewer 留言，改好再推一次，最後由 maintainer 合併。<br>
+<strong>這一步不做：</strong><strong class="warn">不送出去。</strong>簽名、簽 CLA、開帳號、推到 Gerrit 都要你自己決定，做法在 <a href="#s7">18.7</a>。</div>
+</header>
+
+<h2 id="s1">18.1 那個 500 是從哪裡來的</h2>
+<p><a href="step04.html">Step 4</a> 停掉 <code>Settings</code> 時，log 指到 <code>systems.hpp</code> 的一個條件。那時看的是 image 裡的版本，所以先看上游今天的 <code>master</code> 還是不是這樣。</p>
+<h3>先跑一次：看上游的程式，和它是哪一天寫進去的</h3>
+<p>在這個 repo 的根目錄。寫這一章時，<code>master</code> 停在 <code>f4630db00d</code>（2026-12-24）：</p>
+<div class="cmd"><pre>U=~/openbmc-lab/upstream/bmcweb
+git clone -q https://github.com/openbmc/bmcweb $U
+git -C $U switch -q --detach f4630db00d
+grep -n -B 2 -A 5 '!= EBADR ||' $U/redfish-core/lib/systems.hpp
+git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-core/lib/systems.hpp</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>(stub)</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>註解說：服務不在，不算錯誤，只是不回報這個欄位。</span></li>
+<li><b class="n">2</b><span>條件卻是「不等於 A，<strong>或者</strong>不等於 B」。</span></li>
+<li><b class="n">3</b><span><code>git log -S文字</code> 找「讓這段文字的數量改變」的 commit。那個 commit 的標題是「修正錯誤處理」：它正是為了不要回 500 才改的，<strong>改錯了一個運算子，結果更糟。</strong></span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 890 266" role="img" aria-label="三種錯誤碼代進兩個條件：原來用或者接起來，三種都回 500；改成而且之後，EBADR 和 host_unreachable 不算錯，timed_out 仍然回 500"><defs><marker id="m1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="150" y="26" text-anchor="middle" font-weight="700">錯誤碼</text>
+<text class="s-lbl" x="470" y="26" text-anchor="middle" font-weight="700">原來：!= EBADR || != host_unreachable</text>
+<text class="s-lbl" x="760" y="26" text-anchor="middle" font-weight="700">改之後：換成 &amp;&amp;</text>
+<rect x="20" y="42" width="260" height="60" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="150" y="68" text-anchor="middle">EBADR</text>
+<text class="s-sm" x="150" y="90" text-anchor="middle">沒有這個設定</text>
+<rect x="340" y="42" width="260" height="60" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="470" y="68" text-anchor="middle">不成立，成立</text>
+<text class="s-sm" x="470" y="90" text-anchor="middle">有一個成立 → 回 500</text>
+<rect x="650" y="42" width="220" height="60" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="760" y="68" text-anchor="middle">不成立，成立</text>
+<text class="s-sm" x="760" y="90" text-anchor="middle">沒有都成立 → 不算錯</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="282" y1="72" x2="336" y2="72" marker-end="url(#m1)"/></g>
+<rect x="20" y="116" width="260" height="60" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="150" y="142" text-anchor="middle">host_unreachable</text>
+<text class="s-sm" x="150" y="164" text-anchor="middle">沒有這支服務</text>
+<rect x="340" y="116" width="260" height="60" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="470" y="142" text-anchor="middle">成立，不成立</text>
+<text class="s-sm" x="470" y="164" text-anchor="middle">有一個成立 → 回 500</text>
+<rect x="650" y="116" width="220" height="60" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="760" y="142" text-anchor="middle">成立，不成立</text>
+<text class="s-sm" x="760" y="164" text-anchor="middle">沒有都成立 → 不算錯</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="282" y1="146" x2="336" y2="146" marker-end="url(#m1)"/></g>
+<rect x="20" y="190" width="260" height="60" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="150" y="216" text-anchor="middle">timed_out</text>
+<text class="s-sm" x="150" y="238" text-anchor="middle">服務不回答</text>
+<rect x="340" y="190" width="260" height="60" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="470" y="216" text-anchor="middle">成立，成立</text>
+<text class="s-sm" x="470" y="238" text-anchor="middle">有一個成立 → 回 500</text>
+<rect x="650" y="190" width="220" height="60" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="760" y="216" text-anchor="middle">成立，成立</text>
+<text class="s-sm" x="760" y="238" text-anchor="middle">兩個都成立 → 回 500</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="282" y1="220" x2="336" y2="220" marker-end="url(#m1)"/></g></svg>
+<figcaption>圖 18.1 — 中間兩個紅框是 bug。改了之後，只有真的出錯的那一種還是 500。</figcaption>
+</figure>
+<p>任何一個錯誤碼，至少會和其中一個不同，所以用「或者」接起來，<strong class="warn">永遠成立</strong>。原本只檢查 <code>EBADR</code> 的時候，「沒有這個設定」是不會回 500 的；多加一個條件之後，連它也變成 500 了。</p>
+<table>
+<thead><tr><th>錯誤碼</th><th>D-Bus 上發生什麼事</th><th>該怎麼回</th></tr></thead>
+<tbody>
+<tr><td><code>EBADR</code></td><td>服務在，但沒有這個物件或 property。有些板子本來就沒有這項設定</td><td>200，不要有這個欄位</td></tr>
+<tr><td><code>host_unreachable</code></td><td>沒有人登記這個服務的名稱，例如它停了、正在重新啟動</td><td>200，不要有這個欄位</td></tr>
+<tr><td>其他，例如 <code>timed_out</code></td><td>服務在，但不回答</td><td>500，這是真的出錯</td></tr>
+</tbody></table>
+<div class="box"><h4>「不是 A 也不是 B」怎麼寫才對</h4>
+<p>先寫你要<strong>放過</strong>的情況：<code>ec == A || ec == B</code>。要的是它的相反，整個加上「不是」時，<code>==</code> 變成 <code>!=</code>，<strong><code>||</code> 也要一起變成 <code>&amp;&amp;</code></strong>：<code>ec != A &amp;&amp; ec != B</code>。這叫 De Morgan 定律。bmcweb 的檢查開著兩個專門抓這種寫法的：GCC 的 <code>-Wlogical-op</code> 和 clang-tidy 的 <code>misc-redundant-expression</code>，這裡卻都沒有說話。用小程式試過（GCC 13、clang-tidy 18）：<code>ec.value()</code> 是函式呼叫，換成單純的變數配兩個巨集，GCC 才會警告，clang-tidy 還是沒有。<strong>開了檢查，不代表它看得懂你的寫法。</strong></p></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">說一個你在開源專案裡找到的 bug。你怎麼發現的？</p>
+<p>我把 BMC 上的服務一個一個停掉，看 Redfish 怎麼回答。停掉設定服務時，整頁回 500，可是內容其實都在，這不像正常的設計。照 log 找到條件寫成 <code>!= A || != B</code>，永遠成立。再用 <code>git log -S</code> 找到是哪一個 commit 加的，發現它原本就是要避免 500。所以我知道這不是有意的行為，也知道要說明什麼。單靠讀程式也找得到，但先看到現象，才能說它真的影響到使用者。</p></div>
+
+<h2 id="s2">18.2 動手之前：有沒有別人正在改</h2>
+<p>OpenBMC 的審查在 <strong>Gerrit</strong>，不在 GitHub 的 PR。在 <code>master</code> 上看不到的修正，可能正在那裡排隊。</p>
+<h3>先跑一次：不用帳號，查還開著的改動</h3>
+<div class="cmd"><pre>upstream/gerrit-mirror open bmcweb redfish-core/lib/systems.hpp \
+    'getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|'</pre></div>
+<div class="out"><span class="cap">輸出，2026-12-25。你跑的時候數字會不同</span><pre>(stub)</pre></div>
+<p>沒有人在改，可以動手。它怎麼不用登入就問得到？Gerrit 把每個改動的狀態和留言<strong>也存成 git 的 commit</strong>，這叫 NoteDb。GitHub 上的 <code>openbmc/bmcweb</code> 是它的鏡像，連這些也帶過來了：</p>
+<table>
+<thead><tr><th>ref</th><th>裡面是什麼</th></tr></thead>
+<tbody>
+<tr><td><code>refs/changes/98/80098/3</code></td><td>編號 80098 的改動，第 3 版的程式。中間的 <code>98</code> 是編號的最後兩碼，讓一個目錄不會有幾萬個東西</td></tr>
+<tr><td><code>refs/changes/98/80098/meta</code></td><td>它的歷史，一個動作一個 commit：上傳、投票、合併。留言是裡面的 JSON</td></tr>
+</tbody></table>
+<figure class="code"><div class="cap"><code>upstream/gerrit-mirror:67–69</code> — 四千多個 ref 一次抓，而且先不抓檔案內容</div><pre data-src="upstream/gerrit-mirror" data-a="67" data-b="69"><span class="l" data-n="67">    def fetch(self, refs):</span><span class="l" data-n="68">        """refs 是 {遠端的 ref: 這裡的 ref}。幾千個一起抓，放在 stdin 才不會太長"""</span><span class="l hl" data-n="69">        self.git("fetch", "-q", "--no-tags", *self.filter, "--stdin", "origin", stdin="".join(f"+{a}:{b}\n" for a, b in refs.items()))</span></pre></figure>
+<p><code>self.filter</code> 是 <code>--filter=blob:none</code>：只抓 commit 和目錄，檔案的內容等真的要看時才下載。只問「誰改到這個檔案」的話，目錄就夠了。</p>
+<ul>
+<li><strong>看不到的：</strong>設成 private 的改動，還有剛推上去、鏡像還沒更新的。所以它會印出最新一筆的時間。</li>
+<li><strong>哪天鏡像不再帶這些，</strong>它會說問不到，結束碼 2，不會說成「沒有人在改」。</li>
+</ul>
+<div class="box"><h4>為什麼選這一題</h4>
+<p>前面每一步都記下了上游的問題，這是候選：</p>
+<table>
+<thead><tr><th>題目</th><th>為什麼選或不選</th></tr></thead>
+<tbody>
+<tr><td class="ok">bmcweb：停掉 <code>Settings</code> 就回 500</td><td>註解已經寫了該怎麼做，不用先討論設計；單元測試和 QEMU 都測得到；改一個運算子</td></tr>
+<tr><td>bmcweb：合併 <code>Oem</code> 時沒有搬狀態碼（<a href="step11.html">Step 11</a>）</td><td>影響比較大，但要先問 maintainer 希望怎麼合併，不適合當第一個</td></tr>
+<tr><td>dbus-sensors：門檻寫錯，整支服務當掉（<a href="step09.html">Step 9</a>）</td><td>要改掉還是略過，兩種都說得通，要先討論</td></tr>
+<tr><td>fru-device：會寫進自己讀不到的 FRU（<a href="step10.html">Step 10</a>）</td><td>加了檢查，現在寫得進去的會被拒絕，是行為的改變</td></tr>
+<tr><td>phosphor-host-state-manager：少一支服務就當掉（<a href="step15.html">Step 15</a>）</td><td>例外該在哪一層接，呼叫它的地方不只一個</td></tr>
+<tr><td>兩支產生程式的腳本沒有排序（<a href="step06.html">Step 6</a>）</td><td>也很小，但要改兩個 repo，也沒有現成的單元測試</td></tr>
+<tr><td>lm75 的修正拿進 6.18（<a href="step13.html">Step 13</a>）</td><td>別人已經修好了，要走的是 kernel 穩定版的流程，不是 OpenBMC 的</td></tr>
+</tbody></table></div>
+<h2 id="s3">18.3 reviewer 在意什麼：讀別人被問過的問題</h2>
+<h3>先跑一次：看當初那個改動怎麼審的</h3>
+<p>寫進這個 bug 的 commit，審查時的編號是 80098：</p>
+<div class="cmd"><pre>upstream/gerrit-mirror comments bmcweb 80098</pre></div>
+<div class="out"><span class="cap">輸出，節錄前半。留言的人只有編號，鏡像不帶名稱</span><pre>(stub)</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>要理由：為什麼這個服務會不在？</span></li>
+<li><b class="n">2</b><span><strong>「別的地方是不是也漏了？」</strong>作者照著多改了幾個地方，寫錯的那一行就是這時候加的。</span></li>
+</ol>
+<figure class="fig">
+<svg viewBox="0 0 890 176" role="img" aria-label="改動 80098 推了七版：前兩版沒有這個 bug，reviewer 問別的地方是不是也漏了之後，第三版加進來，一直到第七版合併都沒有人發現"><defs><marker id="m2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="24" y="56" width="92" height="54" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="70" y="80" text-anchor="middle" font-weight="700">第 1 版</text>
+<text class="s-sm" x="70" y="100" text-anchor="middle">還沒有</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="118" y1="83" x2="142" y2="83" marker-end="url(#m2)"/></g>
+<rect x="146" y="56" width="92" height="54" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="192" y="80" text-anchor="middle" font-weight="700">第 2 版</text>
+<text class="s-sm" x="192" y="100" text-anchor="middle">還沒有</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="240" y1="83" x2="264" y2="83" marker-end="url(#m2)"/></g>
+<rect x="268" y="56" width="92" height="54" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="314" y="80" text-anchor="middle" font-weight="700">第 3 版</text>
+<text class="s-sm" x="314" y="100" text-anchor="middle">有 bug</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="362" y1="83" x2="386" y2="83" marker-end="url(#m2)"/></g>
+<rect x="390" y="56" width="92" height="54" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="436" y="80" text-anchor="middle" font-weight="700">第 4 版</text>
+<text class="s-sm" x="436" y="100" text-anchor="middle">有 bug</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="484" y1="83" x2="508" y2="83" marker-end="url(#m2)"/></g>
+<rect x="512" y="56" width="92" height="54" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="558" y="80" text-anchor="middle" font-weight="700">第 5 版</text>
+<text class="s-sm" x="558" y="100" text-anchor="middle">有 bug</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="606" y1="83" x2="630" y2="83" marker-end="url(#m2)"/></g>
+<rect x="634" y="56" width="92" height="54" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="680" y="80" text-anchor="middle" font-weight="700">第 6 版</text>
+<text class="s-sm" x="680" y="100" text-anchor="middle">有 bug</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="728" y1="83" x2="752" y2="83" marker-end="url(#m2)"/></g>
+<rect x="756" y="56" width="92" height="54" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="802" y="80" text-anchor="middle" font-weight="700">第 7 版</text>
+<text class="s-sm" x="802" y="100" text-anchor="middle">有 bug</text>
+<text class="s-lbl" x="24" y="22" font-weight="700">reviewer：別的地方是不是也漏了？</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M192,30 L192,50" marker-end="url(#m2)"/></g>
+<text class="s-sm" x="268" y="138">作者照著多改了幾處，寫錯的就在裡面</text>
+<text class="s-sm" x="268" y="162">第 3 到 5 版 Jenkins 沒過，第 6 版起是綠的；三個人投過贊成</text></svg>
+<figcaption>圖 18.2 — 改動 80098 的七版。bug 是在審查的過程中加進去的。</figcaption>
+</figure>
+<p>前兩版沒有這個 bug。第三版為了回答 reviewer 而加，之後又推了四版，有三個人投過贊成票，沒有人注意到。<strong>審查會漏，單元測試不會累。</strong>那次沒有加測試。</p>
+<h3>三個已經合併的類似改動</h3>
+<table>
+<thead><tr><th>改動</th><th>推了幾版</th><th>被問了什麼</th><th>這裡怎麼做</th></tr></thead>
+<tbody>
+<tr><td><a href="https://gerrit.openbmc.org/c/openbmc/bmcweb/+/80098">80098</a>　服務不在時不要回 500</td><td>7</td><td>理由要寫清楚：什麼情況下服務會不在。其他地方有沒有一樣的問題</td><td>訊息第一段就說什麼時候會發生。整個 bmcweb 只有這一處寫成 <code>||</code>，<a href="#s1">18.1</a> 的 <code>grep</code> 查過這個檔案，其他檔案也查過</td></tr>
+<tr><td><a href="https://gerrit.openbmc.org/c/openbmc/bmcweb/+/96034">96034</a>　LED 讀不到時要回報錯誤</td><td>5</td><td>「你是用兩個都沒有的板子測的吧？」作者把測的是哪一種錯誤補進訊息</td><td><code>Tested:</code> 分開寫：服務停掉、服務卡住，各是什麼結果</td></tr>
+<tr><td><a href="https://gerrit.openbmc.org/c/openbmc/bmcweb/+/94012">94012</a>　通訊協定的服務不在時，500 改成 405</td><td>4</td><td>「最好是兩個 commit：先把它搬成獨立的函式，再改錯誤」。還有，回的錯誤種類不對</td><td>一開始就拆成兩個</td></tr>
+</tbody></table>
+<p>再往外看，編號 88000 以後的 747 個改動、六千多則留言裡，兩位 maintainer 最常寫的是這幾種：</p>
+<table>
+<thead><tr><th>他們說</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td>「Why?」「What is broke in the current code?」</td><td>訊息只寫了改什麼，沒有寫為什麼。程式自己看得到改了什麼</td></tr>
+<tr><td>「Test on a real setup please.」「what did you test?」</td><td>只有單元測試不夠。<code>No functional change</code> 不算測試，要說怎麼確認的</td></tr>
+<tr><td>「Please run the redfish validator.」</td><td>改到 GET 的行為，就要跑 Redfish 官方的檢查工具</td></tr>
+<tr><td>「if you are just refactoring, just do that.」</td><td>搬程式的 commit 不要順便改行為</td></tr>
+<tr><td>「Wrap at 72 chars for the body please」</td><td>訊息的格式也看</td></tr>
+</tbody></table>
+<div class="box"><h4>有 AI 幫忙寫的程式，OpenBMC 怎麼看</h4>
+<p>2026-12-25 查到的：</p>
+<ul>
+<li><strong><a href="https://github.com/openbmc/docs/blob/master/CONTRIBUTING.md">CONTRIBUTING</a> 和 Gerrit 的設定文件沒有提到 AI，</strong>沒有禁止，也沒有規定要怎麼標。</li>
+<li><strong>只有<a href="https://github.com/openbmc/docs/blob/master/security/how-to-report-a-security-vulnerability.md">安全漏洞的文件</a>有寫：</strong>用 AI 找到、但在真的系統上不構成安全問題的，不要走通報漏洞的管道，直接照一般流程送修正。</li>
+<li><strong>審查時，maintainer 不反對用，反對的是沒有整理過的。</strong>他們說過：訊息太長又一直重複；只寫改了什麼，沒寫為什麼；「這是真的系統上碰到的問題，還是 LLM 找到的？」</li>
+<li>已經合併的 commit 裡，有一個用 <code>Assisted-by:</code> 標明；還開著的有四個用 <code>Co-Authored-By:</code>。</li>
+</ul>
+<p>這兩個 patch 是 Claude 寫的，所以訊息最後標了 <code>Co-Authored-By:</code>。要不要留由你決定，<strong>建議留著</strong>：被問到時，答案和訊息上寫的一樣。更重要的是下面 <a href="#s7">18.7</a> 的簽名，簽之前每一行都要自己看得懂。</p></div>
+
+<h2 id="s4">18.4 兩個 commit，各做一件事</h2>
+<h3>先跑一次：套上去，跑單元測試</h3>
+<p>套件和 <a href="step11.html">Step 11</a> 編 bmcweb 的單元測試時一樣。第一次編約〔UNITMIN〕分鐘，因為函式庫也要一起編：</p>
+<div class="cmd"><pre>sudo apt install git g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
+    python3-yaml python3-mako python3-inflection python3-jsonschema
+git -C $U switch -q -c try-fix
+git -C $U -c user.name="Your Name" -c user.email=you@example.com am "$PWD"/upstream/bmcweb/*.patch
+meson setup $U/build $U -Dtests=enabled --buildtype=debug -Db_lto=false &gt; /dev/null
+meson compile -C $U/build system_test &gt; /dev/null
+$U/build/test/system_test --gtest_brief=1
+$U/build/test/system_test --gtest_filter='*StopBootOnFault*' 2&gt;&amp;1 | grep OK</pre></div>
+<div class="out"><span class="cap">輸出，省略 apt</span><pre>(stub)</pre></div>
+<p>這裡放在一個叫 <code>try-fix</code> 的分支，用假的名稱套，只是要看它動。真的要送的時候，<a href="#s7">18.7</a> 會換成你的。</p>
+<h3>第一個：只搬家</h3>
+<p>原本的 callback 是寫在呼叫裡面的 lambda，外面叫不到它，也就不能單獨測。搬成一個有名稱的函式，內容<strong>一個字都不改，連錯的那個 <code>||</code> 也照搬</strong>：</p>
+<figure class="code"><div class="cap"><code>upstream/bmcweb/0001-systems-Refactor-getStopBootOnFault-lambda.patch:28–45</code> — 新的函式。錯的條件還在，下一個 commit 才改</div><pre data-src="upstream/bmcweb/0001-systems-Refactor-getStopBootOnFault-lambda.patch" data-a="28" data-b="45"><span class="l" data-n="28">+inline void afterGetStopBootOnFault(</span><span class="l" data-n="29">+    const std::shared_ptr&lt;bmcweb::AsyncResp&gt;&amp; asyncResp,</span><span class="l" data-n="30">+    const boost::system::error_code&amp; ec, const bool value)</span><span class="l" data-n="31">+{</span><span class="l" data-n="32">+    if (ec)</span><span class="l" data-n="33">+    {</span><span class="l" data-n="34">+        <span class="c">// Service not available, no error, just don't return</span></span><span class="l" data-n="35">+        <span class="c">// StopBootOnFault information</span></span><span class="l hl" data-n="36">+        if (ec.value() != EBADR ||</span><span class="l hl" data-n="37">+            ec.value() != boost::asio::error::host_unreachable)</span><span class="l" data-n="38">+        {</span><span class="l" data-n="39">+            BMCWEB_LOG_ERROR("DBUS response error {}", ec);</span><span class="l" data-n="40">+            messages::internalError(asyncResp-&gt;res);</span><span class="l" data-n="41">+        }</span><span class="l" data-n="42">+        return;</span><span class="l" data-n="43">+    }</span><span class="l" data-n="44">+</span><span class="l" data-n="45">+    if (value)</span></pre></figure>
+<figure class="code"><div class="cap"><code>upstream/bmcweb/0001-systems-Refactor-getStopBootOnFault-lambda.patch:87–90</code> — 原來的地方：二十幾行的 lambda 刪掉，換成一行</div><pre data-src="upstream/bmcweb/0001-systems-Refactor-getStopBootOnFault-lambda.patch" data-a="87" data-b="90"><span class="l" data-n="87">-                    computer_system::StopBootOnFault::Never;</span><span class="l" data-n="88">-            }</span><span class="l" data-n="89">-        });</span><span class="l hl" data-n="90">+        std::bind_front(afterGetStopBootOnFault, asyncResp));</span></pre></figure>
+<ul>
+<li><strong><code>std::bind_front(函式, asyncResp)</code></strong> 做出一個新的 callback：第一個參數先填好，D-Bus 回答時再補上後面兩個。<code>asyncResp</code> 是複製進去的，道理和 <a href="step11.html">Step 11</a> 說的一樣，不能只抓參考。</li>
+<li><strong><code>ast-grep-ignore: long-lambda</code></strong> 是 bmcweb 自己的規定：lambda 超過十行，檢查會叫。兩百多個舊的先用這行註解放過，搬走一個就少一個。</li>
+</ul>
+<h3>第二個：改一個運算子，附上測試</h3>
+<figure class="code"><div class="cap"><code>upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch:4–22</code> — commit 的訊息。Subject: [PATCH 2/2] 是匯出時加的，不算標題</div><pre data-src="upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch" data-a="4" data-b="22"><span class="l" data-n="4">Subject: [PATCH 2/2] systems: Fix StopBootOnFault error check</span><span class="l" data-n="5"></span><span class="l hl" data-n="6">GET on the ComputerSystem resource returns 500 InternalError when the</span><span class="l" data-n="7">StopBootOnFault setting cannot be read, for example while</span><span class="l" data-n="8">xyz.openbmc_project.Settings is stopped.</span><span class="l" data-n="9"></span><span class="l" data-n="10">EBADR and host_unreachable are meant to be ignored, as the comment in</span><span class="l" data-n="11">the code says, but the two checks are joined with ||. No value equals</span><span class="l" data-n="12">both, so every D-Bus error becomes a 500. This came in with commit</span><span class="l" data-n="13">d39a8c28, which added the check for host_unreachable.</span><span class="l" data-n="14"></span><span class="l hl" data-n="15">Tested:</span><span class="l" data-n="16">- The new unit tests for the two errors fail without the fix.</span><span class="l" data-n="17">- On Romulus in QEMU, stopped xyz.openbmc_project.Settings and did a</span><span class="l" data-n="18">  GET of /redfish/v1/Systems/system. It returned 500 InternalError</span><span class="l" data-n="19">  before, and returns 200 without StopBootOnFault now.</span><span class="l" data-n="20">- With the service hanging instead (SIGSTOP), it still returns 500.</span><span class="l" data-n="21">- Redfish Service Validator on that resource: no failures, with the</span><span class="l" data-n="22">  service running and with it stopped.</span></pre></figure>
+<table>
+<thead><tr><th>哪一段</th><th>回答什麼</th><th>規定</th></tr></thead>
+<tbody>
+<tr><td>標題</td><td>改了哪裡、做什麼</td><td>最多 50 個字，前面寫元件的名稱</td></tr>
+<tr><td>第一段</td><td><strong>使用者會看到什麼</strong>，什麼時候會發生</td><td rowspan="2">一行最多 72 個字。主角是「為什麼」</td></tr>
+<tr><td>第二段</td><td>原因，還有它是哪一個 commit 來的</td></tr>
+<tr><td><code>Tested:</code></td><td>做了什麼、看到什麼，改之前是怎樣</td><td>每個 commit 都要有</td></tr>
+<tr><td><code>Signed-off-by:</code></td><td>你的保證</td><td><strong class="warn">還沒有，</strong>見 <a href="#s7">18.7</a></td></tr>
+</tbody></table>
+<figure class="code"><div class="cap"><code>upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch:37–42</code> — 修正的全部</div><pre data-src="upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch" data-a="37" data-b="42"><span class="l" data-n="37">         <span class="c">// StopBootOnFault information</span></span><span class="l hl" data-n="38">-        if (ec.value() != EBADR ||</span><span class="l hl" data-n="39">+        if (ec.value() != EBADR &amp;&amp;</span><span class="l" data-n="40">             ec.value() != boost::asio::error::host_unreachable)</span><span class="l" data-n="41">         {</span><span class="l" data-n="42">             BMCWEB_LOG_ERROR("DBUS response error {}", ec);</span></pre></figure>
+<p>因為上一個 commit 已經搬好，這裡的差異只剩一行，reviewer 幾秒就看懂。如果混在一起，他要在三十行「刪掉又加回來」的程式裡，自己找出不一樣的那一個字。</p>
+<figure class="code"><div class="cap"><code>upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch:63–72</code> — 測試：假裝 D-Bus 回了這個錯，看回應</div><pre data-src="upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch" data-a="63" data-b="72"><span class="l" data-n="63">+TEST(AfterGetStopBootOnFault, ServiceNotAvailable)</span><span class="l" data-n="64">+{</span><span class="l" data-n="65">+    auto response = std::make_shared&lt;bmcweb::AsyncResp&gt;();</span><span class="l hl" data-n="66">+    boost::system::error_code ec = boost::asio::error::host_unreachable;</span><span class="l" data-n="67">+</span><span class="l" data-n="68">+    afterGetStopBootOnFault(response, ec, false);</span><span class="l" data-n="69">+</span><span class="l hl" data-n="70">+    EXPECT_EQ(response-&gt;res.result(), boost::beast::http::status::ok);</span><span class="l hl" data-n="71">+    EXPECT_TRUE(response-&gt;res.jsonValue.empty());</span><span class="l" data-n="72">+}</span></pre></figure>
+<p>單元測試裡沒有 D-Bus。直接叫那個函式、塞一個錯誤碼給它，就等於「服務不在」，所以搬成有名稱的函式才這麼重要。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">重構和修 bug 為什麼要分成兩個 commit？</p>
+<p>因為 reviewer 要問的問題不同。重構要確認「行為完全沒變」，修 bug 要確認「行為照說明改變」。混在一起，兩件事都看不清楚。之後也有好處：修正如果有問題，可以只退那一個；用 <code>git bisect</code> 找問題時，會停在一行的差異上。代價是多推一次、多寫一段訊息，兩個都要能單獨編過、測過。</p></div>
+
+<h2 id="s5">18.5 在 BMC 上比：同一台，換上改之前和改之後的</h2>
+<p>單元測試說「給它這個錯誤碼，它會這樣回」。可是服務停掉時，D-Bus 給的真的是這個錯誤碼嗎？要在一台 BMC 上看。</p>
+<h3>先跑一次：編兩支，輪流換上去</h3>
+<p>需要 <a href="step06.html">Step 6</a> 編過 Romulus 的那個目錄，編譯器和函式庫都在裡面，所以第一支約〔BUILD1〕分鐘，第二支約〔BUILD2〕分鐘。比對約五分鐘：</p>
+<div class="cmd"><pre>B=~/openbmc-lab/build
+scripts/build-bmcweb.sh $B $U ~/openbmc-lab/bmcweb-after
+git -C $U switch -q --detach f4630db00d
+scripts/build-bmcweb.sh $B $U ~/openbmc-lab/bmcweb-before
+sudo apt install qemu-system-arm sshpass curl
+scripts/compare-bmcweb.sh qemu-system-arm $B/romulus.static.mtd \
+    ~/openbmc-lab/bmcweb-before ~/openbmc-lab/bmcweb-after</pre></div>
+<div class="out"><span class="cap">輸出，省略 apt 和開機的訊息</span><pre>(stub)</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>改之前，停掉 <code>Settings</code> 是 500。先看到它壞，才知道後面的 200 是修好的，不是本來就好。</span></li>
+<li><b class="n">2</b><span>改之後是 200。</span></li>
+<li><b class="n">3</b><span>少掉的不只 <code>StopBootOnFault</code>。同一頁還有別的設定也來自這支服務，它們的 handler 本來就寫對了，所以只是不見。</span></li>
+<li><b class="n">4</b><span><strong>不能改過頭。</strong>用 <code>SIGSTOP</code> 讓服務停住不動：名稱還在，卻不回答。這是真的出錯，要維持 500。</span></li>
+</ol>
+<h3>不重編 image，怎麼換掉一支程式</h3>
+<figure class="code"><div class="cap"><code>scripts/build-bmcweb.sh:28–29</code> — 只編 bmcweb，原始碼用 $U 裡的</div><pre data-src="scripts/build-bmcweb.sh" data-a="28" data-b="29"><span class="l" data-n="28">INHERIT += "externalsrc"</span><span class="l hl" data-n="29">EXTERNALSRC:pn-bmcweb = "$REPO"</span></pre></figure>
+<p><code>externalsrc</code> 是 Yocto 自己的功能：這個 recipe 不去下載，直接用你給的目錄。編譯參數、函式庫都和做 image 時一樣。設定寫在另外一個檔案，用 <code>bitbake -R</code> 只讀這一次，不會留到下次編 image。</p>
+<figure class="code"><div class="cap"><code>scripts/compare-bmcweb.sh:86–89</code> — 放進記憶體，再蓋住原來的檔案</div><pre data-src="scripts/compare-bmcweb.sh" data-a="86" data-b="89"><span class="l" data-n="86">    INPUT=$2 bmc 'cat &gt; /tmp/try-bmcweb.new &amp;&amp; chmod 755 /tmp/try-bmcweb.new'</span><span class="l" data-n="87">    bmc "systemctl stop bmcweb.service bmcweb.socket; umount /usr/bin/bmcweb 2&gt; /dev/null</span><span class="l hl" data-n="88">mv /tmp/try-bmcweb.new /tmp/try-bmcweb &amp;&amp; mount --bind /tmp/try-bmcweb /usr/bin/bmcweb</span><span class="l hl" data-n="89">systemctl reset-failed bmcweb.service; systemctl start bmcweb.socket"</span></pre></figure>
+<ul>
+<li><strong><code>mount --bind A B</code></strong>：從這時起，打開 B 看到的是 A。原來的檔案還在 flash 裡，沒有被動到，重開機就恢復了。</li>
+<li><strong><code>bmcweb.socket</code></strong> 也要停。只停服務的話，下一個連線進來，systemd 又會把它叫起來。</li>
+</ul>
+<figure class="code"><div class="cap"><code>scripts/compare-bmcweb.sh:95–97</code> — 問正在執行的那一支，不是問檔案</div><pre data-src="scripts/compare-bmcweb.sh" data-a="95" data-b="97"><span class="l hl" data-n="95">    new=$(bmc 'sha256sum &lt; /proc/$(systemctl show -p MainPID --value bmcweb.service)/exe' | cut -c1-12)</span><span class="l" data-n="96">    [ "$new" = "$want" ]</span><span class="l" data-n="97">    row "$1：換上了" "SHA-256 ${new:-問不到}，要的是 $want" $?</span></pre></figure>
+<p><code>/proc/PID/exe</code> 指向<strong>這個 process 真正在執行的檔案</strong>。比的是它，不是 <code>/usr/bin/bmcweb</code>，因為檔案換了，跑著的可能還是舊的。</p>
+<div class="box"><h4>上游文件的做法，現在會測到舊的那一支</h4>
+<p>bmcweb 的 <a href="https://github.com/openbmc/bmcweb/blob/master/docs/TESTING.md">TESTING.md</a> 說把執行檔複製到 <code>/tmp</code>。可是檔名剛好是 <code>bmcweb</code> 的話，<code>/tmp/bmcweb</code> 是服務自己用的<strong>目錄</strong>，複製會成功，檔案卻跑到目錄裡面。接下來的 <code>mount --bind</code> 失敗，服務照常啟動，執行的是原來那一支。擋下來的就是上面比 SHA-256 的那一行。所以這裡叫 <code>try-bmcweb</code>。</p></div>
+<h3>再用 Redfish 官方的工具看一次</h3>
+<p>改到 GET 的行為，reviewer 會要你跑 <a href="https://github.com/DMTF/Redfish-Service-Validator">Redfish Service Validator</a>。它照 DMTF 的 schema 檢查每個欄位。對這一頁各跑一次：</p>
+<table class="yn">
+<thead><tr><th></th><th>Settings 開著</th><th>Settings 停掉</th></tr></thead>
+<tbody>
+<tr><td>改之前</td><td>通過 52 項，失敗 0</td><td class="warn">失敗 1，整頁讀不到</td></tr>
+<tr><td>改之後</td><td>通過 52 項，失敗 0</td><td class="ok">通過 42 項，失敗 0</td></tr>
+</tbody></table>
+<p>少掉的 10 項是那些不見的欄位，schema 允許它們不在。這幾次都在 QEMU 上，<strong>沒有在真的板子上試過</strong>，訊息裡也照實寫了 <code>On Romulus in QEMU</code>。</p>
+
+<h2 id="s6">18.6 送出前，先跑官方會跑的</h2>
+<h3>先跑一次：對今天的 <code>master</code> 還能不能送</h3>
+<p>上游每天都在動。這支腳本重新下載 <code>master</code>，把兩個 patch 套上去，檢查訊息，再查一次有沒有別人在改：</p>
+<div class="cmd"><pre>scripts/accept-step18.sh -q ~/openbmc-lab/step18</pre></div>
+<div class="out"><span class="cap">輸出，2026-12-25，約一分鐘</span><pre>(stub)</pre></div>
+<p>第三種符號 ⏳ 是故意的：沒有簽名不是做錯，是還沒輪到你。標成 ✅ 會以為好了，標成 ❌ 會想叫程式自己補。</p>
+<p>拿掉 <code>-q</code>，就會再跑 <a href="step17.html">Step 17</a> 用過的官方 Docker 流程。<strong>一個 commit 跑一次</strong>，因為 Gerrit 上一個 commit 就是一個改動，Jenkins 也是分開測。第二個修好了第一個弄壞的東西，這樣還是不行：</p>
+<div class="cmd"><pre>scripts/accept-step18.sh ~/openbmc-lab/step18</pre></div>
+<div class="out"><span class="cap">最後兩項，在 GitHub 的機器上，兩個 commit 各用一台</span><pre>(stub)</pre></div>
+〔DOCKERNOTE〕
+<figure class="code"><div class="cap"><code>scripts/docker-unit-test.sh:59–60</code> — 測別的 repo 時，commit 照原樣搬過去</div><pre data-src="scripts/docker-unit-test.sh" data-a="59" data-b="60"><span class="l" data-n="59">    <span class="c"># commit 要原封不動：排版檢查也看最後一個 commit 的訊息</span></span><span class="l hl" data-n="60">    (cd "$PACKAGE" &amp;&amp; git init -q &amp;&amp; git fetch -q --update-shallow "$SOURCE" HEAD &amp;&amp; git checkout -q -b master FETCH_HEAD) || exit 2</span></pre></figure>
+<p>官方的流程也檢查最後一個 commit 的訊息，用的是 gitlint。它比文件寬：標題 72 個字以內就過，也不看有沒有 <code>Tested:</code>。<strong>機器放過的，人還是會問</strong>，所以上面那支照文件的規定檢查。</p>
+
+<h2 id="s7">18.7 真的要送：剩下的只有你能做</h2>
+<p>程式和證據都準備好了。下面每一項都是用你的名義做的，所以沒有代勞。順序不能換，簽 CLA 要最先，因為等最久。</p>
+<table class="nw">
+<thead><tr><th>順序</th><th>做什麼</th><th>為什麼是你</th></tr></thead>
+<tbody>
+<tr><td>1. CLA</td><td>簽貢獻者協議，寄給 Linux Foundation。只要一次</td><td>法律文件</td></tr>
+<tr><td>2. 帳號</td><td>用 GitHub 帳號登入 Gerrit，放上 SSH 公鑰、全名和信箱</td><td>你的身分</td></tr>
+<tr><td>3. 看懂</td><td>兩個 patch 每一行都能說明為什麼</td><td>reviewer 問的是你</td></tr>
+<tr><td>4. 簽名</td><td>加上 <code>Signed-off-by:</code></td><td>你的保證</td></tr>
+<tr><td>5. 推上去</td><td><code>git push gerrit HEAD:refs/for/master</code></td><td>公開之後收不回來</td></tr>
+</tbody></table>
+<h3>哪一種 CLA</h3>
+<ul>
+<li><strong>公司要簽（Corporate CLA）：</strong>雇主是晶片、韌體、伺服器或硬體廠商、雲端服務業者，或<strong>和 OpenBMC 在同一個技術領域、可能主張智慧財產權的任何公司</strong>。這時個人簽的不夠。規定看的是雇主是誰，沒有把下班自己做的分開。公司已經簽過的話，請負責的人把你加進名單就好。</li>
+<li><strong>自己簽（Individual CLA）：</strong>不屬於上面任何一種。</li>
+<li>看不出來屬於哪一種，問公司的法務或主管，不要自己猜。表格的連結在 <a href="https://github.com/openbmc/docs/blob/master/CONTRIBUTING.md#starting-out">CONTRIBUTING 的 Starting out</a>。</li>
+</ul>
+<h3>Signed-off-by 是在保證什麼</h3>
+<p>它不是「我寫的」，是 <a href="https://github.com/openbmc/docs/blob/master/CONTRIBUTING.md#developers-certificate-of-origin-11">DCO 1.1</a> 的簽名。用自己的話說，你保證：</p>
+<ul>
+<li>這個改動<strong>全部或部分是你寫的</strong>，或來自你有權轉交的開源程式，而且你有權用這個專案的授權交出去。</li>
+<li>你知道這份紀錄是<strong>公開的</strong>，包括你的名稱和信箱，會一直留著，別人也可以再散布。</li>
+</ul>
+<p>這兩個 patch 是 AI 寫的，第一點要不要簽，得自己想過。OpenBMC 沒有寫這種情況怎麼算。比較站得住的做法，是把它當參考，自己重寫一次、重測一次，再簽。</p>
+<h3>指令</h3>
+<p><strong class="warn">最後一行會公開送出，</strong>所以沒有和其他的放在一起。前面的都只在你的電腦上。先裝 Gerrit 的 hook，它會在 commit 時加上 <code>Change-Id:</code>，之後改版才認得是同一個改動：</p>
+<div class="cmd mine"><pre>cd ~/openbmc-lab/upstream/bmcweb
+curl -o .git/hooks/commit-msg https://gerrit.openbmc.org/tools/hooks/commit-msg
+chmod +x .git/hooks/commit-msg
+git config user.name "你的英文全名"
+git config user.email "你在 Gerrit 登記的信箱"
+git fetch origin
+git switch -c stop-boot-on-fault origin/master
+git am ~/learn-openbmc/upstream/bmcweb/*.patch
+git rebase --exec 'git commit --amend --no-edit --reset-author -s' origin/master
+git log origin/master..</pre></div>
+<ul>
+<li><strong><code>-s</code></strong> 加上 <code>Signed-off-by:</code>，內容就是上面設定的名稱和信箱。名稱至少要兩個字，gitlint 會檢查。</li>
+<li><strong><code>--reset-author</code></strong> 把作者從 <code>Your Name</code> 換成你。</li>
+<li><strong><code>git rebase --exec</code></strong> 對每個 commit 各做一次。只下 <code>git commit --amend -s</code>，簽到的只有最後一個。</li>
+<li>最後的 <code>git log</code> 用眼睛看一次：兩個 commit 都有你的名稱、<code>Change-Id:</code> 和 <code>Signed-off-by:</code>。</li>
+</ul>
+<p>匯出來，用同一支驗收再看一次。這次「Signed-off-by」那一列應該是 <code>2／2</code>：</p>
+<div class="cmd mine"><pre>git format-patch -o ~/openbmc-lab/signed origin/master
+cd ~/learn-openbmc
+scripts/accept-step18.sh -q -p ~/openbmc-lab/signed ~/openbmc-lab/step18</pre></div>
+<p>決定要送的時候：</p>
+<div class="cmd mine"><pre>cd ~/openbmc-lab/upstream/bmcweb
+git remote add gerrit ssh://你的Gerrit名稱@gerrit.openbmc.org:29418/openbmc/bmcweb
+git push gerrit HEAD:refs/for/master</pre></div>
+<p><code>refs/for/master</code> 不是真的分支。Gerrit 看到它，就替每個 commit 開一個改動，<code>master</code> 沒有變。</p>
+<figure class="fig">
+<svg viewBox="0 0 890 158" role="img" aria-label="推到 Gerrit 之後，Jenkins 自動測，reviewer 留言投票，要改就 amend 再推一次，最後由 maintainer 合併"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="10" y="20" width="150" height="66" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="85" y="48" text-anchor="middle" font-weight="700">你的電腦</text>
+<text class="s-sm" x="85" y="72" text-anchor="middle">git push</text>
+<rect x="188" y="20" width="150" height="66" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="263" y="48" text-anchor="middle" font-weight="700">Gerrit</text>
+<text class="s-sm" x="263" y="72" text-anchor="middle">一個 commit 一個改動</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="162" y1="53" x2="184" y2="53" marker-end="url(#m3)"/></g>
+<rect x="366" y="20" width="150" height="66" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="441" y="48" text-anchor="middle" font-weight="700">Jenkins</text>
+<text class="s-sm" x="441" y="72" text-anchor="middle">在名單上才跑</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="340" y1="53" x2="362" y2="53" marker-end="url(#m3)"/></g>
+<rect x="544" y="20" width="150" height="66" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="619" y="48" text-anchor="middle" font-weight="700">reviewer</text>
+<text class="s-sm" x="619" y="72" text-anchor="middle">留言、投票</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="518" y1="53" x2="540" y2="53" marker-end="url(#m3)"/></g>
+<rect x="722" y="20" width="150" height="66" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="797" y="48" text-anchor="middle" font-weight="700">maintainer</text>
+<text class="s-sm" x="797" y="72" text-anchor="middle">按下合併</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="696" y1="53" x2="718" y2="53" marker-end="url(#m3)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M619,88 L619,122 L85,122 L85,92" marker-end="url(#m3)"/></g>
+<text class="s-lbl" x="352" y="144" text-anchor="middle">要改：git commit --amend，Change-Id 不變，再推一次</text></svg>
+<figcaption>圖 18.3 — 一個 patch 推上去之後。下面那條線平均會走好幾次。</figcaption>
+</figure>
+<ul>
+<li><strong>第一次會看到「User not approved, see admin, no CI」。</strong>Jenkins 只替名單上的人跑，名單和 CLA 綁在一起。還沒進名單，請 maintainer 幫忙放行。</li>
+<li><strong>要改，就 <code>git commit --amend</code> 再推一次，</strong>不要疊新的 commit。<code>Change-Id:</code> 相同，Gerrit 就當成下一版。</li>
+<li><strong>等多久：</strong>2026 年 6 月以來合併的 230 個 bmcweb 改動，中位數是 11 天、4 版。文件說沒有人回的話，大約一星期後再提醒。</li>
+</ul>
+<h3>先想好答案</h3>
+<table>
+<thead><tr><th>可能會被問</th><th>可以怎麼說</th></tr></thead>
+<tbody>
+<tr><td><code>Settings</code> 為什麼會停？</td><td>正常不會。重新啟動的那幾秒、它當掉的時候，還有根本沒有放這支服務的板子會碰到。原本的註解也說這時不算錯誤</td></tr>
+<tr><td>真的系統上碰到的嗎？</td><td>QEMU 的 Romulus 上，停掉服務就能重現。沒有在實體板子上試過</td></tr>
+<tr><td>別的地方有沒有一樣的？</td><td>找過整個 bmcweb，同一個變數寫成「<code>!= A || != B</code>」的只有這裡</td></tr>
+<tr><td>第一個 commit 有沒有改到行為？</td><td>沒有，錯的條件也照搬。加的測試涵蓋兩種值和逾時</td></tr>
+</tbody></table>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">你的 patch 被 reviewer 挑剔，你怎麼處理？</p>
+<p>先分清楚他在問什麼。問「為什麼」，通常是我的訊息沒寫清楚，那就改訊息，不是只在留言裡解釋，因為以後的人只看得到 commit。要我改程式，我會先確認有沒有帶進新的問題：我修的這個 bug，就是作者照 reviewer 的意見多改一處時寫錯的，後來又過了四版都沒有人發現。所以每改一版，我會重跑測試，把新的情況也加進去。不同意的時候，拿實測的結果討論。</p></div>
+
+<h2 id="s8">18.8 常見錯誤</h2>
+<div class="traps">
+<section><h4>訊息只寫「改了什麼」</h4><dl><dt>症狀</dt><dd>reviewer 第一句話就是「Why?」</dd><dt>後果</dt><dd>多等一輪，常常是好幾天</dd><dt>正解</dt><dd>第一段寫使用者看到什麼、什麼時候會發生。程式自己會說改了什麼</dd></dl></section>
+<section><h4><code>Tested:</code> 只寫「編得過」</h4><dl><dt>症狀</dt><dd>被要求在真的環境測</dd><dt>後果</dt><dd>沒有人敢按合併</dd><dt>正解</dt><dd>寫做了什麼、改之前和改之後各看到什麼。沒測到的也照實寫</dd></dl></section>
+<section><h4>搬程式的時候「順便」修好</h4><dl><dt>症狀</dt><dd>差異三十行，真正改的只有一個字</dd><dt>後果</dt><dd>reviewer 看不出來，或叫你拆開</dd><dt>正解</dt><dd>先原封不動地搬，下一個 commit 再修</dd></dl></section>
+<section><h4>換了執行檔，沒有確認跑的是哪一支</h4><dl><dt>症狀</dt><dd>改之前、改之後結果一模一樣</dd><dt>後果</dt><dd>以為修正沒有用，或以為本來就沒壞</dd><dt>正解</dt><dd>比 <code>/proc/PID/exe</code> 的 SHA-256</dd></dl></section>
+<section><h4>改版時多疊一個 commit</h4><dl><dt>症狀</dt><dd>Gerrit 上多出一個新的改動</dd><dt>後果</dt><dd>舊的留言和新的程式分開了</dd><dt>正解</dt><dd><code>git commit --amend</code>，留著原來的 <code>Change-Id:</code></dd></dl></section>
+<section><h4>準備好之後放了一個月才送</h4><dl><dt>症狀</dt><dd>套不上去，或已經有人修了</dd><dt>後果</dt><dd>白等一輪</dd><dt>正解</dt><dd>推之前再跑一次 <code>accept-step18.sh -q</code></dd></dl></section>
+</div>
+
+<h2 id="s9">18.9 小結</h2>
+<ul>
+<li>「不是 A 也不是 B」要用 <code>&amp;&amp;</code>。寫成 <code>||</code> 永遠成立，開著的檢查工具也沒抓到。</li>
+<li>動手前先看有沒有人在改。Gerrit 的改動和留言都在 git 裡，不用帳號也查得到。</li>
+<li>搬家和修正分成兩個 commit，修正就只剩一行。</li>
+<li>證據有三層：單元測試先紅後綠、同一台 BMC 上改之前和改之後、官方的流程。</li>
+<li>簽名是保證，不是格式。能不能簽，只有自己知道。</li>
+</ul>
+<p><strong>目前的限制：</strong>沒有送出去，所以上游要不要收、reviewer 會怎麼說，都還不知道。沒有在真的板子上測過。Gerrit 上設成 private 的改動也看不到。</p>
+<p>十八個 step 到這裡都做完了。每一步留下的、還沒做的事，都在 <a href="https://github.com/poyilee1030/learn-openbmc/blob/main/ROADMAP.md">ROADMAP</a> 的「後續清單」。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。全部在 GitHub 的機器上跑，沒有在一般的筆電上試過；<a href="#s7">18.7</a> 的簽名指令用假的名稱試過，推送的沒有試。要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把條件改成 <code>ec.value() == EBADR || ec.value() == host_unreachable</code>，裡面的程式不動，會怎樣？</summary><p>剛好相反：這兩種會回 500，真正的錯誤（例如逾時）反而安靜地放過。<code>==</code> 配 <code>||</code> 說的是「是其中一個」，要放過它們，得再加上「不是」。</p></details>
+<details><summary>第一個 commit 的測試裡，為什麼沒有「服務不在」的情況？</summary><p>因為那時候 bug 還在，寫了會紅。每個 commit 都要單獨通過，所以那兩條測試和修正放在同一個 commit。第一個只測搬過去之後不變的行為。</p></details>
+<details><summary>比對時，為什麼要加「服務卡住」那一項？停掉已經變成 200 了。</summary><p>如果有人把整段錯誤檢查刪掉，停掉也會是 200，測試照樣綠。卡住時還是 500，才證明真正的錯誤沒有被一起放過。</p></details>
+<details><summary>reviewer 說標題太長，你改好之後只推了訊息不同的新版本。Gerrit 怎麼知道是同一個改動？</summary><p>看 <code>Change-Id:</code>。commit 的 hash 在改訊息之後就變了，不能用來認。所以 amend 時不要刪掉那一行。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step17.html">← Step 17</a><span class="off">最後一章</span></nav>
+</div>
+</body>
+</html>
