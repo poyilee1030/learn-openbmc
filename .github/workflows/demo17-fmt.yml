@@ -1,0 +1,14 @@
+name: demo17 fmt
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-fmt.yml] } }
+permissions: {}
+jobs:
+  fmt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: |
+          python3 -m venv ~/v; ~/v/bin/pip -q install 'clang-format>=22' meson; ~/v/bin/clang-format --version; ~/v/bin/meson --version
+          find boot-counter threshold -name '*.?pp' | xargs ~/v/bin/clang-format -i; git ls-files boot-counter | grep 'meson.build\|meson.options' | xargs ~/v/bin/meson format -i; git --no-pager diff --exit-code
