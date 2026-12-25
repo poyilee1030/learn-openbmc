@@ -16,7 +16,7 @@ jobs:
           wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
           chmod u+x qemu-system-arm
       - uses: actions/download-artifact@v4
-        with: {name: learn-board, run-id: "51686332079", github-token: "${{ github.token }}", path: images}
+        with: {name: learn-board, run-id: "51689041467", github-token: "${{ github.token }}", path: images}
       - shell: bash
         run: |
           if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
