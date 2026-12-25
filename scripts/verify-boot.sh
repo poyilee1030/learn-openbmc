@@ -63,8 +63,8 @@ restarted() { # restarted <舊的 PID>：換了一個 process，而且問得到�
     [ -n "$pid" ] && [ "$pid" != 0 ] && [ "$pid" != "$1" ] && [ -n "$(count 2> /dev/null)" ]
 }
 
-install_and_reboot() { # 換上這次編的。讓整台重開機，因為只重新啟動服務的話，看不出開機途中起不起得來
-    local id a new code
+install_and_reboot() { # 換上這次編的，先只重新啟動服務，再讓整台重開機。BEFORE 是重開機之前的次數
+    local id a b new code
     new=$(sha256sum < "$COUNTER" | cut -c1-12)
     # 先寫到旁邊再改名：正在執行的程式不能直接覆蓋
     INPUT=$COUNTER bmc "cat > /usr/bin/$SERVICE.new && chmod 755 /usr/bin/$SERVICE.new &&
@@ -74,6 +74,18 @@ install_and_reboot() { # 換上這次編的。讓整台重開機，因為只重�
     code=$?
     row "換上這次編的開機計數器" "SHA-256 ${a:-問不到}，要的是 $new" $code
     [ $code -eq 0 ] || return 1
+
+    # 同一次開機，次數不能變。少了這一項的話，拿錯開機編號的會漏掉：flash 上記的是舊的那支存的編號，
+    # 新的看到不一樣就加一，接著重開機的那一次剛好是對的
+    a=$(count)
+    bmc systemctl restart $SERVICE
+    b=$(count)
+    [ -n "$a" ] && [ "$a" = "$b" ]
+    code=$?
+    row "換上後重新啟動服務" "Count ${a:-問不到} → ${b:-問不到}" $code
+    BEFORE=$b
+
+    # 只重新啟動服務的話，看不出開機途中起不起得來
     id=$(bmc cat /proc/sys/kernel/random/boot_id)
     bmc reboot > /dev/null 2>&1 # 連線會斷，結束碼沒有意義
     try 80 rebooted "$id" && return 0
@@ -158,7 +170,6 @@ if [ "${1:-}" = -x ]; then # 內部用：BMC 已經開好了，由 boot-bmc.sh �
     fi
     BEFORE=
     if [ -n "$COUNTER" ]; then
-        BEFORE=$(count)
         install_and_reboot || exit 0
     fi
     whole_bmc

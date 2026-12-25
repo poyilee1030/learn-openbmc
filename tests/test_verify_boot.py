@@ -31,13 +31,15 @@ echo "Ready: 72.1 秒"
 #   dies           啟動就結束              restarts   自己當掉過，又被拉起來
 #   never          重開機也不加一          starts     每次啟動都加一
 #   keeps          Reset 說好了，其實沒有   refuses    Reset 回報錯誤
+#   machine        讀錯檔案，拿到的編號每次開機都一樣
 #   gone           kill -9 之後沒有再啟動     complains  Reset 有歸零，卻回報錯誤
 SSHPASS = r"""#!/bin/bash
 does() { grep -qx "$1" "$BMC/running"; }
 start() { # 服務啟動一次
     cp "$BMC/program" "$BMC/running"
-    [ "$(cat "$BMC/seen")" = "$(cat "$BMC/boot")" ] && ! does starts || does never || echo $(($(cat "$BMC/count") + 1)) > "$BMC/count"
-    cat "$BMC/boot" > "$BMC/seen"
+    local id; id=$(cat "$BMC/boot"); ! does machine || id=same
+    [ "$(cat "$BMC/seen")" = "$id" ] && ! does starts || does never || echo $(($(cat "$BMC/count") + 1)) > "$BMC/count"
+    echo "$id" > "$BMC/seen"
     echo $(($(cat "$BMC/pid") + 100)) > "$BMC/pid"
     ! does dies || echo 0 > "$BMC/pid"
 }
@@ -65,6 +67,7 @@ case "$*" in
         if [ "$FAKE_BOOT" = slow ]; then echo 3 > "$BMC/going-down"; else power_on; fi
         exit 255 ;; # 連線會斷掉
     *"systemctl cat boot-counter"*) [ -e "$BMC/program" ] ;;
+    *"systemctl restart boot-counter"*) start; alive ;;
     *--failed*) [ "$FAKE_FAILED" != unanswered ] || exit 255
         if alive || [ ! -e "$BMC/program" ]; then printf %s "$FAKE_FAILED"; else echo "boot-counter.service loaded failed failed x"; fi ;;
     *get-property*) alive || { echo "Call failed: Unit boot-counter.service not found" >&2; exit 1; }; echo "t $(cat "$BMC/count")" ;;
@@ -181,15 +184,19 @@ class VerifyBoot(unittest.TestCase):
     # --- 開機計數器壞掉的幾種樣子 ---
 
     def test_never_counts(self):
-        # 例如讀錯開機編號的檔案。電腦上的測試都自己給編號，所以只有這裡看得到
         self.rejected("重開機", does="never")
 
+    def test_reads_an_id_that_stays_the_same(self):
+        # 例如把開機編號的檔案寫成 /etc/machine-id。電腦上的測試都自己給編號，所以只有這裡看得到。
+        # flash 上是舊的那支存的編號，所以剛換上去的第一次會多加一次。直接重開機的話，剛好是對的
+        self.rejected("換上後重新啟動服務", "重開機", does="machine")
+
     def test_counts_every_start(self):
-        self.rejected("kill -9", does="starts")
+        self.rejected("換上後重新啟動服務", "kill -9", does="starts")
 
     def test_does_not_start(self):
         self.assertEqual(self.verify(does="dies"), 1)
-        self.assertEqual(self.failed()[:1], ["失敗的服務"])
+        self.assertEqual(self.failed()[:2], ["換上後重新啟動服務", "失敗的服務"])
         self.assertIn("boot-counter.service", self.out)
         for row in ("重開機", "kill -9", "Reset"):
             self.assertIn(row, self.failed())
@@ -270,7 +277,7 @@ class VerifyBoot(unittest.TestCase):
         self.verify()
         rows = [line for line in self.out.splitlines() if line.startswith("|")][2:]
         self.assertTrue(all(re.search(r"\| [✅❌] \|$", row) for row in rows), self.out)
-        self.assertEqual(len(rows), 11)
+        self.assertEqual(len(rows), 12)
 
     def test_usage(self):
         for args in ((), ("qemu",), ("qemu", "no-image"), ("qemu", "image", "no-counter"), ("a", "b", "c", "d"), ("-z",)):
