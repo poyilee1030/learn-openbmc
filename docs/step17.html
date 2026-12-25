@@ -79,7 +79,7 @@ td:first-child code{white-space:nowrap}
 <tr><td><a href="#s2">17.2</a></td><td><code>scripts/run-tests.sh</code><span class="new">新增</span></td><td>跑 <code>tests/</code> 裡的每一支測試，最後列一張表</td></tr>
 <tr><td><a href="#s3">17.3</a></td><td><code>scripts/cross-build.sh</code><span class="new">新增</span></td><td>不用 bitbake，半分鐘編出 BMC 能跑的開機計數器</td></tr>
 <tr><td><a href="#s4">17.4</a></td><td><code>scripts/verify-boot.sh</code></td><td>開一台 BMC，換上剛編好的計數器，重開機，檢查整台好不好</td></tr>
-<tr><td><a href="#s6">17.6</a></td><td><code>tests/test_accept_step03.py</code></td><td>修一個偶爾會紅的測試</td></tr>
+<tr><td><a href="#s6">17.6</a></td><td><code>tests/test_accept_step03.py</code>、<code>07</code>、<code>15</code>、<code>16</code></td><td>修四條偶爾會紅的測試</td></tr>
 <tr><td><a href="#s7">17.7</a></td><td><code>scripts/docker-unit-test.sh</code><span class="new">新增</span></td><td>用 OpenBMC 官方 CI 的流程測開機計數器</td></tr>
 <tr><td><a href="#s8">17.8</a></td><td><code>scripts/accept-step17.sh</code><span class="new">新增</span></td><td>驗收：去問 GitHub，該紅的有沒有紅，該綠的有沒有綠</td></tr>
 <tr><td>—</td><td><code>tests/test_workflows.py</code><span class="new">新增</span>、<code>step01.yml</code>、<code>step15.yml</code>、上面每支腳本自己的測試</td><td>檢查 workflow 有沒有漏跑；不相干的改動不再叫起 Step 1 和 Step 15 的開機驗收</td></tr>
@@ -100,13 +100,13 @@ from datetime import datetime
 for job in json.load(sys.stdin)["jobs"]:
     start, end = (datetime.fromisoformat(job[k][:-1]) for k in ("started_at", "completed_at"))
     print(f"{job["name"]:12} {job["conclusion"]:8} {(end - start).seconds:4} 秒")'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>style        success     8 秒
-tests (4/4)  success   148 秒
-tests (3/4)  success   222 秒
-service      success   110 秒
-tests (1/4)  success   191 秒
-boot         success   348 秒
-tests (2/4)  success   321 秒</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>tests (1/4)  success   239 秒
+style        success    12 秒
+tests (2/4)  success   273 秒
+service      success   105 秒
+tests (3/4)  success   288 秒
+boot         success   410 秒
+tests (4/4)  success    88 秒</pre></div>
 <figure class="fig">
 <svg viewBox="0 0 900 296" role="img" aria-label="一個 PR 推上來之後，同時跑四種檢查：style、分成四份的 tests、service 和 boot，全部是綠的才合併"><defs><marker id="m1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <rect x="8" y="112" width="120" height="70" rx="10" class="s-box b-pc"/>
@@ -141,7 +141,7 @@ tests (2/4)  success   321 秒</pre></div>
 <text class="s-sm" x="848" y="164" text-anchor="middle">才合併</text></svg>
 <figcaption>圖 17.1 — 越下面越貴，也越接近真的。每一種抓的東西不同，少了哪一種都會有漏。</figcaption>
 </figure>
-<p>七個 job 各借一台機器，同時跑，所以等的是最慢的那一個。拿掉安裝工具和下載 image，設定檔的骨架只有這些：</p>
+<p>七個 job 各借一台機器，同時跑，所以等的是最慢的那一個。什麼時候跑，寫在設定檔的開頭：</p>
 <figure class="code"><div class="cap"><code>.github/workflows/verify-roadmap.yml:5–11</code> — 什麼時候跑</div><pre data-src=".github/workflows/verify-roadmap.yml" data-a="5" data-b="11"><span class="l" data-n="5">on:</span><span class="l hl" data-n="6">  pull_request:</span><span class="l" data-n="7">  push:</span><span class="l" data-n="8">    branches: [main]</span><span class="l" data-n="9">  workflow_dispatch:</span><span class="l" data-n="10"></span><span class="l" data-n="11">permissions: {}</span></pre></figure>
 <ul>
 <li><strong><code>pull_request:</code> 後面什麼都沒有。</strong>加了 <code>paths:</code> 的話，沒改到那些檔案的 PR 一項都不會跑，看起來也沒有紅。</li>
@@ -167,9 +167,9 @@ tests (2/4)  success   321 秒</pre></div>
 scripts/run-tests.sh -n 3 tests/test_fru.py tests/test_meta_learn.py tests/test_workflows.py 2&gt; /dev/null</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>| 測試 | 結果 | 符合 |
 | --- | --- | --- |
-| test_fru.py | 3 次裡紅了 0 次，每次 42 條，10.9 秒 | ✅ |
+| test_fru.py | 3 次裡紅了 0 次，每次 42 條，9.5 秒 | ✅ |
 | test_meta_learn.py | 3 次裡紅了 0 次，每次 19 條，0.1 秒 | ✅ |
-| test_workflows.py | 3 次裡紅了 0 次，每次 13 條，0.6 秒 | ✅ |</pre></div>
+| test_workflows.py | 3 次裡紅了 0 次，每次 13 條，0.4 秒 | ✅ |</pre></div>
 <p>不給檔名就是全部，約十五分鐘。GitHub 上分給四台機器（<code>-p 1/4</code> 到 <code>-p 4/4</code>），所以快很多。</p>
 <figure class="code"><div class="cap"><code>scripts/run-tests.sh:69–76</code> — 跑一支測試</div><pre data-src="scripts/run-tests.sh" data-a="69" data-b="76"><span class="l" data-n="69">        <span class="c"># 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，</span></span><span class="l" data-n="70">        <span class="c"># 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因</span></span><span class="l hl" data-n="71">        env --default-signal=INT,QUIT python3 "$file" -v &gt; "$LOG" 2&gt;&amp;1 &amp;</span><span class="l" data-n="72">        CHILD=$!</span><span class="l" data-n="73">        wait $CHILD</span><span class="l" data-n="74">        code=$?</span><span class="l" data-n="75">        CHILD=</span><span class="l" data-n="76">        ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)</span></pre></figure>
 <table>
@@ -279,13 +279,13 @@ build-bmc/boot-counter: ELF 32-bit LSB pie executable, ARM, EABI5 version 1 (GNU
 
 <h2 id="s4">17.4 把它放進 BMC，重開機，再看整台好不好</h2>
 <h3>先跑一次</h3>
-<p>先要有 Step 16 的 image，下載的地方在 <a href="step16.html#s1">16.1</a>。約四分鐘：</p>
+<p>先要有 <code>learn-board</code> 的 image。從 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51706636129">這一次執行</a>下載（要登入 GitHub），解壓縮放進 <code>~/openbmc-lab/build/</code>，和 <a href="step16.html#s1">16.1</a> 一樣。這一份是因為計數器改了排版而重編的，16.1 下載過的那一份也可以用。約四分鐘：</p>
 <div class="cmd"><pre>sudo apt install qemu-system-arm sshpass ipmitool curl
 export BMC_MACHINE=ast2600-evb
 scripts/verify-boot.sh qemu-system-arm ~/openbmc-lab/build/learn-board.static.mtd build-bmc/boot-counter 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>CPU: AMD EPYC 7763 64-Core Processor
+<div class="out"><span class="cap">輸出</span><pre>CPU: AMD EPYC 9V74 80-Core Processor
 QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
-SHA-256: dcc2a7f07f5173a86f8357f7f09ce24b9e5556c72c8767654381fdae7c18e717
+SHA-256: 416f0986dd35950b3c790c6ef037d8722d2a599cf8eef68e2cdb544b1e59b84a
 VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 
 | 檢查 | 結果 | 符合 |
@@ -301,7 +301,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 | Redfish 的 BootCount | 2，D-Bus 上是 2 | ✅ | <b class="n">4</b>
 | kill -9 | Count 2 → 2 | ✅ |
 | Reset | Count 0 | ✅ |
-| 開機 | 95.0 秒到 Ready，QEMU 也關得掉 | ✅ |</pre></div>
+| 開機 | 68.4 秒到 Ready，QEMU 也關得掉 | ✅ |</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><strong>先確定換成功了。</strong>兩邊的 SHA-256 不同的話，後面的都不用看，因為測到的是別的東西。</span></li>
 <li><b class="n">2</b><span>同一次開機裡重新啟動服務，次數不能變。</span></li>
@@ -354,7 +354,7 @@ VERSION_ID: 3.2.0-dev-412-g851a1c4d56
 | Redfish 的 BootCount | 2，D-Bus 上是 2 | ✅ |</pre></div>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">單元測試全部通過，為什麼還需要在板子或模擬器上測？</p>
-<p>單元測試會把外面的東西換成假的，所以它證明的是「假設都對的時候，我的邏輯對」。假設本身它測不到：檔案的路徑、別的服務什麼時候起來、權限、CPU 和函式庫的差別。我碰過一個例子，路徑是用參數給的，測試每次都給，預設值寫錯了，全部的測試還是綠的，放進 BMC 重開機才看得出來。代價是慢，而且不穩定的原因變多，所以只放少數幾項最能代表「整台接得起來」的檢查，邏輯留給單元測試。</p></div>
+<p>單元測試會把外面的東西換成假的，所以它證明的是「假設都對的時候，我的邏輯對」。假設本身它測不到：檔案的路徑、別的服務什麼時候起來、權限、CPU 和函式庫的差別。我故意弄壞過一次來看：路徑是用參數給的，測試每次都給，把預設值改錯，全部的測試還是綠的，放進 BMC 才看得出來。代價是慢，而且不穩定的原因變多，所以只放少數幾項最能代表「整台接得起來」的檢查，邏輯留給單元測試。</p></div>
 <h2 id="s6">17.6 有時綠有時紅的測試，比沒有測試還糟</h2>
 <p>不穩定的測試會教大家一件事：紅了就按「重跑」。等到真的有問題的那一次，也會被重跑掉。所以加進每個 PR 之前，要先把它們找出來。</p>
 <h3>先跑一次：讓偶爾會紅的，變成每次都紅</h3>
@@ -427,7 +427,19 @@ test_accept_step03.py OK</pre></div>
 <tr><td>26%</td><td class="num">5%</td><td class="num">幾乎是 0</td></tr>
 </tbody></table>
 <p>所以十次全綠只能說：<strong>要是它每四次就會紅一次，幾乎不可能沒看到。</strong></p>
-<p>這不是理論。改之前，我把每一支測試各跑十次，空閒的機器一輪、用 <code>stress</code> 搶 CPU 的機器一輪。結果抓到另一條：<a href="step07.html">Step 7</a> 測「斷電」的那條，空閒時十次全綠，搶 CPU 時十次紅兩次。被強制結束的程式還會在系統裡留一下，機器一忙，這一下就變長，測試以為它還活著。反過來，上面 Step 3 的那條，明知道不穩定，兩輪二十次卻都是綠的。更少見的，要靠看懂它在等什麼，還有之後每個 PR 一直在跑。</p>
+<p>這不是理論。改之前，我把每一支測試各跑十次，空閒的機器一輪、用 <code>stress</code> 搶 CPU 的機器一輪。結果抓到另一條：<a href="step07.html">Step 7</a> 測「斷電」的那條，空閒時十次全綠，搶 CPU 時十次紅兩次。被強制結束的程式還會在系統裡留一下，機器一忙，這一下就變長，測試以為它還活著。反過來，上面 Step 3 的那條，明知道不穩定，兩輪二十次卻都是綠的。</p>
+<p>接著照標準把整組檢查連跑十次，跑到第三輪才全綠：</p>
+<table>
+<thead><tr><th>哪一輪</th><th>紅在哪裡</th><th>它偷偷假設了什麼</th><th>怎麼修</th></tr></thead>
+<tbody>
+<tr><td style="white-space:nowrap">第一輪，1 次</td><td><a href="step16.html">Step 16</a> 的測試</td><td>假的 BMC 在 0.8 秒補存檔案，腳本在 0.6 秒看它還沒存。以為 0.2 秒一定夠</td><td>由指令的順序決定什麼時候存，不看時間</td></tr>
+<tr><td style="white-space:nowrap">第二輪，1 次</td><td><a href="step15.html">Step 15</a> 的測試，<code>Text file busy</code></td><td>同時跑好幾份，每一份都寫一支假的腳本再執行。以為彼此不會影響</td><td>每一份用自己的 process，不用 thread</td></tr>
+<tr><td style="white-space:nowrap">第三輪</td><td class="good">沒有紅</td><td>—</td><td>—</td></tr>
+</tbody></table>
+<div class="box"><h4>寫好的腳本，為什麼會說 <code>Text file busy</code></h4>
+<p>Linux 不讓你執行「還有人開著要寫」的檔案。一條 thread 正在寫腳本的時候，另一條剛好啟動新的程式，<strong>新的程式會繼承所有打開的檔案</strong>，也包括寫到一半的那一個。它馬上就會關掉，但只要慢那麼一點點，第一條已經要執行那支腳本了，就會碰上。</p>
+<p>把這件事單獨拿出來，在 GitHub 的機器上做九萬次：用 thread 碰上 6276 次，用 process 是 0 次，因為不同的 process 看不到彼此打開的檔案。C++ 的程式也一樣：一邊寫檔、一邊 <code>fork</code> 的多執行緒程式，都要想到這件事。</p></div>
+<p>每一輪紅了都是修好、<strong>從頭</strong>再跑十次，不能只補跑紅的那一次。更少見的，要靠看懂它在等什麼，還有之後每個 PR 一直在跑。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">有一個測試大約每二十次紅一次，你會怎麼處理？</p>
 <p>先分清楚是測試不穩定，還是產品真的有偶發的問題，因為處理方式完全相反。我會把它單獨連跑幾百次，並加上 CPU 或 I/O 的壓力，看能不能讓它更常紅，順便留下每一次的時間和 log。多半會是時間、順序或共用的東西（port、暫存檔、上一條測試留下的狀態）。找到之後，寫一個一定會紅的版本，再修。修好的證據也要用次數說話：每二十次紅一次的，連跑十次全綠有六成是運氣，至少要跑六十次以上。真的來不及修，就先移出必過的清單，開一張單、寫上負責的人，不要用自動重跑蓋過去。</p></div>
@@ -478,7 +490,7 @@ lines: 91.2% (611 out of 670) <b class="n">5</b></pre></div>
 <h2 id="s8">17.8 驗收：去問 GitHub</h2>
 <h3>先跑一次</h3>
 <p>驗收的對象是 CI 本身，所以腳本不跑測試，只問 GitHub 那幾次的結果。第一個參數是故意弄壞的 PR，第二個是連跑十次的 commit：</p>
-<div class="cmd"><pre>scripts/accept-step17.sh 17 c0ec0b2</pre></div>
+<div class="cmd"><pre>scripts/accept-step17.sh 17 2179357</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>| 檢查 | 結果 | 符合 |
 | --- | --- | --- |
 | Broken on purpose, 1 of 2: read an ID that never changes | 紅了：boot | ✅ |
@@ -486,7 +498,7 @@ lines: 91.2% (611 out of 670) <b class="n">5</b></pre></div>
 | Fixed: everything should be green | 紅了：style | ✅ |
 | Take the shellcheck fix from step-17 | 全綠，7 個 job | ✅ |
 | 故意弄壞的 PR #17 | 推了 4 次，關掉了，沒有合併 | ✅ |
-| 同一個 commit 連跑 | 0 次， | ❌ |</pre></div>
+| 同一個 commit 連跑 | 10 次，全綠，每次 4 分 58 秒到 15 分 39 秒 | ✅ |</pre></div>
 <ul>
 <li><strong>壞的一定要紅，才算數。</strong>被取消的不算紅，因為那不是檢查發現的。</li>
 <li><strong>紅過的也要算進去。</strong>只挑綠的十次來看，不穩定就看不見了；按過「重跑」才綠的也不算。</li>
