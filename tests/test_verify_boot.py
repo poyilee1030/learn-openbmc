@@ -31,7 +31,7 @@ echo "Ready: 72.1 秒"
 #   dies           啟動就結束              restarts   自己當掉過，又被拉起來
 #   never          重開機也不加一          starts     每次啟動都加一
 #   keeps          Reset 說好了，其實沒有   refuses    Reset 回報錯誤
-#   gone           kill -9 之後沒有再啟動
+#   gone           kill -9 之後沒有再啟動     complains  Reset 有歸零，卻回報錯誤
 SSHPASS = r"""#!/bin/bash
 does() { grep -qx "$1" "$BMC/running"; }
 start() { # 服務啟動一次
@@ -41,6 +41,10 @@ start() { # 服務啟動一次
     echo $(($(cat "$BMC/pid") + 100)) > "$BMC/pid"
     ! does dies || echo 0 > "$BMC/pid"
 }
+power_on() { # 整台重新開機
+    echo "$(cat "$BMC/boot")x" > "$BMC/boot"; echo 0 > "$BMC/restarts"; echo 100 > "$BMC/pid"
+    start; ! does restarts || echo 1 > "$BMC/restarts"
+}
 alive() { [ -e "$BMC/program" ] && [ "$(cat "$BMC/pid")" != 0 ]; }
 [ -e "$BMC/off" ] && exit 255
 case "$*" in
@@ -48,18 +52,23 @@ case "$*" in
     *"cat > /usr/bin/boot-counter"*) [ "$FAKE_FLASH" != full ] || { cat > /dev/null; echo "No space left on device" >&2; exit 1; }
         cat > "$BMC/program"; [ "$FAKE_FLASH" != cut ] || echo half > "$BMC/program" ;;
     *sha256sum*) sha256sum < "$BMC/program" ;;
-    *boot_id*) cat "$BMC/boot" ;;
+    *boot_id*) # 說要重開機之後，舊的還會再回答幾次
+        if [ -e "$BMC/going-down" ]; then
+            n=$(($(cat "$BMC/going-down") - 1)); echo $n > "$BMC/going-down"
+            [ $n -gt 0 ] || { rm "$BMC/going-down"; power_on; }
+        fi
+        cat "$BMC/boot" ;;
     *obmcutil*state*) echo "CurrentBMCState     : xyz.openbmc_project.State.BMC.BMCState.${FAKE_STATE:-Ready}" ;;
     *reboot*)
         [ "$FAKE_BOOT" != stuck ] || exit 255
         [ "$FAKE_BOOT" != gone ] || { touch "$BMC/off"; exit 255; }
-        echo "$(cat "$BMC/boot")x" > "$BMC/boot"; echo 0 > "$BMC/restarts"; echo 100 > "$BMC/pid"
-        start; ! does restarts || echo 1 > "$BMC/restarts"
+        if [ "$FAKE_BOOT" = slow ]; then echo 3 > "$BMC/going-down"; else power_on; fi
         exit 255 ;; # 連線會斷掉
     *"systemctl cat boot-counter"*) [ -e "$BMC/program" ] ;;
-    *--failed*) if alive || [ ! -e "$BMC/program" ]; then printf %s "$FAKE_FAILED"; else echo "boot-counter.service loaded failed failed x"; fi ;;
+    *--failed*) [ "$FAKE_FAILED" != unanswered ] || exit 255
+        if alive || [ ! -e "$BMC/program" ]; then printf %s "$FAKE_FAILED"; else echo "boot-counter.service loaded failed failed x"; fi ;;
     *get-property*) alive || { echo "Call failed: Unit boot-counter.service not found" >&2; exit 1; }; echo "t $(cat "$BMC/count")" ;;
-    *Reset*) alive || exit 1; ! does refuses || exit 1; does keeps || echo 0 > "$BMC/count" ;;
+    *Reset*) alive || exit 1; ! does refuses || exit 1; does keeps || echo 0 > "$BMC/count"; ! does complains || exit 1 ;;
     *"kill -9 "*) if does gone; then echo 0 > "$BMC/pid"; else start; echo 1 > "$BMC/restarts"; fi ;;
     *MainPID*) cat "$BMC/pid" ;;
     *NRestarts*) cat "$BMC/restarts" ;;
@@ -196,6 +205,7 @@ class VerifyBoot(unittest.TestCase):
     def test_reset_does_nothing(self):
         self.rejected("Reset", does="keeps")
         self.rejected("Reset", does="refuses")
+        self.rejected("Reset", does="complains")
 
     # --- 換程式和重開機 ---
 
@@ -209,6 +219,9 @@ class VerifyBoot(unittest.TestCase):
         self.rejected("重開機", FAKE_BOOT="stuck")
         self.rejected("重開機", FAKE_BOOT="gone")
 
+    def test_old_boot_answers_for_a_while(self):
+        self.assertEqual(self.verify(FAKE_BOOT="slow"), 0, self.out + self.err)
+
     def test_reboots_but_is_not_ready(self):
         self.rejected("重開機", FAKE_STATE="Quiesced")
 
@@ -217,6 +230,7 @@ class VerifyBoot(unittest.TestCase):
     def test_failed_service(self):
         self.rejected("失敗的服務", FAKE_FAILED="bmcweb.service loaded failed failed bmcweb\n")
         self.assertIn("bmcweb.service", self.out)
+        self.rejected("失敗的服務", FAKE_FAILED="unanswered")
 
     def test_redfish_does_not_answer(self):
         del self.pages["/redfish/v1"]

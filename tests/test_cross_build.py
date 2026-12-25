@@ -62,6 +62,8 @@ class CrossBuild(unittest.TestCase):
         self.build()
         said = subprocess.run(["nm", "-D", self.dir / "build-bmc/boot-counter"], capture_output=True, text=True).stdout
         self.assertRegex(said, r" U sd_bus_open_system@LIBSYSTEMD_\d+")
+        said = subprocess.run(["readelf", "-d", self.dir / "build-bmc/boot-counter"], capture_output=True, text=True).stdout
+        self.assertIn("[libsystemd.so.0]", said)  # BMC 上沒有 libsystemd.so 這個檔名
 
     def test_the_one_name_that_is_not_a_function(self):
         # SD_BUS_VTABLE_START 會用到它的位址。少了它就連結不了，大小不對的話，執行時會讀到別的東西
@@ -88,6 +90,11 @@ class CrossBuild(unittest.TestCase):
     def test_does_not_compile(self):
         self.assertEqual(self.build(FAKE_MESON="compile"), 1)
         self.assertIn("unused variable", self.err)
+
+    def test_the_last_good_one_is_not_taken_for_this_one(self):
+        self.build()
+        self.assertEqual(self.build(FAKE_MESON="compile"), 1)
+        self.assertNotIn("SHA-256", self.out)
 
     def test_missing_package_is_not_a_failure_of_the_code(self):
         self.assertEqual(self.build(FAKE_MESON="setup"), 2)
