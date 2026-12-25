@@ -1,6 +1,6 @@
 echo '@@BLOCK 0'
 API=https://api.github.com/repos/poyilee1030/learn-openbmc
-curl -s "$API/actions/runs/51704449947/jobs" | python3 -c '
+curl -s "$API/actions/runs/51709884561/jobs" | python3 -c '
 import json, sys
 from datetime import datetime
 for job in json.load(sys.stdin)["jobs"]:
@@ -33,5 +33,5 @@ done
 rm tests/test_before.py
 echo "@@EXIT $?"
 echo '@@BLOCK 6'
-scripts/accept-step17.sh 17 c0ec0b2
+scripts/accept-step17.sh 17 7e79606
 echo "@@EXIT $?"
