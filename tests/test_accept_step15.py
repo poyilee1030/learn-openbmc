@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -195,6 +195,10 @@ class Run:
         self.red = [line for line in self.rows if line.endswith("| ❌ |")]
 
 
+def only_15(bug):
+    return Run(bug, "-s", "15", "my-qemu", "images")
+
+
 class AcceptStep15(unittest.TestCase):
     def test_everything_fine(self):
         run = Run()
@@ -215,8 +219,10 @@ class AcceptStep15(unittest.TestCase):
             f"14 ast2600-evb my-qemu {board}-lm75.static.mtd {board}.static.mtd"])
 
     def test_every_kind_of_wrong(self):
-        with ThreadPoolExecutor(os.cpu_count()) as pool:
-            runs = dict(zip(RED, pool.map(lambda bug: Run(bug, "-s", "15", "my-qemu", "images"), RED)))
+        # 不能用 thread：一條在寫假的腳本時，另一條剛好開了新的程式，寫到一半的檔案會跟著過去，
+        # 接著執行那支腳本，就可能說 Text file busy。GitHub 上碰到過
+        with ProcessPoolExecutor(os.cpu_count()) as pool:
+            runs = dict(zip(RED, pool.map(only_15, RED)))
         for bug, names in RED.items():
             with self.subTest(bug):
                 run = runs[bug]

@@ -153,3 +153,4 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - `stepNN.yml` 的 `paths` 只列那一步真的用到的檔案，不要寫 `tests/**` 或 `scripts/accept-step*.sh`，不然不相干的改動也會叫起開機驗收，把二十台機器的額度用完。
 - 腳本用 `&` 放到背景的程式不理 Ctrl+C，底下的每一支也會繼承。要用 `env --default-signal=INT,QUIT` 改回來。
 - 測試裡不要假設「問一次很快」。要等的時間留給慢的機器好幾倍，或讓假的程式決定什麼時候做完。
+- 測試要同時跑好幾份、每一份都寫假的腳本再執行時，用 `ProcessPoolExecutor`，不要用 thread。用 thread 偶爾會 `Text file busy`（量過，約 7%；用 process 是 0）。
