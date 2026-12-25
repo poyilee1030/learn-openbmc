@@ -97,7 +97,7 @@ int main(int argc, char* argv[])
         bootcounter::EventLoop loop;
         bootcounter::Counter counter(
             bootcounter::StateFile(argv[1]),
-            readBootId(argc == 3 ? argv[2] : "/proc/sys/kernel/random/boot_id"),
+            readBootId(argc == 3 ? argv[2] : "/etc/machine-id"),
             [&loop](std::chrono::seconds wait, std::function<void()> todo) {
                 loop.later(wait, std::move(todo));
             });
