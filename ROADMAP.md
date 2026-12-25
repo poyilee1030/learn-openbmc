@@ -716,7 +716,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 **驗收標準**
 
-〔ACCEPT〕
+- [ ] 量測端是官方工具：格式檢查和單元測試全過
 - [x] 改動能套用在當天的 `master` 上
 
 **送出前要知道：** 必須先簽 CLA。雇主是晶片、韌體、伺服器或硬體廠商、雲端服務業者，或和 OpenBMC 在同一個技術領域、可能主張智慧財產權的公司時，要由公司簽 Corporate CLA。
@@ -726,7 +726,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - 題目是 bmcweb 的 `StopBootOnFault`：條件寫成 `!= EBADR || != host_unreachable`，永遠成立，所以停掉 `Settings` 時 `Systems/system` 整頁回 500。它是 2025 年 5 月一個「不要回 500」的改動帶進來的，審查時沒有人發現。
 - 做成[兩個 commit](upstream/bmcweb)：先把 lambda 搬成有名稱的函式，再改一個運算子。reviewer 對類似的改動就是這樣要求的。
 - 在同一台 BMC 上換著比：停掉 `Settings`，改之前 500，改之後 200，只少了來自它的欄位；它卡住不回答時，兩支都還是 500。Redfish Service Validator 也沒有失敗。**沒有在真的板子上試過。**
-- 〔DOCKER〕
+- 官方的 Docker 流程還在跑。
 - 還開著的改動裡，沒有人在改同一段。沒有帳號也查得到，因為 GitHub 上的鏡像帶著 Gerrit 的紀錄。設成 private 的看不到。
 - **什麼都沒有送到上游。**要送的話，順序是 CLA、Gerrit 帳號、自己看懂並簽名、推上去，做法在 [docs/step18.html](docs/step18.html) 的 18.7。
 - 數據在 [docs/baseline.md](docs/baseline.md#step-18準備一個上游-patch)。

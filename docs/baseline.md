@@ -1835,7 +1835,7 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 
 `scripts/accept-step18.sh`，官方的流程一個 commit 用一台機器：
 
-〔BASEDOCKER〕
+還在跑。
 
 - **「格式檢查和單元測試全過」怎麼算：** ROADMAP 沒有寫清楚，是這一步定的。兩個 commit 各自跑一次官方的流程，都要過。
 - **`Signed-off-by` 不算在內。** 它要本人加，驗收會寫 ⏳，不會說過了。
