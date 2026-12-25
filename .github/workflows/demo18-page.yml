@@ -1,0 +1,29 @@
+name: demo18 page
+on:
+  push:
+    branches: [step-18-demo]
+    paths: [.github/workflows/demo18-page.yml]
+permissions: {}
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-18, path: repo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: sstate, run-id: "51375131914", github-token: "${{ github.token }}", path: /home/runner}
+      - shell: bash {0}
+        run: |
+          mv demo ~/; mv repo ~/learn-openbmc; cd ~/learn-openbmc; B=~/openbmc-lab/build
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/99yes; sudo apt-get update -qq
+          # 頁面說要先有 Step 6 編過的目錄，這裡先做好
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 > /dev/null
+          sed "s|@OPENBMC@|$B/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null; sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          mkdir -p $B && tar -C $B -xf ~/sstate.tar && rm ~/sstate.tar
+          scripts/build-image.sh $B 2>&1 | tail -5
+          unset B; bash ~/demo/v/page.sh 2>&1 < /dev/null | while IFS= read -r l; do printf '@V %(%T)T %s\n' -1 "$l"; done
+# 1798176888
