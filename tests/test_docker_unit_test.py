@@ -23,6 +23,8 @@ cat > run-unit-test-docker.sh << 'EOF'
 #!/bin/bash
 cd "$WORKSPACE/$UNIT_TEST_PKG" || exit 1
 { git log --format=%s; git status --short; ls -A; } > "$FAKE_DIR/seen"
+[ -z "$FAKE_NO_IMAGE" ] || { echo "429 Too Many Requests" >&2; exit 1; }
+echo "Executing docker image"
 exit "${FAKE_RESULT:-0}"
 EOF
 chmod +x run-unit-test-docker.sh
@@ -67,6 +69,12 @@ class DockerUnitTest(unittest.TestCase):
 
     def test_failure(self):
         self.assertEqual(self.run_script(FAKE_RESULT="3"), 1)
+
+    def test_image_that_cannot_be_built_is_not_a_failure_of_the_code(self):
+        # 真的碰過：放 Ubuntu 的那個網站說下載太多次了，測試一條都還沒有跑
+        self.assertEqual(self.run_script(FAKE_NO_IMAGE="1"), 2)
+        self.assertIn("429", self.err)
+        self.assertNotIn("沒過", self.out)
 
     def test_second_time(self):
         self.assertEqual(self.run_script(), 0, self.err)

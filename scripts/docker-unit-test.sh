@@ -44,5 +44,15 @@ touch "$MARK" && rm -rf "$PACKAGE" && mkdir "$PACKAGE" || exit 2
 
 echo "openbmc-build-scripts: $(git -C "$SCRIPTS" log -1 --format='%H %cs')"
 export WORKSPACE UNIT_TEST_PKG=boot-counter
-"$SCRIPTS/run-unit-test-docker.sh" >&2 || { echo "結果: 沒過，原因在上面"; exit 1; }
-echo "結果: 全過"
+LOG=$WORKSPACE/boot-counter.log
+"$SCRIPTS/run-unit-test-docker.sh" 2>&1 | tee "$LOG" >&2
+if [ "${PIPESTATUS[0]}" -eq 0 ]; then
+    echo "結果: 全過"
+elif grep -q '^Executing docker image' "$LOG"; then
+    echo "結果: 沒過，原因在 $LOG"
+    exit 1
+else
+    # 測試還沒開始。常見的是下載 Ubuntu 時被擋：public.ecr.aws 有流量限制，過一陣子再試，
+    # 或設 DOCKER_REG 換別的地方，例如 DOCKER_REG=docker.io/library
+    bad_env "Docker image 沒有建好，還沒測到程式。原因在 $LOG"
+fi
