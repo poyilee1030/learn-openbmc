@@ -63,7 +63,7 @@ class Service : public Generated
             std::cerr << "Reset 沒有存成：" << error.what() << '\n';
             throw SaveFailed();
         }
-        count(0);          // 值有變的話，會自動發出 PropertiesChanged
+        count(0);          // 值有變就會自動發出 PropertiesChanged
         cleared(previous); // 我們自己定義的 signal
     }
 
