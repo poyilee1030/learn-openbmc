@@ -1,0 +1,13 @@
+name: demo17 flaky
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-flaky.yml, demo/flaky.sh] } }
+permissions: {}
+jobs:
+  flaky:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { load: [0, 8], part: [0, 1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: bash demo/flaky.sh ${{ matrix.load }} ${{ matrix.part }}

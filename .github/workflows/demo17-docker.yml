@@ -1,0 +1,12 @@
+name: demo17 docker
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-docker.yml, demo/docker.sh] } }
+permissions: {}
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash demo/docker.sh

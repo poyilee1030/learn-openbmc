@@ -1,0 +1,14 @@
+name: demo17 cross
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-cross.yml, demo/cross.sh] } }
+permissions: {}
+jobs:
+  cross:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: learn-board, run-id: "51689041467", github-token: "${{ github.token }}", path: images }
+      - run: bash demo/cross.sh
