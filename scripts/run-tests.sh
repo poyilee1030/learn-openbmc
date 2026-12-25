@@ -60,8 +60,9 @@ for ((i = WHICH - 1; i < ${#FILES[@]}; i += PARTS)); do
     red=0
     began=$(now_ms)
     for ((n = 1; n <= TIMES; n++)); do
-        # 放到背景再 wait，按 Ctrl+C 才不用等它跑完。-v 才會說跳過的原因
-        python3 "$file" -v > "$LOG" 2>&1 &
+        # 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，
+        # 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因
+        env --default-signal=INT,QUIT python3 "$file" -v > "$LOG" 2>&1 &
         wait $!
         code=$?
         ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)

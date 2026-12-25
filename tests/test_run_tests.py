@@ -106,6 +106,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.ran(), ["a"] * 4)
         self.assertRegex(self.out, r"\| test_a\.py \| 4 次裡紅了 2 次.* \| ❌ \|")
 
+    def test_ctrl_c_still_works_in_the_tests(self):
+        # bash 放到背景的程式不理 Ctrl+C，底下的每一支也跟著不理。測「按了 Ctrl+C 會怎樣」的測試就會一直等下去
+        self.add("a", GOOD.replace("pass", "import signal; self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)"))
+        self.assertEqual(self.run_script(), 0, self.err)
+
     def test_only_the_named_files(self):
         self.add("a")
         self.add("b")
