@@ -15,7 +15,8 @@ on:
       - meta-learn-board/**
       - image/learn-board-*.patch
       # 這裡會跑到的每一支。其他的驗收只在 Romulus 或 evb-ast2600 上跑
-      - scripts/accept-step*.sh
+      - scripts/accept-step0[1347-9].sh
+      - scripts/accept-step1[0-5].sh
       - scripts/boot-bmc.sh
       - tools/**
       - threshold/**

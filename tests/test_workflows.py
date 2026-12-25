@@ -118,6 +118,13 @@ class All(unittest.TestCase):
             with self.subTest(file=file.name):
                 self.assertNotIn("tests/**", push.get("paths", []))
 
+    def test_step_15_runs_only_for_the_scripts_it_uses(self):
+        # 它開十三台機器、一個多小時。別的 step 加了自己的驗收腳本，不該把它叫起來
+        steps = re.search(r'^STEPS="([\d ]+)"', (ROOT / "scripts/accept-step15.sh").read_text(), re.M)[1].split()
+        used = {f"accept-step{int(step):02}.sh" for step in steps + ["3", "4"]}  # 3 和 4 由 Step 7 的叫起來
+        paths = [path for path in load("step15.yml")["on"]["push"]["paths"] if "accept-step" in path and path.startswith("scripts/")]
+        self.assertEqual({file.name for path in paths for file in ROOT.glob(path)}, used)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
