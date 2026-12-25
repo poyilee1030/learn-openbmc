@@ -171,7 +171,7 @@ scripts/run-tests.sh -n 3 tests/test_fru.py tests/test_meta_learn.py tests/test_
 | test_meta_learn.py | 3 次裡紅了 0 次，每次 19 條，0.1 秒 | ✅ |
 | test_workflows.py | 3 次裡紅了 0 次，每次 13 條，0.4 秒 | ✅ |</pre></div>
 <p>不給檔名就是全部，約十五分鐘。GitHub 上分給四台機器（<code>-p 1/4</code> 到 <code>-p 4/4</code>），所以快很多。</p>
-<figure class="code"><div class="cap"><code>scripts/run-tests.sh:69–76</code> — 跑一支測試</div><pre data-src="scripts/run-tests.sh" data-a="69" data-b="76"><span class="l" data-n="69">        <span class="c"># 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，</span></span><span class="l" data-n="70">        <span class="c"># 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因</span></span><span class="l hl" data-n="71">        env --default-signal=INT,QUIT python3 "$file" -v &gt; "$LOG" 2&gt;&amp;1 &amp;</span><span class="l" data-n="72">        CHILD=$!</span><span class="l" data-n="73">        wait $CHILD</span><span class="l" data-n="74">        code=$?</span><span class="l" data-n="75">        CHILD=</span><span class="l" data-n="76">        ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)</span></pre></figure>
+<figure class="code"><div class="cap"><code>scripts/run-tests.sh:78–86</code> — 跑一支測試</div><pre data-src="scripts/run-tests.sh" data-a="78" data-b="86"><span class="l" data-n="78">        <span class="c"># 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，</span></span><span class="l" data-n="79">        <span class="c"># 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因。</span></span><span class="l" data-n="80">        <span class="c"># setsid 讓每一支測試自己一組：要停的時候停得乾淨，而且 Ctrl+C 只由 cleanup 送一次</span></span><span class="l hl" data-n="81">        setsid env --default-signal=INT,QUIT python3 "$file" -v &gt; "$LOG" 2&gt;&amp;1 &amp;</span><span class="l" data-n="82">        CHILD=$!</span><span class="l" data-n="83">        wait $CHILD</span><span class="l" data-n="84">        code=$?</span><span class="l" data-n="85">        CHILD=</span><span class="l" data-n="86">        ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)</span></pre></figure>
 <table>
 <thead><tr><th>情況</th><th>怎麼算</th><th>為什麼</th></tr></thead>
 <tbody>
@@ -434,12 +434,12 @@ test_accept_step03.py OK</pre></div>
 <tbody>
 <tr><td style="white-space:nowrap">第一輪，1 次</td><td><a href="step16.html">Step 16</a> 的測試</td><td>假的 BMC 在 0.8 秒補存檔案，腳本在 0.6 秒看它還沒存。以為 0.2 秒一定夠</td><td>由指令的順序決定什麼時候存，不看時間</td></tr>
 <tr><td style="white-space:nowrap">第二輪，1 次</td><td><a href="step15.html">Step 15</a> 的測試，<code>Text file busy</code></td><td>同時跑好幾份，每一份都寫一支假的腳本再執行。以為彼此不會影響</td><td>每一份用自己的 process，不用 thread</td></tr>
-<tr><td style="white-space:nowrap">第三輪</td><td class="good">沒有紅</td><td>—</td><td>—</td></tr>
+<tr><td style="white-space:nowrap">第三、四輪</td><td class="good">沒有紅</td><td>—</td><td>—</td></tr>
 </tbody></table>
 <div class="box"><h4>寫好的腳本，為什麼會說 <code>Text file busy</code></h4>
 <p>Linux 不讓你執行「還有人開著要寫」的檔案。一條 thread 正在寫腳本的時候，另一條剛好啟動新的程式，<strong>新的程式會繼承所有打開的檔案</strong>，也包括寫到一半的那一個。它馬上就會關掉，但只要慢那麼一點點，第一條已經要執行那支腳本了，就會碰上。</p>
 <p>把這件事單獨拿出來，在 GitHub 的機器上做九萬次：用 thread 碰上 6276 次，用 process 是 0 次，因為不同的 process 看不到彼此打開的檔案。C++ 的程式也一樣：一邊寫檔、一邊 <code>fork</code> 的多執行緒程式，都要想到這件事。</p></div>
-<p>每一輪紅了都是修好、<strong>從頭</strong>再跑十次，不能只補跑紅的那一次。更少見的，要靠看懂它在等什麼，還有之後每個 PR 一直在跑。</p>
+<p>每一輪紅了都是修好、<strong>從頭</strong>再跑十次，不能只補跑紅的那一次。第三輪之後又改了檢查用的腳本，所以有第四輪。更少見的，要靠看懂它在等什麼，還有之後每個 PR 一直在跑。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">有一個測試大約每二十次紅一次，你會怎麼處理？</p>
 <p>先分清楚是測試不穩定，還是產品真的有偶發的問題，因為處理方式完全相反。我會把它單獨連跑幾百次，並加上 CPU 或 I/O 的壓力，看能不能讓它更常紅，順便留下每一次的時間和 log。多半會是時間、順序或共用的東西（port、暫存檔、上一條測試留下的狀態）。找到之後，寫一個一定會紅的版本，再修。修好的證據也要用次數說話：每二十次紅一次的，連跑十次全綠有六成是運氣，至少要跑六十次以上。真的來不及修，就先移出必過的清單，開一張單、寫上負責的人，不要用自動重跑蓋過去。</p></div>
@@ -490,7 +490,7 @@ lines: 91.2% (611 out of 670) <b class="n">5</b></pre></div>
 <h2 id="s8">17.8 驗收：去問 GitHub</h2>
 <h3>先跑一次</h3>
 <p>驗收的對象是 CI 本身，所以腳本不跑測試，只問 GitHub 那幾次的結果。第一個參數是故意弄壞的 PR，第二個是連跑十次的 commit：</p>
-<div class="cmd"><pre>scripts/accept-step17.sh 17 2179357</pre></div>
+<div class="cmd"><pre>scripts/accept-step17.sh 17 1e8a1d1</pre></div>
 <div class="out"><span class="cap">輸出</span><pre>| 檢查 | 結果 | 符合 |
 | --- | --- | --- |
 | Broken on purpose, 1 of 2: read an ID that never changes | 紅了：boot | ✅ |
@@ -498,7 +498,7 @@ lines: 91.2% (611 out of 670) <b class="n">5</b></pre></div>
 | Fixed: everything should be green | 紅了：style | ✅ |
 | Take the shellcheck fix from step-17 | 全綠，7 個 job | ✅ |
 | 故意弄壞的 PR #17 | 推了 4 次，關掉了，沒有合併 | ✅ |
-| 同一個 commit 連跑 | 10 次，全綠，每次 4 分 58 秒到 15 分 39 秒 | ✅ |</pre></div>
+| 同一個 commit 連跑 | 10 次，全綠，每次 6 分 46 秒到 19 分 55 秒 | ✅ |</pre></div>
 <ul>
 <li><strong>壞的一定要紅，才算數。</strong>被取消的不算紅，因為那不是檢查發現的。</li>
 <li><strong>紅過的也要算進去。</strong>只挑綠的十次來看，不穩定就看不見了；按過「重跑」才綠的也不算。</li>

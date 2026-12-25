@@ -692,7 +692,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 **結果**
 
 - 故意弄壞兩次，都紅了。把開機編號的檔案寫錯，**只有開機檢查抓得到**，電腦上的測試全部是綠的；把規則改壞，單元測試不到兩分鐘就說了。修好之後全綠，那個 PR 關掉了，沒有合併。
-- 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠。**前兩輪沒有過**，各紅了一次：Step 16 的一條測試靠時間差，Step 15 的一條會碰到 `Text file busy`。每次都是修好再從頭跑，第三輪十次全綠。
+- 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠。**前兩輪沒有過**，各紅了一次：Step 16 的一條測試靠時間差，Step 15 的一條會碰到 `Text file busy`。每次都是修好再從頭跑。第三輪十次全綠；之後 code review 又改了檢查用的腳本，所以用最後的版本再跑一輪，也是十次全綠。
 - 連跑之前，在很忙的機器上也找到一條不穩定的測試（Step 7 的斷電測試，十次紅兩次），修好後連跑三十次都是綠的。
 - 官方的 Docker 流程測試一次就過，排版有四個檔案不合，已經改好。
 - 數據在 [docs/baseline.md](docs/baseline.md#step-17自動化測試)，教學頁是 [docs/step17.html](docs/step17.html)。
@@ -934,6 +934,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 檢查紅了，GitHub 還是可以按合併。要真的擋住，得在 repo 的設定替 `main` 加規則，把「Every PR」的每一項列成必過（Step 17 發現，設定沒有改）
 - [ ] 官方的整合測試 [openbmc-test-automation](https://github.com/openbmc/openbmc-test-automation) 還沒試。它用 Robot Framework，對著一台開好的 BMC 跑（Step 17 只讀過說明）
 - [ ] 定期跑一次 `scripts/docker-unit-test.sh`，提早知道上游的 sdbusplus 或工具變了。現在要自己記得跑（Step 17 發現）
+- [ ] 每個 PR 的檢查，偶爾會卡在 `apt` 下載套件：40 次 `tests` 裡有兩次花了十分鐘以上，測試本身沒有變慢。工作的時限是 20 分鐘，再慢一點就會紅。可以把套件放進快取，或只給安裝那一步比較長的時限（Step 17 量到）
 - [ ] `scripts/test-bmcweb.sh` 下載 recipe 時沒有重試，GitHub 回一次 503 就整個停下來（Step 17 碰到一次，重跑就好）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象

@@ -1708,7 +1708,7 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 
 ### 驗收
 
-`scripts/accept-step17.sh 17 2179357`：
+`scripts/accept-step17.sh 17 1e8a1d1`：
 
 | 檢查 | 結果 | 符合 |
 | --- | --- | --- |
@@ -1717,11 +1717,11 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 | Fixed: everything should be green | 紅了：style | ✅ |
 | Take the shellcheck fix from step-17 | 全綠，7 個 job | ✅ |
 | 故意弄壞的 PR #17 | 推了 4 次，關掉了，沒有合併 | ✅ |
-| 同一個 commit 連跑 | 10 次，全綠，每次 4 分 58 秒到 15 分 39 秒 | ✅ |
+| 同一個 commit 連跑 | 10 次，全綠，每次 6 分 46 秒到 19 分 55 秒 | ✅ |
 
 - **故意弄壞的 PR** 是 [#17](https://github.com/poyilee1030/learn-openbmc/pull/17)，已經關掉，沒有合併。
 - **「連跑十次」怎麼算：** ROADMAP 沒有寫清楚，是這一步定的。在同一個 commit 上手動觸發十次完整的檢查，每一次七個 job 都要綠，按過重跑的不算，中間紅過也要算進去。
-- **十次的 `boot` 借到的機器：Intel(R) Xeon(R) 6975P-C 5 次、AMD EPYC 9V74 80-Core Processor 2 次、INTEL(R) XEON(R) PLATINUM 8573C 1 次、AMD EPYC 7763 64-Core Processor 1 次、Intel(R) Xeon(R) 6973P-C 1 次。** `Ready` 在 69.7 到 95.4 秒之間
+- **十次的 `boot` 借到的機器：AMD EPYC 9V45 96-Core Processor 3 次、Intel(R) Xeon(R) 6973P-C 2 次、AMD EPYC 9V74 80-Core Processor 2 次、AMD EPYC 7763 64-Core Processor 2 次、Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz 1 次。** `Ready` 在 57.7 到 103.5 秒之間
 
 ### 哪一個檢查抓到什麼
 
@@ -1738,14 +1738,16 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 
 | job | 10 次裡最快到最慢 |
 | --- | --- |
-| `style`：排版、shellcheck | 6 秒到 18 秒 |
-| `tests (1/4)`：每一支測試的四分之一 | 3 分 29 秒到 5 分 17 秒 |
-| `tests (2/4)`：每一支測試的四分之一 | 4 分 18 秒到 5 分 36 秒 |
-| `tests (3/4)`：每一支測試的四分之一 | 4 分 08 秒到 4 分 52 秒 |
-| `tests (4/4)`：每一支測試的四分之一 | 1 分 24 秒到 2 分 01 秒 |
-| `service`：開機計數器：編譯、單元測試、ASan | 1 分 16 秒到 1 分 56 秒 |
-| `boot`：交叉編譯、開機、換上、重開機 | 4 分 43 秒到 6 分 32 秒 |
-| 整組，從觸發到全部結束，包括排隊等機器 | 4 分 58 秒到 15 分 39 秒 |
+| `style`：排版、shellcheck | 7 秒到 15 秒 |
+| `tests (1/4)`：每一支測試的四分之一 | 3 分 16 秒到 4 分 03 秒 |
+| `tests (2/4)`：每一支測試的四分之一 | 4 分 21 秒到 18 分 08 秒 |
+| `tests (3/4)`：每一支測試的四分之一 | 4 分 23 秒到 4 分 55 秒 |
+| `tests (4/4)`：每一支測試的四分之一 | 1 分 44 秒到 2 分 10 秒 |
+| `service`：開機計數器：編譯、單元測試、ASan | 1 分 25 秒到 3 分 57 秒 |
+| `boot`：交叉編譯、開機、換上、重開機 | 4 分 04 秒到 6 分 42 秒 |
+| 整組，從觸發到全部結束，包括排隊等機器 | 6 分 46 秒到 19 分 55 秒 |
+
+`tests (2/4)` 最慢的那次 18 分鐘，其中 14 分鐘是 `apt` 在下載套件，測試本身和平常一樣。離時限只差兩分鐘，所以記在 ROADMAP 的後續清單。
 
 ### 有沒有不穩定的測試
 
@@ -1767,6 +1769,7 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 | 一 | `7e79606` | [1 次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51714330665)，`test_accept_step16.py` | 假的 BMC 在 0.8 秒補存檔案，腳本在 0.6 秒檢查它還沒存，只差 0.2 秒 | 由指令的順序決定，不看時間。`test_bmc_status.py` 和 `test_boot_timeline.py` 也各有一條只差一點點，順便放寬 |
 | 二 | `00b141f` | [1 次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51716098764)，`test_accept_step15.py` | `Text file busy`：用 thread 同時跑好幾份，一條在寫假的腳本時，另一條開了新的程式，把打開的檔案一起帶過去 | Step 14、15、16 的測試改用 process |
 | 三 | `2179357` | 0 | | |
+| 四 | `1e8a1d1` | 0 | code review 又改了檢查用的腳本，所以用最後的版本再跑十次 | |
 
 第二個原因單獨[量過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51718923661)：寫一支腳本、馬上執行，做九萬次，八條 thread 碰上 6276 次，八個 process 是 0 次。
 
