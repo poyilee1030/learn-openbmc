@@ -28,3 +28,4 @@ jobs:
               w=${{ matrix.what }}; s18/scripts/boot-bmc.sh -q $Q $IMG -- bash demo/valid18.sh bin/${w#valid-}-bmcweb ;;
             *) s18/scripts/compare-bmcweb.sh $Q $IMG bin/before-bmcweb bin/after-bmcweb ;;
           esac
+# 2
