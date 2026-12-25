@@ -20,7 +20,7 @@ SRC=$(cd "$(dirname "$0")/../boot-counter" && pwd) || exit 2
 OUT=${1:-build-bmc}
 ARM=arm-linux-gnueabihf
 for tool in $ARM-gcc $ARM-g++ $ARM-ar $ARM-strip nm meson pkg-config git; do
-    command -v $tool > /dev/null || { echo "找不到 $tool。$HINT" >&2; exit 2; }
+    command -v "$tool" > /dev/null || { echo "找不到 $tool。$HINT" >&2; exit 2; }
 done
 mkdir -p "$OUT/lib" || exit 2
 LIB=$(cd "$OUT/lib" && pwd)
