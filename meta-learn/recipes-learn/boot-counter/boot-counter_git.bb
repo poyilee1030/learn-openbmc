@@ -15,7 +15,7 @@ SRC_URI = "git://github.com/poyilee1030/learn-openbmc.git;protocol=https;nobranc
            "
 # 改了 boot-counter 之後，要先 commit、push，再把這裡換成新的 commit。
 # 忘了換不會有錯誤，只會編到舊的程式，tests/test_meta_learn.py 會抓出來
-SRCREV = "56c735d9e1e9b5ebe80eacabd4f20dca1eb43896"
+SRCREV = "a6ee98971605d18c7ae7ed8142ce799b52f9c83b"
 PV = "1.0+git"
 
 inherit meson pkgconfig python3native systemd
