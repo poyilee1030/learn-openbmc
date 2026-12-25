@@ -1,5 +1,5 @@
 echo '@@BLOCK 0'
-U=~/openbmc-lab/bmcweb
+U=~/openbmc-lab/upstream/bmcweb
 git clone -q https://github.com/openbmc/bmcweb $U
 git -C $U switch -q --detach f4630db00d
 grep -n -B 2 -A 5 '!= EBADR ||' $U/redfish-core/lib/systems.hpp
@@ -35,7 +35,7 @@ echo '@@BLOCK 5'
 scripts/accept-step18.sh -q ~/openbmc-lab/step18
 echo "@@EXIT $?"
 echo '@@BLOCK 7'
-cd ~/openbmc-lab/bmcweb
+cd ~/openbmc-lab/upstream/bmcweb
 curl -o .git/hooks/commit-msg https://gerrit.openbmc.org/tools/hooks/commit-msg
 chmod +x .git/hooks/commit-msg
 git config user.name "Sam Samuelsson"

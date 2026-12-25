@@ -26,4 +26,4 @@ jobs:
           mkdir -p $B && tar -C $B -xf ~/sstate.tar && rm ~/sstate.tar
           scripts/build-image.sh $B 2>&1 | tail -5
           unset B; bash ~/demo/v/page.sh 2>&1 < /dev/null | while IFS= read -r l; do printf '@V %(%T)T %s\n' -1 "$l"; done
-# 1798176888
+# 1798177603
