@@ -63,7 +63,7 @@ git am --abort 2> /dev/null # 上次套到一半的
 git fetch -q "${OPENBMC_GIT:-https://github.com/openbmc}/bmcweb" master || bad_env "下載不到 bmcweb"
 git checkout -q -f --detach FETCH_HEAD || exit 2
 MASTER=$(git rev-parse HEAD)
-row "上游的 master" "$(git log -1 --format='`%h`，%cd' --date=format:%F --abbrev=10)" 0
+row "上游的 master" "\`${MASTER:0:10}\`，$(git log -1 --format=%cd --date=format:%F)" 0
 
 # 上游自己修好的話，就不用送了
 git grep -qE '\) != EBADR \|\|$' HEAD -- $FILE

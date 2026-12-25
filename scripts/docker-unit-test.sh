@@ -27,7 +27,8 @@ NAME=boot-counter
 SOURCE=
 if [ $# -eq 2 ]; then
     # 要指到 repo 的最上面那一層。給了裡面的目錄，git 會自己往上找，名稱就錯了
-    SOURCE=$(cd "$2" 2> /dev/null && pwd) && [ -e "$SOURCE/.git" ] || bad_env "$2 不是 git repo 最上面的那個目錄"
+    SOURCE=$(cd "$2" 2> /dev/null && pwd)
+    [ -n "$SOURCE" ] && [ -e "$SOURCE/.git" ] || bad_env "$2 不是 git repo 最上面的那個目錄"
     NAME=$(basename "$SOURCE")
     [ -z "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ] || bad_env "$SOURCE 裡有還沒 commit 的，測不到。先 commit"
 fi

@@ -5,17 +5,21 @@ Subject: [PATCH 2/2] systems: Fix StopBootOnFault error check
 
 GET on the ComputerSystem resource returns 500 InternalError when the
 StopBootOnFault setting cannot be read, for example while
-xyz.openbmc_project.Settings is restarting.
+xyz.openbmc_project.Settings is stopped.
 
 EBADR and host_unreachable are meant to be ignored, as the comment in
 the code says, but the two checks are joined with ||. No value equals
-both, so every D-Bus error ends up as a 500. Join them with &&, like
-the other getters of this resource.
+both, so every D-Bus error becomes a 500. This came in with commit
+d39a8c28, which added the check for host_unreachable.
 
-Commit d39a8c28 ("Fix error handling in system route handler") added
-the check for host_unreachable. EBADR alone worked before it.
-
-Tested: TODO
+Tested:
+- The new unit tests for the two errors fail without the fix.
+- On Romulus in QEMU, stopped xyz.openbmc_project.Settings and did a
+  GET of /redfish/v1/Systems/system. It returned 500 InternalError
+  before, and returns 200 without StopBootOnFault now.
+- With the service hanging instead (SIGSTOP), it still returns 500.
+- Redfish Service Validator on that resource: no failures, with the
+  service running and with it stopped.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
