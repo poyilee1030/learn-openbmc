@@ -681,7 +681,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 **內容**
 
-- [ ] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
+- [x] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
 - [ ] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
 
 **驗收標準**
@@ -717,7 +717,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 ## 實測紀錄
 
-2026-12-22 在 GitHub Actions 的 `ubuntu-24.04` runner（4 vCPU、16 GB 記憶體）執行。重跑方式：在 Actions 頁手動觸發 [Verify roadmap](.github/workflows/verify-roadmap.yml)。
+2026-12-22 在 GitHub Actions 的 `ubuntu-24.04` runner（4 vCPU、16 GB 記憶體）執行。用的是[當時的 `verify-roadmap.yml`](https://github.com/poyilee1030/learn-openbmc/blob/0ac0414/.github/workflows/verify-roadmap.yml)，Step 17 之後它改成每個 PR 都跑的檢查，不再重做這些。要重跑的話，從 `0ac0414` 開一個分支手動觸發。
 
 | 項目 | 結果 |
 | --- | --- |
@@ -872,9 +872,9 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
 - [x] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）。**結果：** 整塊都不出現。驗收會比對其他欄位，停掉前後一個都不能變
 - [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
-- [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
+- [x] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）。**結果：** 改了，也順便改成檢查這個 PR 編的開機計數器
 - [x] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）。**結果：** 都實測了，1% 是 2.55 度。另外有兩種設定會讓它當掉，見 `docs/baseline.md`
-- [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
+- [x] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）。**結果：** 改了。`step15.yml` 也有一樣的問題：加一支新的 `accept-stepNN.sh` 就會開十三台機器，一起改掉。`tests/test_workflows.py` 會檢查
 - [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
 - [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
 - [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
@@ -888,7 +888,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
 - [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 只換型號不會。kernel 認得 `ti,tmp105` 是 12 bit，驅動卻沒有把設定寫進晶片，42.3 度還是讀到 42。再寫一次 `update_interval` 就變成 42.25，四層都一樣。這是驅動的 bug，見下面那一項
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
-- [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
+- [x] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）。**結果：** 改了，見 `docs/baseline.md`。另外加了一條故意讓它問得很慢的測試，改之前一定會紅
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [x] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現） **結果：** 不是被清掉，是被收走。`phosphor-dump-manager` 看到新的 core 就執行 `dreport`，它把 core 放進 `/var/lib/phosphor-debug-collector/dumps/` 的一包 dump，再刪掉原來的。練習改用開機計數器和下面那個真的 crash，沒有用到這個設定
