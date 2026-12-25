@@ -15,3 +15,4 @@ jobs:
           grep -v '^#\|^Step\|^ --->\|^Get:' ~/log | tail -700
           docker images --format '{{.Repository}} {{.Size}}'; df -h / | tail -1; docker system df
           s=$SECONDS; scripts/docker-unit-test.sh ~/docker-ci 2> /dev/null; echo "@@SECOND $? $((SECONDS-s)) 秒"
+# again 1798164476
