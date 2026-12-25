@@ -1,0 +1,32 @@
+name: demo16 lag
+on: {push: {branches: [step-16-demo], paths: [.github/workflows/demo16-lag.yml]}}
+permissions: {}
+jobs:
+  lag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: demo, persist-credentials: false}
+      - uses: actions/checkout@v5
+        with: {ref: step-16, path: repo, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: learn-board, run-id: "51689041467", github-token: "${{ github.token }}", path: image}
+      - shell: bash {0}
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass libfdt1 > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm
+          wget -qO m25p80.c https://raw.githubusercontent.com/qemu/qemu/master/hw/block/m25p80.c; grep -nE -A3 'blk_aio_pwritev|blk_pwrite|static void (flash_sync|blk_sync)' m25p80.c | sed 's/^/@S /'
+          export REAL_QEMU=$PWD/qemu-system-arm FLASH=$PWD/image/learn-board.static.mtd WRITE_LOG=$PWD/write.log; : > write.log
+          cat > qemu << 'END'
+          #!/bin/bash
+          args=()
+          for arg; do
+              [[ $arg = file=*,if=mtd ]] && arg="if=mtd,driver=blklogwrites,file.driver=file,file.filename=$FLASH,log.driver=file,log.filename=$WRITE_LOG,log-super-update-interval=1"
+              args+=("$arg")
+          done
+          exec "$REAL_QEMU" "${args[@]}"
+          END
+          chmod +x qemu; cd repo
+          scripts/boot-bmc.sh -k -M ast2600-evb -q ../qemu "$FLASH" -- bash ../demo/v/lag.sh 2>&1 | sed 's/^/@V /'
