@@ -65,7 +65,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><span class="off">Step 16 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><a href="step16.html">Step 16 →</a></nav>
 
 <header>
 <span class="badge">Step 15</span>
@@ -537,7 +537,7 @@ SHA-256: 60aa2df63dcb9f8ead6bdb42bc252c20c38f061717822f2bb92b6a1173be6f95
 <details><summary>為什麼不直接在 device tree 裡，把溫度感測器的驅動寫成 module 的名稱？</summary><p>device tree 只描述硬體，不管軟體怎麼做。它說「這裡有一顆 <code>poyilee1030,learn-lm75</code>」，誰來管由驅動自己的名單決定。同一份 device tree 也要能給 U-Boot 或別的作業系統讀。</p></details>
 <details><summary>如果真的板子有接電源，<code>phosphor-wait-power-off@.service</code> 照抄這一份會怎樣？</summary><p>它馬上說「電關好了」，其實還沒有。後面的流程會在電還在的時候就再開一次，主機可能沒有真的重新上電，也可能傷到硬體。要改成等 power good 的訊號放掉，而且要有時限。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><span class="off">Step 16 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step14.html">← Step 14</a><a href="step16.html">Step 16 →</a></nav>
 </div>
 </body>
 </html>

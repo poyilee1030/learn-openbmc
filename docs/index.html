@@ -81,6 +81,7 @@ td:first-child code{white-space:nowrap}
 <a class="ch" href="step13.html"><b>Step 13</b><span><strong>硬體的清單有兩份，寫給不同的人看</strong><p>把溫度感測器從 device tree 刪掉，看它從 kernel 消失，再用兩種方法加回來。順便查出為什麼型號改對了，溫度還是一次跳 0.5 度：問題在 kernel 的驅動。</p></span></a>
 <a class="ch" href="step14.html"><b>Step 14</b><span><strong>自己寫一支驅動，把晶片的暫存器變成一個檔案</strong><p>兩個 byte 怎麼變成零下 10.5 度、kernel 憑什麼把晶片交給你、為什麼取錯名稱會被內建的驅動拿走。做成 module 放進 BMC，再補上 OpenBMC 故意拿掉的那兩段。</p></span></a>
 <a class="ch" href="step15.html"><b>Step 15</b><span><strong>建一塊自己的板子，把前面做的都裝上去</strong><p>哪些要自己寫、哪些可以借評估板的，device tree 為什麼只寫板子上有的。讓驅動一定比用它的服務早，再補上一支沒有人告訴你要有、少了就會當掉的服務。最後看真的板子還要做哪些事。</p></span></a>
+<a class="ch" href="step16.html"><b>Step 16</b><span><strong>程式在 BMC 上當掉，怎麼找到是哪一行</strong><p>服務當掉一秒後自己又好了，從外面看不出來。找出 core dump 被誰收走，配上同一次編譯的除錯資訊，讓 gdb 指到那一行。再看為什麼那一行沒有錯，錯的是另一行，最後用同樣的方法看一個 OpenBMC 裡真的 crash。</p></span></a>
 <p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
 <h2>怎麼讀</h2>
 <ul>

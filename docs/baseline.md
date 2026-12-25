@@ -1560,3 +1560,132 @@ Step 14 量到登入提示晚了 3 到 5 秒，猜是 udev 為每個 I2C 裝置�
 | Step 14 編完時，快取有存好 | 沒有。bitbake 的 hash server 還沒關，打包到一半檔案不見，整份都沒存到，執行頁面還是綠的。現在會先等它關 |
 | `devtool modify` 拿到的原始碼，就是這塊板子編的那一份 | patch 寫了 `:learn-board`，它就另開一個分支放，拿到的是沒有套的那一份，自己的 device tree 不在裡面。加 `-O` 才會全部套好 |
 | 把 `meta-learn-openbmc` 做成連結，`. setup` 就找得到 | `setup` 用 `find`，不跟著連結走。腳本改成直接呼叫 `oe-init-build-env` |
+
+## Step 16：追一個 crash
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-25 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| openbmc | `851a1c4d56`，和 Step 6 到 15 相同 |
+| gdb | `gdb-multiarch` 15.1（Ubuntu 24.04 的） |
+| 有 bug 的 | `learn-board-crash`，SHA-256 `4bb04ded91dc2eafac8d6495fb289acd507c33869ae9824ac7fc4b7a3b01d070` |
+| 修好的 | `learn-board`，SHA-256 `dcc2a7f07f5173a86f8357f7f09ce24b9e5556c72c8767654381fdae7c18e717` |
+
+兩個 image 和各自的除錯資訊是[同一次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51689041467)編的，留到 2027-03-24 。計數器多了「過一陣子再存」，所以 `learn-board` 和 Step 15 的不同。
+
+### 編譯時間
+
+AMD EPYC 9V74 80-Core Processor，依序編：
+
+| image | 花多久 | 沿用快取的 task | 多用多少硬碟 | 除錯資訊 |
+| --- | --- | --- | --- | --- |
+| `learn-board` | 6 分鐘 | 3,377 / 3,404 | 8 GB | 431 MB |
+| `learn-board-crash` | 4 分鐘 | 563 / 580 | 3 GB | 430 MB |
+
+這是最後一次編的，沿用前面留下的快取。[第一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51668821886)是 57 分鐘（沿用 3,004 / 3,404 項）和 4 分鐘。之後計數器的事件迴圈改過，所以重編，見下面「踩到的坑」。
+
+`-g` 不影響 image 的內容，只是多留一份檔案。解開約 1.7 GB，十幾秒。
+
+### 驗收
+
+`scripts/accept-step16.sh`，[兩種 QEMU 各跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51690568025)，約七分鐘：
+
+| 檢查 | 官方 QEMU | Ubuntu 的 QEMU | 符合 |
+| --- | --- | --- | --- |
+| 等著再存的時候呼叫 Reset | code=dumped, status=6/ABRT | 相同 | ✅ ✅ |
+| 當掉之後，從外面看 | 服務是 active，Count 是 0，失敗的服務：沒有 | 相同 | ✅ ✅ |
+| gdb 指到的檔案和行號 | src/counter.cpp:24 ← src/counter.cpp:38 ← src/counter.cpp:24 ← src/event_loop.hpp:30 ← src/main.cpp:117；出錯的 callback 在第 24 行 | 相同 | ✅ ✅ |
+| core 檔案去了哪裡 | 原來的位置：空的；在 obmcdump_1_1798157201.tar.xz 裡 | 原來的位置：空的；在 obmcdump_1_1798157180.tar.xz 裡 | ✅ ✅ |
+| 連續結束兩次之後 | 2 failed start-limit-hit 1 0 active（第幾次之後不再啟動、狀態、原因；直接 start 的結束碼；reset-failed 之後 start 的結束碼、狀態） | 相同 | ✅ ✅ |
+| 別人的程式當掉 | SIGABRT，碰到 noexcept 才結束；stack 的殘留裡，丟例外的是 host_state_manager.cpp:161，NoSuchUnit: Unit phosphor-wait-power-off@0.service not found. | 相同 | ✅ ✅ |
+| 有 bug 的 image | 到了 Ready，也關得掉 | 相同 | ✅ ✅ |
+| 修好的，同樣的步驟 | 三十秒後是同一個 process，Count 是 0，次數檔是 0 | 相同 | ✅ ✅ |
+| 再試一次也存不進去，之後又可以了 | 自己補存，次數檔是 1 | 相同 | ✅ ✅ |
+| 修好的，這次開機 | 當掉過幾次、有幾個服務失敗：0 0 | 相同 | ✅ ✅ |
+| 沒有 bug 的 image | 到了 Ready，也關得掉 | 相同 | ✅ ✅ |
+
+- **「指到正確的檔案和行號」怎麼算：** ROADMAP 沒有寫是哪一行，是這一步定的：gdb 的 backtrace 裡，一定要有寫錯的那一行，也就是 `src/counter.cpp` 的 `[this] { run(); }`。原本還要求最上面那一層是用到壞掉的記憶體的那一行，實測之後拿掉，因為每次停的地方不同，見下面的表。行號從套了 patch 的原始碼找，不是寫死的。
+- **「別人的程式當掉」：** `phosphor-host-state-manager` 的例外碰到 sdbusplus 的 `noexcept` 才結束，丟出來的那幾層已經收掉，backtrace 裡沒有。從 stack 的殘留找得到 `host_state_manager.cpp:161` 的 `throw;`，在三台機器上看的都一樣。這是線索，不是保證，所以也要和 log 對。
+- **新測試：** `CounterTest.ResetWhileWaitingToRetry`。套上 patch 時結束碼 139（SIGSEGV），開 ASan 是 heap-use-after-free；修好之後全過。`tests/test_accept_step05.py` 每次都會把 bug 放回去確認它會紅。
+
+### 當掉之後的時間
+
+在 BMC 上一直看那兩個目錄，看了三次（QEMU 8.2.2，BMC 的時鐘）：
+
+| 什麼時候 | 秒 |
+| --- | --- |
+| 當掉到 core 寫好，`systemd-coredump` 在壓縮 | 約 7 到 9 |
+| core 在原來的目錄待多久 | 2 到 3 |
+| 不見之後，到 dump 收好 | 約 15 |
+
+所以從當掉算起，約半分鐘才拿得到。dump 約 76 KB，裡面的 core 約 62 KB，解開是 778 KB。
+
+### 同一個 bug，停在哪裡
+
+在兩種 QEMU 上[各重複十次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51679326546)一樣的步驟。用的是第一次編的 image，`counter.cpp` 和 patch 之後都沒有改，但後來的事件迴圈不同，次數的比例可能也不同。有三次拿不到新的 core：當得比較晚，下一輪已經開始了。其他 17 次：
+
+| 自己的程式裡，停在哪一行 | 怎麼結束的 | 幾次 |
+| --- | --- | --- |
+| `state_file.cpp:161` | SIGABRT，`bad_alloc`，要配置十幾億個 byte | 9 |
+| `counter.cpp:24` | SIGSEGV，跳到不是程式的位址 | 3 |
+| `counter.cpp:24` | SIGABRT，`bad_function_call` | 2 |
+| `state_file.cpp:114` | SIGSEGV，檔名的位址是亂的 | 2 |
+| `state.cpp:29` | SIGSEGV，字串的長度是亂的 | 1 |
+
+17 次的 backtrace 裡都有 `counter.cpp:24` 的 callback。
+
+### 同一個 bug，三種寫法
+
+都是「callback 抓 `this`」，只差物件怎麼建。x86 電腦上，`-O2`：
+
+| 寫法 | 新測試，不開 ASan | 新測試，開 ASan |
+| --- | --- | --- |
+| `make_unique` 加 `[this]`（patch 用的） | 當掉 | heap-use-after-free |
+| `make_shared` 加 `[this]` | **通過** | heap-use-after-free |
+| `[self = shared_from_this()]` | 通過，物件真的還在 | 通過。但計數器先消失的話照樣當掉，另一條測試 `CounterThatIsGoneIsNotSaved` 抓得到 |
+
+第二種沒有當掉，是因為 glibc 寫壞的是 `shared_ptr` 自己放在前面的欄位，不是 `Counter&`。
+
+### 前面的步驟
+
+計數器改了，所以用這一次的 `learn-board` 把前面的驗收[再跑一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51690572030)：
+
+| Step | 看什麼 | 官方 QEMU | Ubuntu 的 QEMU |
+| --- | --- | --- | --- |
+| 1 | 開機五次，再開一個弄壞的 | 8 項 ✅ | 8 項 ✅ |
+| 7 | 計數器，重開機兩次、`kill -9`、在寫入途中斷電，再加 Step 3 和 4 的 | 9 項 ✅ | 9 項 ✅ |
+| 8 | 溫度從 QEMU 走到 Redfish | 10 項 ✅ | 10 項 ✅ |
+| 9 | 超過門檻時發出警告 | 9 項 ✅ | 9 項 ✅ |
+| 10 | EEPROM 的內容決定要不要用這份設定 | 11 項 ✅ | 11 項 ✅ |
+| 11 | Redfish 上的開機次數 | 6 項 ✅ | 6 項 ✅ |
+| 12 | 開機時間軸 | 7 項 ✅ | 7 項 ✅ |
+| 15 | 這塊板子自己的 | 9 項 ✅ | 9 項 ✅ |
+
+Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編。
+
+### 還沒量
+
+- 在自己的筆電上編和驗收。
+- 真的板子。
+- core 太大、放不進 200 KB 的 dump 時會怎樣。原始碼說會留在原來的目錄。
+- 換了計數器之後，Romulus 的 image 沒有重編，也沒有重新驗收。
+- 用 OpenBMC 的 SDK 裡的 gdb。這裡用 Ubuntu 的 `gdb-multiarch`。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| core 十幾秒後被 systemd 清掉了（Step 9 的紀錄） | 是 `dreport` 收進 dump 之後刪的，檔案還在，換了地方 |
+| 用測試跑過、沒有當掉，就沒有 use-after-free | `make_shared` 的寫法會過，開 ASan 才紅 |
+| gdb 有檔名和行號，就是對的 | 除錯資訊不是同一次編的，也會印出行號，只是錯的。所以工具先比 build ID |
+| 測試結束時會自己清掉暫存目錄 | 當掉的話來不及，所以 `accept-step05.sh` 把它放在自己的暫存目錄裡一起清 |
+| core 裡一定有 build ID | AST2600 的 kernel 設定把 `CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS` 關掉了，沒有。改成比 BMC 上的執行檔 |
+| use-after-free 會停在用到它的那一行 | 十七次停在五個地方，兩種 signal。每次都有的是呼叫它的那個 callback，所以驗收看的是那一行 |
+| 例外沒有人接，gdb 會指到 `throw` 的那一行 | 中間有 `noexcept` 而且要收掉區域變數的話，丟的那幾層已經不在了。`phosphor-host-state-manager` 就是這樣，要從 stack 的殘留找 |
+| 拿一般的 `gdb` 開 ARM 的 core，它會說看不懂 | Ubuntu 的 15.1 自己先當掉 |
+| 當掉就會有 core | 48 次裡有 4 次沒有：`Cannot store coredump: No space left on device`。壞掉的長度讓程式先配置很多記憶體，core 又是先不壓縮寫進 flash，那裡只有 22 MB。驗收碰到就再試一次，最多三次 |
+| 測試裡的假 timer 可以在 callback 裡再約一次，真的也可以 | `sdbusplus::Timer` 執行完 callback 會把自己停掉，在裡面約的那一次就不見了，沒有錯誤。計數器原本因此只會再試一次，是第二次程式碼審查找到的。改用每隔一段時間的 timer，到了先自己停掉；`event_loop_test.cpp` 用真的 timer 測，驗收時也讓再試的那一次失敗 |
+| 把工作移到 callback 外面做，只是換個地方 | 沒有人接的例外就會傳到 `main()`，被那裡的 `catch` 接住，結束碼 1，沒有 core。[在 BMC 上試過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51687933643)，所以又移回 callback 裡：在那裡丟出來的，會當場 SIGABRT |
