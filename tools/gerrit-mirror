@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""從 GitHub 上的鏡像看 OpenBMC 的 Gerrit：誰正在改同一段程式、reviewer 說了什麼。不用帳號。
+
+  tools/gerrit-mirror [-d 目錄] open REPO 檔案 REGEX    還開著的改動裡，有沒有人動到 檔案 裡符合 REGEX 的那幾行
+  tools/gerrit-mirror [-d 目錄] comments REPO 編號...   某幾個改動的審查留言，照時間排
+
+  REPO    openbmc 底下的名稱，例如 bmcweb
+  編號    Gerrit 網址最後的數字，例如 https://gerrit.openbmc.org/c/openbmc/bmcweb/+/80098 的 80098
+  -d      下載的東西放哪裡，預設 ~/.cache/learn-openbmc。留著的話下次比較快
+
+Gerrit 把每個改動的狀態和留言也存成 git 的 commit（叫 NoteDb），放在 refs/changes/後兩碼/編號/meta，
+每一版的程式在 refs/changes/後兩碼/編號/第幾版。GitHub 上的鏡像把這些也帶過來了，所以 git 就讀得到。
+看不到的：設成 private 的改動，和還沒同步過來的。最新的一筆是什麼時候，會印出來。
+
+結束碼：open 的 0 = 沒有人在改，1 = 有；comments 的 0 = 印好了；2 = 用法不對，或問不到
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+URL = os.environ.get("OPENBMC_GIT", "https://github.com/openbmc")  # 測試會換成假的
+
+
+class Problem(Exception):
+    pass
+
+
+class Mirror:
+    def __init__(self, folder, repo, name, blobs):
+        self.path = folder / f"{repo}-{name}.git"
+        self.url = f"{URL}/{repo}"
+        # 只看狀態時不用抓檔案的內容，差好幾百 MB。真的要看哪一個檔案時，git 會自己補抓
+        self.filter = [] if blobs else ["--filter=blob:none"]
+        if not (self.path / "HEAD").exists():
+            self.path.mkdir(parents=True, exist_ok=True)
+            self.git("init", "-q", "--bare")
+        self.git("config", "remote.origin.url", self.url)
+
+    def git(self, *args, stdin=None):
+        done = subprocess.run(["git", "-C", self.path, *args], capture_output=True, text=True, errors="replace", input=stdin,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})  # 名稱打錯時，GitHub 會問帳號
+        if done.returncode != 0:
+            raise Problem(f"git {args[0]} 失敗：{done.stderr.strip()[-500:]}")
+        return done.stdout
+
+    def changes(self):
+        """{編號: {"meta": ref, "last": 最新那一版的 ref}}"""
+        found = {}
+        for line in self.git("ls-remote", "origin", "refs/changes/*").splitlines():
+            ref = line.split("\t")[1]
+            _, _, _, number, what = ref.split("/", 4)
+            entry = found.setdefault(int(number), {"version": 0})
+            if what == "meta":
+                entry["meta"] = ref
+            elif what.isdigit() and int(what) > entry["version"]:
+                entry["version"], entry["last"] = int(what), ref
+        found = {number: entry for number, entry in found.items() if "meta" in entry}
+        if not found:
+            raise Problem(f"{self.url} 沒有帶著 Gerrit 的紀錄，只能自己到 https://gerrit.openbmc.org 看")
+        return found
+
+    def fetch(self, refs):
+        """refs 是 {遠端的 ref: 這裡的 ref}。幾千個一起抓，放在 stdin 才不會太長"""
+        self.git("fetch", "-q", "--no-tags", *self.filter, "--stdin", "origin", stdin="".join(f"+{a}:{b}\n" for a, b in refs.items()))
+
+    def read(self, numbers):
+        """{編號: {"status", "subject", "time"}}。每個改動是一串 commit，要從最新的往回找第一次出現的"""
+        commits = {}
+        for record in self.git("log", "--format=%H%x00%P%x00%ct%x00%B%x01", "--stdin",
+                               stdin="".join(f"refs/meta/{n}\n" for n in numbers)).split("\x01"):
+            if record.strip():
+                commit, parent, time, body = record.strip("\n").split("\0")
+                commits[commit] = (parent.split(" ")[0], int(time), body)
+        said = {}
+        for line in self.git("for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/meta").splitlines():
+            number, commit = line.split()
+            if int(number) not in numbers:
+                continue
+            entry = said[int(number)] = {"status": "new", "subject": "", "time": commits[commit][1]}
+            missing = {"Status": "status", "Subject": "subject"}
+            while commit and missing:
+                parent, _, body = commits[commit]
+                for footer in list(missing):
+                    if value := re.search(rf"^{footer}: (.*)$", body, re.M):
+                        entry[missing.pop(footer)] = value[1]
+                commit = parent
+        return said
+
+
+def find_open(folder, repo, file, pattern):
+    mirror = Mirror(folder, repo, "changes", blobs=False)
+    changes = mirror.changes()
+    mirror.fetch({entry["meta"]: f"refs/meta/{number}" for number, entry in changes.items()})
+    said = mirror.read(changes)
+    newest = datetime.fromtimestamp(max(entry["time"] for entry in said.values()), timezone.utc)
+    still_open = [number for number in changes if said[number]["status"] not in ("merged", "abandoned") and "last" in changes[number]]
+    print(f"鏡像最新的一筆：{newest:%Y-%m-%d %H:%M} UTC。{repo} 一共 {len(changes)} 個改動，還開著的有 {len(still_open)} 個")
+    if still_open:
+        mirror.fetch({changes[number]["last"]: f"refs/last/{number}" for number in still_open})
+    touching, hits = [], []
+    # 先只看檔名，不用下載內容
+    names = {}
+    if still_open:
+        text = mirror.git("log", "--no-walk=unsorted", "-m", "--first-parent", "--format=%x01%H", "--name-only", "--stdin", "--", file,
+                          stdin="".join(f"refs/last/{number}\n" for number in still_open))
+        names = {part.split()[0] for part in text.split("\x01") if len(part.split()) > 1}
+    for number in still_open:
+        if mirror.git("rev-parse", f"refs/last/{number}").strip() not in names:
+            continue
+        touching.append(number)
+        diff = mirror.git("show", "-m", "--first-parent", "--format=", "--unified=0", f"refs/last/{number}", "--", file)
+        if any(re.search(pattern, line[1:]) for line in diff.splitlines() if re.match(r"[-+](?!--|\+\+)", line)):
+            hits.append(number)
+    print(f"其中改到 {file} 的有 {len(touching)} 個，動到「{pattern}」的有 {len(hits)} 個")
+    for number in hits:
+        print(f"  {number} {said[number]['subject']}　https://gerrit.openbmc.org/c/openbmc/{repo}/+/{number}")
+    return 1 if hits else 0
+
+
+def show_comments(folder, repo, numbers):
+    mirror = Mirror(folder, repo, "comments", blobs=True)
+    changes = mirror.changes()
+    if unknown := [str(number) for number in numbers if number not in changes]:
+        raise Problem(f"{repo} 沒有這個改動：{'、'.join(unknown)}")
+    mirror.fetch({changes[number]["meta"]: f"refs/meta/{number}" for number in numbers})
+    said = mirror.read(numbers)
+    for number in numbers:
+        print(f"{number}（{said[number]['status']}，{changes[number]['version']} 版）{said[number]['subject']}")
+        found = []
+        for name in mirror.git("ls-tree", "-r", "--name-only", f"refs/meta/{number}").splitlines():
+            try:
+                found += json.loads(mirror.git("show", f"refs/meta/{number}:{name}")).get("comments") or []
+            except (ValueError, AttributeError):
+                continue  # 別種紀錄
+        for one in sorted(found, key=lambda one: one["writtenOn"]):
+            key = one["key"]
+            where = key["filename"] + (f":{one['lineNbr']}" if one.get("lineNbr") else "")
+            print(f"  {one['writtenOn'][:10]} 第 {key['patchSetId']} 版 {where} 使用者 {one['author']['id']}")
+            print("    " + one["message"].strip().replace("\n", "\n    "))
+        if not found:
+            print("  沒有留言")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=__doc__, add_help=False)
+    parser.error = lambda message: (print(f"{message}\n\n{__doc__}", file=sys.stderr), sys.exit(2))
+    parser.add_argument("-d", type=Path, default=Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "learn-openbmc")
+    what = parser.add_subparsers(dest="what", required=True, parser_class=argparse.ArgumentParser)
+    for name, args in {"open": ("repo", "file", "pattern"), "comments": ("repo",)}.items():
+        sub = what.add_parser(name, add_help=False)
+        sub.error = parser.error
+        for arg in args:
+            sub.add_argument(arg)
+        if name == "comments":
+            sub.add_argument("numbers", type=int, nargs="+")
+    args = parser.parse_args()
+    try:
+        if args.what == "open":
+            try:
+                re.compile(args.pattern)
+            except re.error as error:
+                parser.error(f"REGEX 不對：{error}")
+            return find_open(args.d.resolve(), args.repo, args.file, args.pattern)
+        return show_comments(args.d.resolve(), args.repo, args.numbers)
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

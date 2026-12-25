@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Your Name <you@example.com>
+Date: Fri, 25 Dec 2026 05:02:12 +0000
+Subject: [PATCH 1/2] systems: Refactor getStopBootOnFault lambda
+
+Move the long callback of getStopBootOnFault() into a named function,
+afterGetStopBootOnFault(), and drop its ast-grep-ignore comment. The
+callback can now be unit tested, which the next commit needs to fix a
+bug in its error check.
+
+Tested: Unit tests pass, including new ones for both values of the
+property and for a D-Bus timeout.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ redfish-core/lib/systems.hpp          | 56 ++++++++++++++-------------
+ test/redfish-core/lib/system_test.cpp | 36 +++++++++++++++++
+ 2 files changed, 66 insertions(+), 26 deletions(-)
+
+diff --git a/redfish-core/lib/systems.hpp b/redfish-core/lib/systems.hpp
+index 73f32b79e..7ed33104e 100644
+--- a/redfish-core/lib/systems.hpp
++++ b/redfish-core/lib/systems.hpp
+@@ -1346,6 +1346,35 @@ inline void getPowerRestorePolicy(
+         });
+ }
+ 
++inline void afterGetStopBootOnFault(
++    const std::shared_ptr<bmcweb::AsyncResp>& asyncResp,
++    const boost::system::error_code& ec, const bool value)
++{
++    if (ec)
++    {
++        // Service not available, no error, just don't return
++        // StopBootOnFault information
++        if (ec.value() != EBADR ||
++            ec.value() != boost::asio::error::host_unreachable)
++        {
++            BMCWEB_LOG_ERROR("DBUS response error {}", ec);
++            messages::internalError(asyncResp->res);
++        }
++        return;
++    }
++
++    if (value)
++    {
++        asyncResp->res.jsonValue["Boot"]["StopBootOnFault"] =
++            computer_system::StopBootOnFault::AnyFault;
++    }
++    else
++    {
++        asyncResp->res.jsonValue["Boot"]["StopBootOnFault"] =
++            computer_system::StopBootOnFault::Never;
++    }
++}
++
+ /**
+  * @brief Stop Boot On Fault over DBUS.
+  *
+@@ -1361,32 +1390,7 @@ inline void getStopBootOnFault(
+     dbus::utility::getProperty<bool>(
+         "xyz.openbmc_project.Settings", "/xyz/openbmc_project/logging/settings",
+         "xyz.openbmc_project.Logging.Settings", "QuiesceOnHwError",
+-        // ast-grep-ignore: long-lambda
+-        [asyncResp](const boost::system::error_code& ec, bool value) {
+-            if (ec)
+-            {
+-                // Service not available, no error, just don't return
+-                // StopBootOnFault information
+-                if (ec.value() != EBADR ||
+-                    ec.value() != boost::asio::error::host_unreachable)
+-                {
+-                    BMCWEB_LOG_ERROR("DBUS response error {}", ec);
+-                    messages::internalError(asyncResp->res);
+-                }
+-                return;
+-            }
+-
+-            if (value)
+-            {
+-                asyncResp->res.jsonValue["Boot"]["StopBootOnFault"] =
+-                    computer_system::StopBootOnFault::AnyFault;
+-            }
+-            else
+-            {
+-                asyncResp->res.jsonValue["Boot"]["StopBootOnFault"] =
+-                    computer_system::StopBootOnFault::Never;
+-            }
+-        });
++        std::bind_front(afterGetStopBootOnFault, asyncResp));
+ }
+ 
+ inline void getTrustedModuleRequiredToBootCallback(
+diff --git a/test/redfish-core/lib/system_test.cpp b/test/redfish-core/lib/system_test.cpp
+index 74853e9b7..a098088d6 100644
+--- a/test/redfish-core/lib/system_test.cpp
++++ b/test/redfish-core/lib/system_test.cpp
+@@ -246,6 +246,42 @@ TEST(GetAllowedHostTransition, AllSupported)
+     EXPECT_EQ(response->res.jsonValue["Parameters"], parameters);
+ }
+ 
++TEST(AfterGetStopBootOnFault, AnyFault)
++{
++    auto response = std::make_shared<bmcweb::AsyncResp>();
++    boost::system::error_code ec;
++
++    afterGetStopBootOnFault(response, ec, true);
++
++    EXPECT_EQ(response->res.result(), boost::beast::http::status::ok);
++    EXPECT_EQ(response->res.jsonValue["Boot"]["StopBootOnFault"],
++              computer_system::StopBootOnFault::AnyFault);
++}
++
++TEST(AfterGetStopBootOnFault, Never)
++{
++    auto response = std::make_shared<bmcweb::AsyncResp>();
++    boost::system::error_code ec;
++
++    afterGetStopBootOnFault(response, ec, false);
++
++    EXPECT_EQ(response->res.result(), boost::beast::http::status::ok);
++    EXPECT_EQ(response->res.jsonValue["Boot"]["StopBootOnFault"],
++              computer_system::StopBootOnFault::Never);
++}
++
++TEST(AfterGetStopBootOnFault, UnexpectedError)
++{
++    auto response = std::make_shared<bmcweb::AsyncResp>();
++    boost::system::error_code ec = boost::asio::error::timed_out;
++
++    afterGetStopBootOnFault(response, ec, false);
++
++    EXPECT_EQ(response->res.result(),
++              boost::beast::http::status::internal_server_error);
++    EXPECT_FALSE(response->res.jsonValue.contains("Boot"));
++}
++
+ TEST(TranslatePowerModeString, Static)
+ {
+     EXPECT_EQ(translatePowerModeString(
+-- 
+2.43.0
+
