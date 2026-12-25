@@ -1,0 +1,30 @@
+name: demo18 compare
+on: { push: { branches: [step-18-demo], paths: [.github/workflows/demo18-compare.yml, demo/valid18.sh] } }
+permissions: {}
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { what: [jenkins, ubuntu, valid-before, valid-after] } }
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { ref: step-18, path: s18, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: bmcweb-romulus, run-id: "51728825385", github-token: "${{ github.token }}", path: bin }
+      - uses: actions/download-artifact@v4
+        with: { name: romulus-image, run-id: "51301568621", github-token: "${{ github.token }}", path: image }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-arm sshpass curl libfdt1 > /dev/null
+          find image bin -type f | xargs sha256sum
+          IMG=$(find image -name '*.static.mtd'); Q=qemu-system-arm
+          case ${{ matrix.what }} in
+            jenkins) wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm; chmod u+x qemu-system-arm; Q=./qemu-system-arm ;;
+          esac
+          case ${{ matrix.what }} in
+            valid-*) pip install -q --break-system-packages redfish_service_validator 2>&1 | tail -2; rf_service_validator --help | head -60; mkdir -p ~/out
+              w=${{ matrix.what }}; s18/scripts/boot-bmc.sh -q $Q $IMG -- bash demo/valid18.sh bin/${w#valid-}-bmcweb ;;
+            *) s18/scripts/compare-bmcweb.sh $Q $IMG bin/before-bmcweb bin/after-bmcweb ;;
+          esac
