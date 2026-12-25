@@ -98,7 +98,15 @@ git clone -q https://github.com/openbmc/bmcweb $U
 git -C $U switch -q --detach f4630db00d
 grep -n -B 2 -A 5 '!= EBADR ||' $U/redfish-core/lib/systems.hpp
 git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-core/lib/systems.hpp</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>1368-                // Service not available, no error, just don't return <b class="n">1</b>
+1369-                // StopBootOnFault information
+1370:                if (ec.value() != EBADR || <b class="n">2</b>
+1371-                    ec.value() != boost::asio::error::host_unreachable)
+1372-                {
+1373-                    BMCWEB_LOG_ERROR("DBUS response error {}", ec);
+1374-                    messages::internalError(asyncResp-&gt;res);
+1375-                }
+d39a8c28 2025-05-08 Fix error handling in system route handler <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>註解說：服務不在，不算錯誤，只是不回報這個欄位。</span></li>
 <li><b class="n">2</b><span>條件卻是「不等於 A，<strong>或者</strong>不等於 B」。</span></li>
@@ -153,14 +161,15 @@ git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-cor
 <p>先寫你要<strong>放過</strong>的情況：<code>ec == A || ec == B</code>。要的是它的相反，整個加上「不是」時，<code>==</code> 變成 <code>!=</code>，<strong><code>||</code> 也要一起變成 <code>&amp;&amp;</code></strong>：<code>ec != A &amp;&amp; ec != B</code>。這叫 De Morgan 定律。bmcweb 的檢查開著兩個專門抓這種寫法的：GCC 的 <code>-Wlogical-op</code> 和 clang-tidy 的 <code>misc-redundant-expression</code>，這裡卻都沒有說話。用小程式試過（GCC 13、clang-tidy 18）：<code>ec.value()</code> 是函式呼叫，換成單純的變數配兩個巨集，GCC 才會警告，clang-tidy 還是沒有。<strong>開了檢查，不代表它看得懂你的寫法。</strong></p></div>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">說一個你在開源專案裡找到的 bug。你怎麼發現的？</p>
-<p>我把 BMC 上的服務一個一個停掉，看 Redfish 怎麼回答。停掉設定服務時，整頁回 500，可是內容其實都在，這不像正常的設計。照 log 找到條件寫成 <code>!= A || != B</code>，永遠成立。再用 <code>git log -S</code> 找到是哪一個 commit 加的，發現它原本就是要避免 500。所以我知道這不是有意的行為，也知道要說明什麼。單靠讀程式也找得到，但先看到現象，才能說它真的影響到使用者。</p></div>
+<p>我在練習停掉 BMC 上的設定服務，看 Redfish 怎麼回答。結果整頁回 500，可是內容其實都在，這不像正常的設計。照 log 找到條件寫成 <code>!= A || != B</code>，永遠成立。再用 <code>git log -S</code> 找到是哪一個 commit 加的，發現它原本就是要避免 500。所以我知道這不是有意的行為，也知道要說明什麼。單靠讀程式也找得到，但先看到現象，才能說它真的影響到使用者。</p></div>
 
 <h2 id="s2">18.2 動手之前：有沒有別人正在改</h2>
 <p>OpenBMC 的審查在 <strong>Gerrit</strong>，不在 GitHub 的 PR。在 <code>master</code> 上看不到的修正，可能正在那裡排隊。</p>
 <h3>先跑一次：不用帳號，查還開著的改動</h3>
 <div class="cmd"><pre>upstream/gerrit-mirror open bmcweb redfish-core/lib/systems.hpp \
     'getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|'</pre></div>
-<div class="out"><span class="cap">輸出，2026-12-25。你跑的時候數字會不同</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出，2026-12-25。你跑的時候數字會不同</span><pre>鏡像最新的一筆：2026-12-24 19:42 UTC。bmcweb 一共 4161 個改動，還開著的有 392 個
+其中改到 redfish-core/lib/systems.hpp 的有 18 個，動到「getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|」的有 0 個</pre></div>
 <p>沒有人在改，可以動手。它怎麼不用登入就問得到？Gerrit 把每個改動的狀態和留言<strong>也存成 git 的 commit</strong>，這叫 NoteDb。GitHub 上的 <code>openbmc/bmcweb</code> 是它的鏡像，連這些也帶過來了：</p>
 <table>
 <thead><tr><th>ref</th><th>裡面是什麼</th></tr></thead>
@@ -191,7 +200,14 @@ git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-cor
 <h3>先跑一次：看當初那個改動怎麼審的</h3>
 <p>寫進這個 bug 的 commit，審查時的編號是 80098：</p>
 <div class="cmd"><pre>upstream/gerrit-mirror comments bmcweb 80098</pre></div>
-<div class="out"><span class="cap">輸出，節錄前半。留言的人只有編號，鏡像不帶名稱</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出，節錄前半。留言的人只有編號，鏡像不帶名稱</span><pre>80098（merged，7 版）Fix error handling in system route handler
+  2025-05-08 第 1 版 /COMMIT_MSG:9 使用者 1000056
+    I think the reasoning is more about no-host platform configs and ComputerSystem GET? You should add more details about why one specific host state related interface is mandatorily checked - which should not be the case? <b class="n">1</b>
+  2025-05-08 第 1 版 redfish-core/lib/systems.hpp:1184 使用者 1000056
+    You should add a specific error message here (see how it's done for getHostState).
+  2025-05-08 第 1 版 redfish-core/lib/systems.hpp:1185 使用者 1000056
+    Can you also check if such a check is missed out for other cases? <b class="n">2</b>
+  …</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>要理由：為什麼這個服務會不在？</span></li>
 <li><b class="n">2</b><span><strong>「別的地方是不是也漏了？」</strong>作者照著多改了幾個地方，寫錯的那一行就是這時候加的。</span></li>
@@ -226,7 +242,7 @@ git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-cor
 <text class="s-lbl" x="802" y="80" text-anchor="middle" font-weight="700">第 7 版</text>
 <text class="s-sm" x="802" y="100" text-anchor="middle">有 bug</text>
 <text class="s-lbl" x="24" y="22" font-weight="700">reviewer：別的地方是不是也漏了？</text>
-<g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M192,30 L192,50" marker-end="url(#m2)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M70,30 L70,50" marker-end="url(#m2)"/></g>
 <text class="s-sm" x="268" y="138">作者照著多改了幾處，寫錯的就在裡面</text>
 <text class="s-sm" x="268" y="162">第 3 到 5 版 Jenkins 沒過，第 6 版起是綠的；三個人投過贊成</text></svg>
 <figcaption>圖 18.2 — 改動 80098 的七版。bug 是在審查的過程中加進去的。</figcaption>
@@ -262,7 +278,7 @@ git -C $U log --format='%h %as %s' -S'if (ec.value() != EBADR ||' -- redfish-cor
 
 <h2 id="s4">18.4 兩個 commit，各做一件事</h2>
 <h3>先跑一次：套上去，跑單元測試</h3>
-<p>套件和 <a href="step11.html">Step 11</a> 編 bmcweb 的單元測試時一樣。第一次編約〔UNITMIN〕分鐘，因為函式庫也要一起編：</p>
+<p>套件和 <a href="step11.html">Step 11</a> 編 bmcweb 的單元測試時一樣。第一次編約四到五分鐘，因為函式庫也要一起編：</p>
 <div class="cmd"><pre>sudo apt install git g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev \
     python3-yaml python3-mako python3-inflection python3-jsonschema
 git -C $U switch -q -c try-fix
@@ -271,7 +287,15 @@ meson setup $U/build $U -Dtests=enabled --buildtype=debug -Db_lto=false &gt; /de
 meson compile -C $U/build system_test &gt; /dev/null
 $U/build/test/system_test --gtest_brief=1
 $U/build/test/system_test --gtest_filter='*StopBootOnFault*' 2&gt;&amp;1 | grep OK</pre></div>
-<div class="out"><span class="cap">輸出，省略 apt</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出，省略 apt</span><pre>Applying: systems: Refactor getStopBootOnFault lambda
+Applying: systems: Fix StopBootOnFault error check
+[==========] 25 tests from 5 test suites ran. (0 ms total)
+[  PASSED  ] 25 tests.
+[       OK ] AfterGetStopBootOnFault.AnyFault (0 ms)
+[       OK ] AfterGetStopBootOnFault.Never (0 ms)
+[       OK ] AfterGetStopBootOnFault.PropertyNotFound (0 ms)
+[       OK ] AfterGetStopBootOnFault.ServiceNotAvailable (0 ms)
+[       OK ] AfterGetStopBootOnFault.UnexpectedError (0 ms)</pre></div>
 <p>這裡放在一個叫 <code>try-fix</code> 的分支，用假的名稱套，只是要看它動。真的要送的時候，<a href="#s7">18.7</a> 會換成你的。</p>
 <h3>第一個：只搬家</h3>
 <p>原本的 callback 是寫在呼叫裡面的 lambda，外面叫不到它，也就不能單獨測。搬成一個有名稱的函式，內容<strong>一個字都不改，連錯的那個 <code>||</code> 也照搬</strong>：</p>
@@ -293,7 +317,7 @@ $U/build/test/system_test --gtest_filter='*StopBootOnFault*' 2&gt;&amp;1 | grep 
 <tr><td><code>Signed-off-by:</code></td><td>你的保證</td><td><strong class="warn">還沒有，</strong>見 <a href="#s7">18.7</a></td></tr>
 </tbody></table>
 <figure class="code"><div class="cap"><code>upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch:37–42</code> — 修正的全部</div><pre data-src="upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch" data-a="37" data-b="42"><span class="l" data-n="37">         <span class="c">// StopBootOnFault information</span></span><span class="l hl" data-n="38">-        if (ec.value() != EBADR ||</span><span class="l hl" data-n="39">+        if (ec.value() != EBADR &amp;&amp;</span><span class="l" data-n="40">             ec.value() != boost::asio::error::host_unreachable)</span><span class="l" data-n="41">         {</span><span class="l" data-n="42">             BMCWEB_LOG_ERROR("DBUS response error {}", ec);</span></pre></figure>
-<p>因為上一個 commit 已經搬好，這裡的差異只剩一行，reviewer 幾秒就看懂。如果混在一起，他要在三十行「刪掉又加回來」的程式裡，自己找出不一樣的那一個字。</p>
+<p>因為上一個 commit 已經搬好，這裡的差異只剩一行，reviewer 幾秒就看懂。如果混在一起，reviewer 要在三十行「刪掉又加回來」的程式裡，自己找出不一樣的那一個字。</p>
 <figure class="code"><div class="cap"><code>upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch:63–72</code> — 測試：假裝 D-Bus 回了這個錯，看回應</div><pre data-src="upstream/bmcweb/0002-systems-Fix-StopBootOnFault-error-check.patch" data-a="63" data-b="72"><span class="l" data-n="63">+TEST(AfterGetStopBootOnFault, ServiceNotAvailable)</span><span class="l" data-n="64">+{</span><span class="l" data-n="65">+    auto response = std::make_shared&lt;bmcweb::AsyncResp&gt;();</span><span class="l hl" data-n="66">+    boost::system::error_code ec = boost::asio::error::host_unreachable;</span><span class="l" data-n="67">+</span><span class="l" data-n="68">+    afterGetStopBootOnFault(response, ec, false);</span><span class="l" data-n="69">+</span><span class="l hl" data-n="70">+    EXPECT_EQ(response-&gt;res.result(), boost::beast::http::status::ok);</span><span class="l hl" data-n="71">+    EXPECT_TRUE(response-&gt;res.jsonValue.empty());</span><span class="l" data-n="72">+}</span></pre></figure>
 <p>單元測試裡沒有 D-Bus。直接叫那個函式、塞一個錯誤碼給它，就等於「服務不在」，所以搬成有名稱的函式才這麼重要。</p>
 <div class="ask"><h4>面試怎麼答</h4>
@@ -303,7 +327,7 @@ $U/build/test/system_test --gtest_filter='*StopBootOnFault*' 2&gt;&amp;1 | grep 
 <h2 id="s5">18.5 在 BMC 上比：同一台，換上改之前和改之後的</h2>
 <p>單元測試說「給它這個錯誤碼，它會這樣回」。可是服務停掉時，D-Bus 給的真的是這個錯誤碼嗎？要在一台 BMC 上看。</p>
 <h3>先跑一次：編兩支，輪流換上去</h3>
-<p>需要 <a href="step06.html">Step 6</a> 編過 Romulus 的那個目錄，編譯器和函式庫都在裡面，所以第一支約〔BUILD1〕分鐘，第二支約〔BUILD2〕分鐘。比對約五分鐘：</p>
+<p>需要 <a href="step06.html">Step 6</a> 編過 Romulus 的那個目錄，編譯器和函式庫都在裡面，所以第一支約五到十分鐘，第二支約兩到四分鐘。比對約五分鐘：</p>
 <div class="cmd"><pre>B=~/openbmc-lab/build
 scripts/build-bmcweb.sh $B $U ~/openbmc-lab/bmcweb-after
 git -C $U switch -q --detach f4630db00d
@@ -311,7 +335,24 @@ scripts/build-bmcweb.sh $B $U ~/openbmc-lab/bmcweb-before
 sudo apt install qemu-system-arm sshpass curl
 scripts/compare-bmcweb.sh qemu-system-arm $B/romulus.static.mtd \
     ~/openbmc-lab/bmcweb-before ~/openbmc-lab/bmcweb-after</pre></div>
-<div class="out"><span class="cap">輸出，省略 apt 和開機的訊息</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出，省略 apt 和開機的訊息</span><pre>bmcweb: ce64132a systems: Fix StopBootOnFault error check
+~/openbmc-lab/bmcweb-after: 3622444 byte，SHA-256 6ad338181caa
+bmcweb: f4630db0 registries_test: Cover every message registry
+~/openbmc-lab/bmcweb-before: 3622444 byte，SHA-256 9de1ef22dbee
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 改之前：Settings 開著 | 200 | ✅ |
+| 改之前：換上了 | SHA-256 9de1ef22dbee，要的是 9de1ef22dbee | ✅ |
+| 改之前：停掉 Settings | 500，應該是 500 | ✅ | <b class="n">1</b>
+| 改之前：再啟動 Settings | 200，和停掉之前一樣 | ✅ |
+| 改之前：Settings 卡住，不回答 | 500，應該是 500 | ✅ |
+| 改之後：Settings 開著 | 200 | ✅ |
+| 改之後：換上了 | SHA-256 6ad338181caa，要的是 6ad338181caa | ✅ |
+| 改之後：停掉 Settings | 200，應該是 200 | ✅ | <b class="n">2</b>
+| 改之後：停掉時 StopBootOnFault 不見，別的沒有變 | -Boot/AutomaticRetryAttempts -Boot/AutomaticRetryConfig … -PowerRestorePolicy | ✅ | <b class="n">3</b>
+| 改之後：再啟動 Settings | 200，和停掉之前一樣 | ✅ |
+| 改之後：Settings 卡住，不回答 | 500，應該是 500 | ✅ | <b class="n">4</b>
+| Settings 開著時，兩支說的一樣 | 一個字都沒有差 | ✅ |</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>改之前，停掉 <code>Settings</code> 是 500。先看到它壞，才知道後面的 200 是修好的，不是本來就好。</span></li>
 <li><b class="n">2</b><span>改之後是 200。</span></li>
@@ -344,7 +385,16 @@ scripts/compare-bmcweb.sh qemu-system-arm $B/romulus.static.mtd \
 <h3>先跑一次：對今天的 <code>master</code> 還能不能送</h3>
 <p>上游每天都在動。這支腳本重新下載 <code>master</code>，把兩個 patch 套上去，檢查訊息，再查一次有沒有別人在改：</p>
 <div class="cmd"><pre>scripts/accept-step18.sh -q ~/openbmc-lab/step18</pre></div>
-<div class="out"><span class="cap">輸出，2026-12-25，約一分鐘</span><pre>(stub)</pre></div>
+<div class="out"><span class="cap">輸出，2026-12-25，約半分鐘</span><pre>| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 上游的 master | `f4630db00d`，2026-12-24 | ✅ |
+| 上游還有這個問題 | redfish-core/lib/systems.hpp 的 `!= EBADR \|\|` | ✅ |
+| 套得上今天的 master | 2 個 patch | ✅ |
+| commit 訊息 | systems: Refactor getStopBootOnFault lambda | ✅ |
+| commit 訊息 | systems: Fix StopBootOnFault error check | ✅ |
+| Signed-off-by | 0／2，要你自己加 | ⏳ |
+| 沒有別人在改同一段 | 鏡像最新的一筆：2026-12-24 19:42 UTC。bmcweb 一共 4161 個改動，還開著的有 392 個 | ✅ |
+| 官方的 Docker 流程 | 沒跑 | — |</pre></div>
 <p>第三種符號 ⏳ 是故意的：沒有簽名不是做錯，是還沒輪到你。標成 ✅ 會以為好了，標成 ❌ 會想叫程式自己補。</p>
 <p>拿掉 <code>-q</code>，就會再跑 <a href="step17.html">Step 17</a> 用過的官方 Docker 流程。<strong>一個 commit 跑一次</strong>，因為 Gerrit 上一個 commit 就是一個改動，Jenkins 也是分開測。第二個修好了第一個弄壞的東西，這樣還是不行：</p>
 <div class="cmd"><pre>scripts/accept-step18.sh ~/openbmc-lab/step18</pre></div>
@@ -430,7 +480,7 @@ git push gerrit HEAD:refs/for/master</pre></div>
 <figcaption>圖 18.3 — 一個 patch 推上去之後。下面那條線平均會走好幾次。</figcaption>
 </figure>
 <ul>
-<li><strong>第一次會看到「User not approved, see admin, no CI」。</strong>Jenkins 只替名單上的人跑，名單和 CLA 綁在一起。還沒進名單，請 maintainer 幫忙放行。</li>
+<li><strong>看到「User not approved, see admin, no CI」，</strong>是你還沒進名單。Jenkins 只替名單上的人跑，名單和 CLA 綁在一起。先確認 CLA 有沒有收到，再請 maintainer 幫忙。</li>
 <li><strong>要改，就 <code>git commit --amend</code> 再推一次，</strong>不要疊新的 commit。<code>Change-Id:</code> 相同，Gerrit 就當成下一版。</li>
 <li><strong>等多久：</strong>2026 年 6 月以來合併的 230 個 bmcweb 改動，中位數是 11 天、4 版。文件說沒有人回的話，大約一星期後再提醒。</li>
 </ul>
@@ -445,7 +495,7 @@ git push gerrit HEAD:refs/for/master</pre></div>
 </tbody></table>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">你的 patch 被 reviewer 挑剔，你怎麼處理？</p>
-<p>先分清楚他在問什麼。問「為什麼」，通常是我的訊息沒寫清楚，那就改訊息，不是只在留言裡解釋，因為以後的人只看得到 commit。要我改程式，我會先確認有沒有帶進新的問題：我修的這個 bug，就是作者照 reviewer 的意見多改一處時寫錯的，後來又過了四版都沒有人發現。所以每改一版，我會重跑測試，把新的情況也加進去。不同意的時候，拿實測的結果討論。</p></div>
+<p>先分清楚對方在問什麼。問「為什麼」，通常是我的訊息沒寫清楚，那就改訊息，不是只在留言裡解釋，因為以後的人只看得到 commit。要我改程式，我會先確認有沒有帶進新的問題：我修的這個 bug，就是作者照 reviewer 的意見多改一處時寫錯的，後來又過了四版都沒有人發現。所以每改一版，我會重跑測試，把新的情況也加進去。不同意的時候，拿實測的結果討論。</p></div>
 
 <h2 id="s8">18.8 常見錯誤</h2>
 <div class="traps">
@@ -467,7 +517,7 @@ git push gerrit HEAD:refs/for/master</pre></div>
 </ul>
 <p><strong>目前的限制：</strong>沒有送出去，所以上游要不要收、reviewer 會怎麼說，都還不知道。沒有在真的板子上測過。Gerrit 上設成 private 的改動也看不到。</p>
 <p>十八個 step 到這裡都做完了。每一步留下的、還沒做的事，都在 <a href="https://github.com/poyilee1030/learn-openbmc/blob/main/ROADMAP.md">ROADMAP</a> 的「後續清單」。</p>
-<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。全部在 GitHub 的機器上跑，沒有在一般的筆電上試過；<a href="#s7">18.7</a> 的簽名指令用假的名稱試過，推送的沒有試。要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。全部在 GitHub 的機器上跑，沒有在一般的筆電上試過；<a href="#s7">18.7</a> 的簽名和匯出也照抄跑過，用的是假的名稱，推送的沒有試。要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
 <h3>自我測驗</h3>
 <details><summary>把條件改成 <code>ec.value() == EBADR || ec.value() == host_unreachable</code>，裡面的程式不動，會怎樣？</summary><p>剛好相反：這兩種會回 500，真正的錯誤（例如逾時）反而安靜地放過。<code>==</code> 配 <code>||</code> 說的是「是其中一個」，要放過它們，得再加上「不是」。</p></details>
 <details><summary>第一個 commit 的測試裡，為什麼沒有「服務不在」的情況？</summary><p>因為那時候 bug 還在，寫了會紅。每個 commit 都要單獨通過，所以那兩條測試和修正放在同一個 commit。第一個只測搬過去之後不變的行為。</p></details>
