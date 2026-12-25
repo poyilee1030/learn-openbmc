@@ -1,0 +1,17 @@
+name: demo17 docker2
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-docker2.yml] } }
+permissions: {}
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: step-17, persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-sh > /dev/null
+          s=$SECONDS; scripts/docker-unit-test.sh ~/docker-ci 2> ~/log | sed 's/^/@V /'; echo "@@FIRST ${PIPESTATUS[0]} $((SECONDS-s)) 秒"
+          grep -v '^#\|^Step\|^ --->\|^Get:' ~/log | tail -700
+          docker images --format '{{.Repository}} {{.Size}}'; df -h / | tail -1; docker system df
+          s=$SECONDS; scripts/docker-unit-test.sh ~/docker-ci 2> /dev/null; echo "@@SECOND $? $((SECONDS-s)) 秒"
