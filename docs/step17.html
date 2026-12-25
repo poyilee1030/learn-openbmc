@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 17：自動化測試</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+TC:wght@400;600;700;800;900&amp;display=swap">
+<style>
+/* 全書共用。顏色 = 執行者：pc 你的電腦、qemu 模擬的硬體、linux BMC 上的 Linux、obmc OpenBMC 的服務 */
+:root{color-scheme:dark;--bg:#0f1830;--panel:#17233f;--panel2:#1e2d4f;--line:#33466e;--ink:#e9eefb;--mute:#a9b7d6;
+--pc:#6db8ff;--qemu:#ff9e7a;--linux:#5fd6b5;--obmc:#c7a8ff;--ok:#9be15d;--bad:#ff7088;--key:#ffd86b;
+--sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;--mono:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 var(--sans)}
+.page{max-width:67.5rem;margin:0 auto;padding:0 1.25rem 4rem}
+a{color:var(--pc);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:2px solid var(--key);outline-offset:3px}
+nav.bar{display:flex;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:15px}
+nav.bar.end{border:0;border-top:1px solid var(--line);margin-top:3rem}nav .off{color:var(--mute)}
+h1{font-size:2.9rem;line-height:1.2;font-weight:900;margin:.4rem 0 1rem}
+h2{font-size:1.85rem;line-height:1.35;font-weight:800;margin:4rem 0 1rem;padding-top:1.4rem;border-top:3px solid var(--line)}
+h3{font-size:1.25rem;font-weight:700;margin:2.2rem 0 .6rem}p{margin:.8rem 0}
+.badge{display:inline-block;background:var(--pc);color:#0b1428;font-weight:800;border-radius:6px;padding:.1rem .8rem;margin-top:2.2rem}
+.lead{font-size:1.2rem;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;padding:0;margin:1.2rem 0;list-style:none;font-size:15px}
+.legend i{display:inline-block;width:.95em;height:.95em;border-radius:3px;margin-right:.45em;vertical-align:-.1em}
+code{font-family:var(--mono);font-variant-ligatures:none;font-size:.88em;background:var(--panel2);border-radius:4px;padding:.08em .35em}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:16px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:.55rem .8rem;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;border-bottom-width:2px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.new{color:var(--ok);font-size:.85em;font-weight:700;margin-left:.5em}
+.card,.box{background:var(--panel);border-radius:12px;padding:1.1rem 1.4rem;margin:1.4rem 0}
+.box{border:1px solid var(--line)}.box>h4,.ask>h4{margin:.1rem 0 .5rem;font-size:1.08rem}
+.ask{background:#2b2550;border-radius:12px;padding:1.1rem 1.4rem;margin:1.8rem 0}.ask>h4{color:var(--obmc)}
+.ask .q{font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.two>*{min-width:0}
+pre{font-family:var(--mono);font-size:14px;line-height:1.65;margin:0;overflow-x:auto;font-variant-ligatures:none}
+pre code{background:none;padding:0;font-size:1em}
+.cmd,.out,figure.code{margin:1rem 0;border-radius:10px;background:#0a1122;border:1px solid var(--line);overflow:hidden}
+.cmd{border-left:5px solid var(--pc)}.cmd pre,.out pre{padding:.8rem 1.1rem}
+.cmd::before,.out>.cap,figure.code>.cap{display:block;font:600 13.5px/1.6 var(--sans);color:var(--mute);padding:.35rem 1.1rem;background:var(--panel)}
+.cmd::before{content:"貼上執行";color:var(--pc)}.cmd.bmc::before{content:"在 BMC 上執行";color:var(--linux)}.cmd.bmc{border-left-color:var(--linux)}
+figure.code pre{padding:.7rem 0}.l{display:block;padding:0 1.1rem 0 0;white-space:pre;width:max-content;min-width:100%}
+.l::before{content:attr(data-n);display:inline-block;width:3.4em;padding-right:1.1em;text-align:right;color:#6d7fa8;user-select:none}
+.hl{background:#24365f;box-shadow:inset 4px 0 0 var(--key)}.c{color:#93a6cf}
+b.n,.nn{display:inline-block;min-width:1.55em;height:1.55em;border-radius:1em;background:var(--key);color:#1b1500;font:700 12.5px/1.55em var(--sans);text-align:center}
+ol.read{list-style:none;padding:0}ol.read li{display:grid;grid-template-columns:2.2em 1fr;margin:.4rem 0}ol.read b.n{justify-self:start;margin-top:.32rem;width:1.55em}
+.good{color:var(--ok)}.warn{color:var(--bad)}.kw{color:var(--key)}
+figure.fig{margin:1.6rem 0;background:var(--panel);border-radius:12px;padding:1rem 1.2rem}
+figure.fig svg{display:block;width:100%;height:auto}figcaption{color:var(--mute);font-size:15px;padding-top:.7rem}
+svg text{font-family:var(--sans);font-variant-ligatures:none}
+.s-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.s-lbl{font-size:13px;fill:var(--ink)}.s-sm{font-size:11.5px;fill:var(--mute)}
+svg .s-mono{font-size:11.5px;fill:var(--ink);font-family:var(--mono)}svg .s-key{font-size:12.5px;fill:var(--key);font-family:var(--mono)}
+.b-pc{stroke:var(--pc)}.b-qemu{stroke:var(--qemu)}.b-linux{stroke:var(--linux)}.b-obmc{stroke:var(--obmc)}.b-bad{stroke:var(--bad)}.b-ok{stroke:var(--ok)}
+.traps{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.traps section{background:var(--panel);border-radius:12px;padding:1rem 1.3rem}
+.traps h4{margin:0 0 .4rem;font-size:1.05rem}.traps dl{margin:0;display:grid;grid-template-columns:3em 1fr;gap:.2rem .6rem}.traps dt{color:var(--mute)}.traps dd{margin:0}
+details{background:var(--panel);border-radius:10px;padding:.7rem 1.2rem;margin:.7rem 0}summary{cursor:pointer;font-weight:600}
+td:first-child code{white-space:nowrap}
+
+.new{white-space:nowrap}
+.nw td:first-child{white-space:nowrap}
+.yn td:not(:first-child),.yn th:not(:first-child){text-align:center;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step16.html">← Step 16</a><span class="off">Step 18 →</span></nav>
+
+<header>
+<span class="badge">Step 17</span>
+<h1>改了一行，讓機器去開一台 BMC 看看</h1>
+<p class="lead">前面每一步都有測試和驗收，但要有人記得跑。這一章讓 GitHub 在每個 PR 自己做三件事：編開機計數器、跑每一支測試、開一台 BMC 看它好不好。再故意弄壞計數器，看它會不會紅；同樣的程式連跑十次，看它會不會亂紅。</p>
+<ul class="legend" aria-label="全書的顏色代表誰在做事">
+<li><i style="background:var(--pc)"></i>電腦，這一章也包括 GitHub 的機器</li><li><i style="background:var(--qemu)"></i>QEMU，模擬的硬體</li><li><i style="background:var(--linux)"></i>BMC 上的 Linux</li><li><i style="background:var(--obmc)"></i>OpenBMC 的服務</li></ul>
+<table>
+<thead><tr><th style="white-space:nowrap">小節</th><th>檔案</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><td><a href="#s1">17.1</a></td><td><code>.github/workflows/verify-roadmap.yml</code></td><td>每個 PR 都會跑的檢查。原本是手動觸發、確認 ROADMAP 寫得對不對的</td></tr>
+<tr><td><a href="#s2">17.2</a></td><td><code>scripts/run-tests.sh</code><span class="new">新增</span></td><td>跑 <code>tests/</code> 裡的每一支測試，最後列一張表</td></tr>
+<tr><td><a href="#s3">17.3</a></td><td><code>scripts/cross-build.sh</code><span class="new">新增</span></td><td>不用 bitbake，半分鐘編出 BMC 能跑的開機計數器</td></tr>
+<tr><td><a href="#s4">17.4</a></td><td><code>scripts/verify-boot.sh</code></td><td>開一台 BMC，換上剛編好的計數器，重開機，檢查整台好不好</td></tr>
+<tr><td><a href="#s6">17.6</a></td><td><code>tests/test_accept_step03.py</code>、<code>07</code>、<code>15</code>、<code>16</code></td><td>修四條偶爾會紅的測試</td></tr>
+<tr><td><a href="#s7">17.7</a></td><td><code>scripts/docker-unit-test.sh</code><span class="new">新增</span></td><td>用 OpenBMC 官方 CI 的流程測開機計數器</td></tr>
+<tr><td><a href="#s8">17.8</a></td><td><code>scripts/accept-step17.sh</code><span class="new">新增</span></td><td>驗收：去問 GitHub，該紅的有沒有紅，該綠的有沒有綠</td></tr>
+<tr><td>—</td><td><code>tests/test_workflows.py</code><span class="new">新增</span>、<code>step01.yml</code>、<code>step15.yml</code>、上面每支腳本自己的測試</td><td>檢查 workflow 有沒有漏跑；不相干的改動不再叫起 Step 1 和 Step 15 的開機驗收</td></tr>
+</tbody></table>
+<div class="card"><strong>一句話：</strong>每個 PR 都要通過同一組檢查，而且開機檢查測到的，<strong>一定是這個 PR 改的那一份程式。</strong><br>
+<strong>誰和誰互動：</strong>GitHub 看到 PR，就借一台乾淨的 Ubuntu 執行 repo 裡的腳本；腳本在那台機器上用 QEMU 開 BMC，再用 SSH 和 HTTPS 問它。<br>
+<strong>這一步不做：</strong>不在每個 PR 重編 image（要好幾個小時的快取才快得起來），也不會自動合併。</div>
+</header>
+
+<h2 id="s1">17.1 一個 PR 會經過哪些檢查</h2>
+<p>到 Step 16 為止，每一步有自己的 workflow，改到那一步的檔案才會跑。好處是省時間，壞處是<strong>沒有人保證「改了 A，B 還是好的」</strong>：寫的人要自己想清楚會影響誰，再把檔名列進去。</p>
+<h3>先跑一次：看一個真的 PR 跑過什麼</h3>
+<p>這個 repo 是公開的，不用登入就問得到：</p>
+<div class="cmd"><pre>API=https://api.github.com/repos/poyilee1030/learn-openbmc
+curl -s "$API/actions/runs/51709884561/jobs" | python3 -c '
+import json, sys
+from datetime import datetime
+for job in json.load(sys.stdin)["jobs"]:
+    start, end = (datetime.fromisoformat(job[k][:-1]) for k in ("started_at", "completed_at"))
+    print(f"{job["name"]:12} {job["conclusion"]:8} {(end - start).seconds:4} 秒")'</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>tests (1/4)  success   239 秒
+style        success    12 秒
+tests (2/4)  success   273 秒
+service      success   105 秒
+tests (3/4)  success   288 秒
+boot         success   410 秒
+tests (4/4)  success    88 秒</pre></div>
+<figure class="fig">
+<svg viewBox="0 0 900 296" role="img" aria-label="一個 PR 推上來之後，同時跑四種檢查：style、分成四份的 tests、service 和 boot，全部是綠的才合併"><defs><marker id="m1" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<rect x="8" y="112" width="120" height="70" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="68" y="142" text-anchor="middle" font-weight="700">PR 推上來</text>
+<text class="s-sm" x="68" y="164" text-anchor="middle">每一次都跑</text>
+<rect x="190" y="8" width="560" height="58" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="256" y="43" text-anchor="middle">style</text>
+<text class="s-lbl" x="330" y="32">排版、shellcheck</text>
+<text class="s-sm" x="330" y="53">抓得到：寫法不一致、腳本常見的陷阱</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="130" y1="147" x2="186" y2="37" marker-end="url(#m1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="752" y1="37" x2="800" y2="147" marker-end="url(#m1)"/></g>
+<rect x="190" y="80" width="560" height="58" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="256" y="115" text-anchor="middle">tests ×4</text>
+<text class="s-lbl" x="330" y="104">tests/ 裡的每一支</text>
+<text class="s-sm" x="330" y="125">抓得到：工具和腳本自己的邏輯</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="130" y1="147" x2="186" y2="109" marker-end="url(#m1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="752" y1="109" x2="800" y2="147" marker-end="url(#m1)"/></g>
+<rect x="190" y="152" width="560" height="58" rx="10" class="s-box b-pc"/>
+<text class="s-key" x="256" y="187" text-anchor="middle">service</text>
+<text class="s-lbl" x="330" y="176">編譯、單元測試、ASan</text>
+<text class="s-sm" x="330" y="197">抓得到：計數器的規則、存檔、D-Bus 介面</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="130" y1="147" x2="186" y2="181" marker-end="url(#m1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="752" y1="181" x2="800" y2="147" marker-end="url(#m1)"/></g>
+<rect x="190" y="224" width="560" height="58" rx="10" class="s-box b-qemu"/>
+<text class="s-key" x="256" y="259" text-anchor="middle">boot</text>
+<text class="s-lbl" x="330" y="248">編給 ARM、放進 BMC、重開機</text>
+<text class="s-sm" x="330" y="269">抓得到：路徑、權限、和別的服務接不接得起來</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="130" y1="147" x2="186" y2="253" marker-end="url(#m1)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="752" y1="253" x2="800" y2="147" marker-end="url(#m1)"/></g>
+<rect x="804" y="112" width="88" height="70" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="848" y="142" text-anchor="middle" font-weight="700">全綠</text>
+<text class="s-sm" x="848" y="164" text-anchor="middle">才合併</text></svg>
+<figcaption>圖 17.1 — 越下面越貴，也越接近真的。每一種抓的東西不同，少了哪一種都會有漏。</figcaption>
+</figure>
+<p>七個 job 各借一台機器，同時跑，所以等的是最慢的那一個。什麼時候跑，寫在設定檔的開頭：</p>
+<figure class="code"><div class="cap"><code>.github/workflows/verify-roadmap.yml:5–11</code> — 什麼時候跑</div><pre data-src=".github/workflows/verify-roadmap.yml" data-a="5" data-b="11"><span class="l" data-n="5">on:</span><span class="l hl" data-n="6">  pull_request:</span><span class="l" data-n="7">  push:</span><span class="l" data-n="8">    branches: [main]</span><span class="l" data-n="9">  workflow_dispatch:</span><span class="l" data-n="10"></span><span class="l" data-n="11">permissions: {}</span></pre></figure>
+<ul>
+<li><strong><code>pull_request:</code> 後面什麼都沒有。</strong>加了 <code>paths:</code> 的話，沒改到那些檔案的 PR 一項都不會跑，看起來也沒有紅。</li>
+<li><strong><code>permissions: {}</code> 是什麼都不准。</strong>PR 裡的程式會在這台機器上執行，寫 PR 的人不一定認識。需要讀 repo 的 job 再自己加 <code>contents: read</code>。</li>
+</ul>
+<div class="box"><h4>先認識這一章的名詞</h4>
+<table class="nw">
+<thead><tr><th>名詞</th><th>它是什麼</th><th>在這一章</th></tr></thead>
+<tbody>
+<tr><td>CI</td><td>continuous integration，持續整合。每次改動都自動編譯、測試，早一點知道壞了</td><td>GitHub Actions。OpenBMC 自己用的是 Jenkins</td></tr>
+<tr><td>workflow</td><td>一個 YAML 檔，寫「什麼時候、做哪些事」</td><td><code>.github/workflows/</code> 裡的每一個檔案</td></tr>
+<tr><td>job</td><td>workflow 裡的一組步驟，自己一台機器</td><td>圖 17.1 的每一格</td></tr>
+<tr><td>runner</td><td>執行 job 的那台機器，用完就丟</td><td>Ubuntu 24.04，4 核心、16 GB 記憶體</td></tr>
+<tr><td>artifact</td><td>一次執行留下來的檔案，過期會刪掉</td><td>Step 16 編好的 <code>learn-board</code> image</td></tr>
+<tr><td>flaky test</td><td>程式沒有改，卻有時綠有時紅的測試。中文就叫不穩定的測試</td><td><a href="#s6">17.6</a></td></tr>
+</tbody></table></div>
+
+<h2 id="s2">17.2 一個指令跑完每一支測試</h2>
+<h3>先跑一次：在自己的電腦上</h3>
+<p>CI 跑的是 repo 裡的腳本，不是只寫在 YAML 裡的指令，所以推上去之前就能先跑。先挑幾支快的，連跑三次。在 repo 的根目錄：</p>
+<div class="cmd"><pre>sudo apt install git g++ meson pkg-config libgtest-dev python3-yaml gdb gdb-multiarch \
+    zstd sshpass squashfs-tools
+scripts/run-tests.sh -n 3 tests/test_fru.py tests/test_meta_learn.py tests/test_workflows.py 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>| 測試 | 結果 | 符合 |
+| --- | --- | --- |
+| test_fru.py | 3 次裡紅了 0 次，每次 42 條，9.5 秒 | ✅ |
+| test_meta_learn.py | 3 次裡紅了 0 次，每次 19 條，0.1 秒 | ✅ |
+| test_workflows.py | 3 次裡紅了 0 次，每次 13 條，0.4 秒 | ✅ |</pre></div>
+<p>不給檔名就是全部，約十五分鐘。GitHub 上分給四台機器（<code>-p 1/4</code> 到 <code>-p 4/4</code>），所以快很多。</p>
+<figure class="code"><div class="cap"><code>scripts/run-tests.sh:78–86</code> — 跑一支測試</div><pre data-src="scripts/run-tests.sh" data-a="78" data-b="86"><span class="l" data-n="78">        <span class="c"># 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，</span></span><span class="l" data-n="79">        <span class="c"># 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因。</span></span><span class="l" data-n="80">        <span class="c"># setsid 讓每一支測試自己一組：要停的時候停得乾淨，而且 Ctrl+C 只由 cleanup 送一次</span></span><span class="l hl" data-n="81">        setsid env --default-signal=INT,QUIT python3 "$file" -v &gt; "$LOG" 2&gt;&amp;1 &amp;</span><span class="l" data-n="82">        CHILD=$!</span><span class="l" data-n="83">        wait $CHILD</span><span class="l" data-n="84">        code=$?</span><span class="l" data-n="85">        CHILD=</span><span class="l" data-n="86">        ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$LOG" | tail -n 1)</span></pre></figure>
+<table>
+<thead><tr><th>情況</th><th>怎麼算</th><th>為什麼</th></tr></thead>
+<tbody>
+<tr><td>結束碼是 0，但一條都沒有跑到</td><td class="warn">紅</td><td>忘了寫 <code>unittest.main()</code> 的檔案，執行起來就是這樣。什麼都沒測，不能說是綠的</td></tr>
+<tr><td>有測試被跳過</td><td>綠，但會說跳過幾條、原因是什麼</td><td>不說的話，少裝一個工具，那幾條就再也沒有人跑</td></tr>
+<tr><td>第一支就紅了</td><td>後面照樣跑完</td><td>一次看到全部的問題，不用改一個、推一次</td></tr>
+<tr><td>新加了一支測試</td><td>自動算進去</td><td>要手動加進清單的話，總有一天會忘記</td></tr>
+</tbody></table>
+<div class="box"><h4>為什麼要有 <code>env --default-signal</code></h4>
+<p>第一次放到 GitHub 上，測「按 Ctrl+C 會怎樣」的那幾條全部紅了，直接執行卻是好的。原因是 bash 腳本用 <code>&amp;</code> 放到背景的程式，<strong>預設不理 Ctrl+C，而且它底下的每一支都會繼承。</strong>測試送出 Ctrl+C，被測的腳本不理，就一直等到逾時。<code>env --default-signal=INT</code> 把它改回來。</p></div>
+<p>只有 <code>test_accept_step05.py</code> 不在裡面。它要十分鐘，測的是「Step 5 的驗收腳本抓不抓得到壞的計數器」；那支腳本和計數器都沒有改的話，結果不會變，所以留給 <code>step05.yml</code>，改到了才跑。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">CI 的檢查越加越多，一個 PR 要等很久。你會怎麼決定哪些每次都跑、哪些不用？</p>
+<p>我會看「這次的改動有沒有可能改變結果」和「漏掉的代價」。便宜的全部每次跑：排版、單元測試、編譯。貴的只留一條最有代表性的路，例如開一次機、確認新程式真的在裡面；完整的驗收改到相關檔案時才跑。這個 repo 是約七分鐘的檢查給每個 PR，一個多小時的開機驗收看路徑觸發。代價是路徑可能列漏，所以另外用測試去檢查那些清單，合併之後在主線也再跑一次。</p></div>
+<h2 id="s3">17.3 不用 bitbake，半分鐘編出 BMC 能跑的程式</h2>
+<p>開機檢查要用的 image 是 Step 16 編好的，裡面的計數器是<strong>當時的那一版</strong>。直接拿來開機，PR 把計數器改成什麼樣子，結果都一樣。</p>
+<figure class="fig">
+<svg viewBox="0 0 900 210" role="img" aria-label="直接拿編好的 image 開機，測到的是舊的計數器；這裡先編 PR 改的那一支，換進開著的 BMC，重開機再檢查"><defs><marker id="m2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="30" font-weight="700">直接開機</text>
+<text class="s-lbl" x="16" y="150" font-weight="700">這裡的做法</text>
+<rect x="130" y="8" width="190" height="72" rx="10" class="s-box b-pc" stroke-dasharray="6 5"/>
+<text class="s-lbl" x="225" y="38" text-anchor="middle">PR 改的計數器</text>
+<text class="s-sm" x="225" y="60" text-anchor="middle">沒有人用到</text>
+<rect x="370" y="8" width="240" height="72" rx="10" class="s-box b-obmc"/>
+<text class="s-lbl" x="490" y="38" text-anchor="middle">image，Step 16 編的</text>
+<text class="s-sm" x="490" y="60" text-anchor="middle">裡面是當時的計數器</text>
+<rect x="670" y="8" width="220" height="72" rx="10" class="s-box b-bad"/>
+<text class="s-lbl" x="780" y="38" text-anchor="middle">永遠是綠的</text>
+<text class="s-sm" x="780" y="60" text-anchor="middle">測到的是舊的</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="612" y1="44" x2="666" y2="44" marker-end="url(#m2)"/></g>
+<rect x="130" y="128" width="190" height="72" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="225" y="158" text-anchor="middle">PR 改的計數器</text>
+<text class="s-sm" x="225" y="180" text-anchor="middle">cross-build.sh，半分鐘</text>
+<rect x="370" y="128" width="240" height="72" rx="10" class="s-box b-linux"/>
+<text class="s-lbl" x="490" y="158" text-anchor="middle">開著的 BMC</text>
+<text class="s-sm" x="490" y="180" text-anchor="middle">換掉 /usr/bin/boot-counter</text>
+<rect x="670" y="128" width="220" height="72" rx="10" class="s-box b-ok"/>
+<text class="s-lbl" x="780" y="158" text-anchor="middle">重開機，再檢查</text>
+<text class="s-sm" x="780" y="180" text-anchor="middle">測到的是這個 PR</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="322" y1="164" x2="366" y2="164" marker-end="url(#m2)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="612" y1="164" x2="666" y2="164" marker-end="url(#m2)"/></g></svg>
+<figcaption>圖 17.2 — 上面那條路每次都會過，這是它最危險的地方。</figcaption>
+</figure>
+<p>重編 image 最準確，可是沒有快取要好幾個小時，有快取也要十幾分鐘。這裡改成只編那一支，再放進開著的 BMC。</p>
+<h3>先跑一次</h3>
+<div class="cmd"><pre>sudo apt install g++-arm-linux-gnueabihf git g++ meson pkg-config libsystemd-dev nlohmann-json3-dev \
+    python3-yaml python3-mako python3-inflection python3-jsonschema
+scripts/cross-build.sh 2&gt; /dev/null
+file build-bmc/boot-counter | cut -d, -f1-3
+arm-linux-gnueabihf-readelf -d build-bmc/boot-counter | grep NEEDED</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>執行檔: build-bmc/boot-counter
+大小: 173640 byte
+SHA-256: de7ed701f73a7e704a54d459da42bcc8cf1b42c9f8df238a373a7fff5af626b1
+build-bmc/boot-counter: ELF 32-bit LSB pie executable, ARM, EABI5 version 1 (GNU/Linux) <b class="n">1</b>
+ 0x00000001 (NEEDED)                     Shared library: [libsystemd.so.0] <b class="n">2</b>
+ 0x00000001 (NEEDED)                     Shared library: [libstdc++.so.6]
+ 0x00000001 (NEEDED)                     Shared library: [libgcc_s.so.1]
+ 0x00000001 (NEEDED)                     Shared library: [libc.so.6]
+ 0x00000001 (NEEDED)                     Shared library: [ld-linux-armhf.so.3]</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>你的電腦跑不了它，這是給 ARM 用的。在一種 CPU 上編給另一種用，叫<strong>交叉編譯（cross compile）</strong>。</span></li>
+<li><b class="n">2</b><span><strong>執行時才要的函式庫，</strong>這五個 BMC 上都有。sdbusplus 不在裡面，因為它直接編進執行檔了：image 裡的那一份是另一個版本的 GCC 編的，不想靠運氣相容。</span></li>
+</ol>
+<h3>連結的時候，不需要真的 libsystemd</h3>
+<p>最麻煩的是 <code>libsystemd</code>：要給 ARM 用的那一份，Ubuntu 平常只裝自己這種 CPU 的。可以叫 apt 也去拿 ARM 的套件，但那要改整台電腦的套件來源。</p>
+<p>其實連結的時候，工具只想知道<strong>「有沒有這個名稱」</strong>，不會去看裡面的程式。所以照電腦上那一份的名單，做一個空殼：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 224" role="img" aria-label="在電腦上連結時用空殼的 libsystemd，執行檔只記下名稱；放到 BMC 上執行時，用的是 image 裡真的那一份"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<text class="s-lbl" x="16" y="26" font-weight="700">在電腦上連結</text>
+<text class="s-lbl" x="16" y="156" font-weight="700">在 BMC 上執行</text>
+<rect x="150" y="8" width="170" height="76" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="235" y="38" text-anchor="middle">計數器的機器碼</text>
+<text class="s-sm" x="235" y="62" text-anchor="middle">要用 sd_bus_open</text>
+<rect x="364" y="8" width="230" height="76" rx="10" class="s-box b-pc" stroke-dasharray="6 5"/>
+<text class="s-lbl" x="479" y="38" text-anchor="middle">空殼 libsystemd.so</text>
+<text class="s-sm" x="479" y="62" text-anchor="middle">有這個名稱，裡面是空的</text>
+<rect x="660" y="8" width="230" height="76" rx="10" class="s-box b-pc"/>
+<text class="s-lbl" x="775" y="38" text-anchor="middle">執行檔</text>
+<text class="s-sm" x="775" y="62" text-anchor="middle">記著：要 libsystemd.so.0</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="322" y1="46" x2="360" y2="46" marker-end="url(#m3)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="596" y1="46" x2="656" y2="46" marker-end="url(#m3)"/></g>
+<rect x="364" y="138" width="230" height="76" rx="10" class="s-box b-linux"/>
+<text class="s-lbl" x="479" y="168" text-anchor="middle">真的 libsystemd.so.0</text>
+<text class="s-sm" x="479" y="192" text-anchor="middle">image 裡本來就有</text>
+<rect x="660" y="138" width="230" height="76" rx="10" class="s-box b-obmc"/>
+<text class="s-lbl" x="775" y="168" text-anchor="middle">boot-counter 在跑</text>
+<text class="s-sm" x="775" y="192" text-anchor="middle">叫到的是真的那一份</text>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="775" y1="86" x2="775" y2="134" marker-end="url(#m3)"/></g>
+<g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="596" y1="176" x2="656" y2="176" marker-end="url(#m3)"/></g></svg>
+<figcaption>圖 17.3 — 空殼（虛線）留在電腦上，不會進到 BMC。</figcaption>
+</figure>
+<figure class="code"><div class="cap"><code>scripts/cross-build.sh:34–45</code> — 從這台電腦的 libsystemd 抄名單</div><pre data-src="scripts/cross-build.sh" data-a="34" data-b="45"><span class="l" data-n="34">    <span class="c"># nm 的一行是「位址 大小 種類 名稱@&#64;版本」，T 是函式，R 是唯讀的變數。整理成「版本 名稱 種類 大小」</span></span><span class="l hl" data-n="35">    names=$(nm -DS --defined-only "$real" | sed -n 's/^[^ ]* \([^ ]*\) \([TR]\) \(.*\)@&#64;\(.*\)/\4 \3 \2 \1/p' | sort)</span><span class="l" data-n="36">    [ -n "$names" ] || return 1</span><span class="l" data-n="37">    awk '$3 == "T" { print "void " $2 "(void) {}" } $3 == "R" { print "const char " $2 "[0x" $4 "] = {0};" }' \</span><span class="l" data-n="38">        &lt;&lt;&lt; "$names" &gt; "$LIB/empty.c"</span><span class="l" data-n="39">    for version in $(cut -d' ' -f1 &lt;&lt;&lt; "$names" | uniq); do</span><span class="l" data-n="40">        echo "$version {"</span><span class="l" data-n="41">        sed -n "s/^$version \([^ ]*\) .*/    \1;/p" &lt;&lt;&lt; "$names"</span><span class="l" data-n="42">        echo "};"</span><span class="l" data-n="43">    done &gt; "$LIB/versions"</span><span class="l hl" data-n="44">    $ARM-gcc -shared -Wl,-soname,libsystemd.so.0 -Wl,--version-script="$LIB/versions" \</span><span class="l" data-n="45">        -o "$LIB/libsystemd.so" "$LIB/empty.c" &gt;&amp;2 || return 1</span></pre></figure>
+<table>
+<thead><tr><th>要一樣的</th><th>不一樣會怎樣</th></tr></thead>
+<tbody>
+<tr><td>函式的名稱</td><td>寫錯名稱的程式也連結得過，到 BMC 上才說找不到</td></tr>
+<tr><td>版本，例如 <code>sd_bus_open@&#64;LIBSYSTEMD_209</code></td><td>執行檔不會記下它要哪一版</td></tr>
+<tr><td><code>soname</code>，也就是 <code>libsystemd.so.0</code></td><td>執行檔會去找 <code>libsystemd.so</code>，BMC 上沒有這個檔名</td></tr>
+<tr><td>變數的大小。只有 <code>sd_bus_object_vtable_format</code> 一個不是函式</td><td>sdbusplus 登記每個 method 時都會用到它的位址，少了它就連結不了</td></tr>
+</tbody></table>
+<p>這個做法只適合「介面固定、真的那一份在目標機器上」的函式庫。放進正式 image 的，還是 <a href="step07.html">Step 7</a> 的 recipe 編的那一支。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">在 x86 上編好的 ARM 程式，放到板子上說 <code>No such file or directory</code>，可是檔案明明在。你會看什麼？</p>
+<p>找不到的通常不是它自己，是它要的 loader。用 <code>readelf -l</code> 看 interpreter 那一行：<code>ld-linux-armhf.so.3</code> 是硬體浮點的，<code>ld-linux.so.3</code> 是軟體浮點的，和板子上的不同就會這樣。AST2600 的 image 是前者；AST2500 的 Romulus 是比較舊的 ARM，不能用同一份。loader 對了，再用 <code>readelf -d</code> 看 <code>NEEDED</code> 的函式庫在不在，最後才看版本，那時的錯誤訊息會是 <code>version GLIBC_x not found</code>。</p></div>
+
+<h2 id="s4">17.4 把它放進 BMC，重開機，再看整台好不好</h2>
+<h3>先跑一次</h3>
+<p>先要有 <code>learn-board</code> 的 image。從 <a href="https://github.com/poyilee1030/learn-openbmc/actions/runs/51706636129">這一次執行</a>下載（要登入 GitHub），解壓縮放進 <code>~/openbmc-lab/build/</code>，和 <a href="step16.html#s1">16.1</a> 一樣。這一份是因為計數器改了排版而重編的，16.1 下載過的那一份也可以用。約四分鐘：</p>
+<div class="cmd"><pre>sudo apt install qemu-system-arm sshpass ipmitool curl
+export BMC_MACHINE=ast2600-evb
+scripts/verify-boot.sh qemu-system-arm ~/openbmc-lab/build/learn-board.static.mtd build-bmc/boot-counter 2&gt; /dev/null</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>CPU: AMD EPYC 9V74 80-Core Processor
+QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 416f0986dd35950b3c790c6ef037d8722d2a599cf8eef68e2cdb544b1e59b84a
+VERSION_ID: 3.2.0-dev-412-g851a1c4d56
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 換上這次編的開機計數器 | SHA-256 de7ed701f73a，要的是 de7ed701f73a | ✅ | <b class="n">1</b>
+| 換上後重新啟動服務 | Count 1 → 1 | ✅ | <b class="n">2</b>
+| 失敗的服務 | 沒有 | ✅ |
+| Redfish 首頁，不用登入 | RedfishVersion 1.17.0 | ✅ |
+| 韌體版本 | Redfish 說 "3.2.0-dev-412-g851a1c4d56"，BMC 上是 3.2.0-dev-412-g851a1c4d56（learn-board） | ✅ |
+| 密碼不對 | HTTP 401 | ✅ |
+| 主機的電源 | Redfish 說 "Off"，IPMI 說 off | ✅ |
+| 重開機 | Count 1 → 2，自己重來過 0 次 | ✅ | <b class="n">3</b>
+| Redfish 的 BootCount | 2，D-Bus 上是 2 | ✅ | <b class="n">4</b>
+| kill -9 | Count 2 → 2 | ✅ |
+| Reset | Count 0 | ✅ |
+| 開機 | 68.4 秒到 Ready，QEMU 也關得掉 | ✅ |</pre></div>
+<ol class="read">
+<li><b class="n">1</b><span><strong>先確定換成功了。</strong>兩邊的 SHA-256 不同的話，後面的都不用看，因為測到的是別的東西。</span></li>
+<li><b class="n">2</b><span>同一次開機裡重新啟動服務，次數不能變。</span></li>
+<li><b class="n">3</b><span>整台重開機之後加一。「自己重來過 0 次」是看 <a href="step16.html#s1">16.1</a> 的 <code>NRestarts</code>。</span></li>
+<li><b class="n">4</b><span>bmcweb 問到的，和 D-Bus 上的相同。這是 <a href="step11.html">Step 11</a> 加的欄位。</span></li>
+</ol>
+<p>原本的 <code>verify-boot.sh</code> 自己寫了一套開 QEMU 的程式，現在交給 <a href="step01.html">Step 1</a> 的 <code>boot-bmc.sh</code>，連不上、關不掉這些情況都由它處理。</p>
+<figure class="code"><div class="cap"><code>scripts/verify-boot.sh:76–92</code> — 換上去，確認，再重新啟動服務</div><pre data-src="scripts/verify-boot.sh" data-a="76" data-b="92"><span class="l" data-n="76">    <span class="c"># 先寫到旁邊再改名：正在執行的程式不能直接覆蓋</span></span><span class="l" data-n="77">    INPUT=$COUNTER bmc "cat &gt; /usr/bin/$SERVICE.new &amp;&amp; chmod 755 /usr/bin/$SERVICE.new &amp;&amp;</span><span class="l hl" data-n="78">        mv /usr/bin/$SERVICE.new /usr/bin/$SERVICE &amp;&amp; sync"</span><span class="l" data-n="79">    a=$(bmc sha256sum /usr/bin/$SERVICE | cut -c1-12)</span><span class="l hl" data-n="80">    [ "$a" = "$new" ]</span><span class="l" data-n="81">    code=$?</span><span class="l" data-n="82">    row "換上這次編的開機計數器" "SHA-256 ${a:-問不到}，要的是 $new" $code</span><span class="l" data-n="83">    [ $code -eq 0 ] || return 1</span><span class="l" data-n="84"></span><span class="l" data-n="85">    <span class="c"># 同一次開機，次數不能變。少了這一項的話，拿錯開機編號的會漏掉：flash 上記的是舊的那支存的編號，</span></span><span class="l" data-n="86">    <span class="c"># 新的看到不一樣就加一，接著重開機的那一次剛好是對的</span></span><span class="l" data-n="87">    a=$(count)</span><span class="l" data-n="88">    bmc systemctl restart $SERVICE</span><span class="l" data-n="89">    b=$(count)</span><span class="l hl" data-n="90">    [ -n "$a" ] &amp;&amp; [ "$a" = "$b" ]</span><span class="l" data-n="91">    code=$?</span><span class="l" data-n="92">    row "換上後重新啟動服務" "Count ${a:-問不到} → ${b:-問不到}" $code</span></pre></figure>
+<ul>
+<li><strong>為什麼要先寫到旁邊再改名：</strong>正在執行的程式，它的檔案不能直接改寫，會說 <code>Text file busy</code>。改名只是換掉目錄裡的那一筆，舊的那支繼續用舊的內容。</li>
+<li><strong>為什麼 <code>/usr/bin</code> 寫得進去：</strong>image 裡的檔案系統是唯讀的，上面疊了一層可寫的 jffs2，寫進去的都在那一層。所以重開機之後還在。</li>
+</ul>
+<div class="box"><h4>「換上後重新啟動服務」這一項，是差點漏掉的</h4>
+<p>原本只有重開機那一項：次數要多 1。寫完才想到，如果有人把開機編號的檔案寫成 <code>/etc/machine-id</code>（一個也是亂數、但<strong>永遠不變</strong>的編號），會剛好通過：</p>
+<table>
+<thead><tr><th>發生什麼事</th><th>次數檔裡的編號</th><th>新程式讀到的</th><th>Count</th></tr></thead>
+<tbody>
+<tr><td>第一次開機，用的是 image 裡舊的那支</td><td>這次的 boot ID</td><td>—</td><td>1</td></tr>
+<tr><td>換上新的，直接重開機</td><td>上次的 boot ID</td><td>machine-id，和檔案裡的不同</td><td><strong>2</strong>，看起來是對的</td></tr>
+<tr><td>再重開機</td><td>machine-id</td><td>machine-id，相同</td><td class="warn">2，之後永遠是 2</td></tr>
+</tbody></table>
+<p>換上去之後先重新啟動一次服務，它就露出來了：還是同一次開機，次數卻從 1 變成 2。<strong>檢查要從「它可能怎麼錯」去想，</strong>不是看到正確的結果就好。下一節會真的這樣弄壞一次。</p></div>
+
+<h2 id="s5">17.5 故意弄壞，看哪一個檢查會紅</h2>
+<p>檢查從來沒有紅過的話，不知道它是真的沒問題，還是根本沒在看。所以開了一個<strong>不會合併的</strong><a href="https://github.com/poyilee1030/learn-openbmc/pull/17">PR #17</a>，弄壞兩次，再修好：</p>
+<table>
+<thead><tr><th>推上去的</th><th>改了什麼</th><th>像是哪一種失誤</th></tr></thead>
+<tbody>
+<tr><td>第一次</td><td><code>main.cpp</code> 裡，<code>/proc/sys/kernel/random/boot_id</code> 換成 <code>/etc/machine-id</code></td><td>抄錯檔名。編得過，兩個檔案都存在，內容看起來也像</td></tr>
+<tr><td>第二次</td><td><code>state.cpp</code> 裡，拿掉「同一次開機就不加」的判斷</td><td>改壞了規則</td></tr>
+<tr><td>最後</td><td>兩個都改回來</td><td>修好了</td></tr>
+</tbody></table>
+<table class="yn">
+<thead><tr><th>檢查</th><th>讀錯檔案</th><th>規則改壞</th><th>修好</th></tr></thead>
+<tbody>
+<tr><td>排版、shellcheck（<code>style</code>）</td><td>✅ 綠</td><td>✅ 綠</td><td>✅ 綠</td></tr>
+<tr><td>工具和腳本的測試（<code>tests</code>）</td><td>✅ 綠</td><td>✅ 綠</td><td>✅ 綠</td></tr>
+<tr><td>計數器的單元測試（<code>service</code>）</td><td>✅ 綠</td><td class="warn">❌ 紅</td><td>✅ 綠</td></tr>
+<tr><td>開機（<code>boot</code>）</td><td class="warn">❌ 紅</td><td class="warn">❌ 紅</td><td>✅ 綠</td></tr>
+</tbody></table>
+<ul>
+<li><strong>讀錯檔案，只有開機檢查抓得到。</strong>電腦上的測試都自己給一個假的開機編號檔（第二個參數），預設的路徑從來沒有用到。測試全部是綠的，程式放上 BMC 就是錯的。</li>
+<li><strong>規則改壞，電腦上的檢查不到兩分鐘就說了，</strong>而且直接指出是哪一條測試。能在便宜的那一層抓到的，不要留給開機。</li>
+</ul>
+<p>修好計數器之後，第一次推上去還是紅的，但和計數器無關：同時改的 <code>run-tests.sh</code> 有一句，shellcheck 不同意。補好再推一次，才是上面「修好」的那一欄。所以 <a href="#s8">17.8</a> 的驗收會看到四次，不是三次。</p>
+<p>讀錯檔案的那一次，開機檢查的紀錄是這樣說的：</p>
+<div class="out"><span class="cap"><code>boot</code> 的紀錄（節錄：省略沒有問題的幾項）</span><pre>| 換上這次編的開機計數器 | SHA-256 df45d262f009，要的是 df45d262f009 | ✅ |
+| 換上後重新啟動服務 | Count 1 → 2 | ❌ |
+| 重開機 | Count 2 → 2，自己重來過 0 次 | ❌ |
+| Redfish 的 BootCount | 2，D-Bus 上是 2 | ✅ |</pre></div>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">單元測試全部通過，為什麼還需要在板子或模擬器上測？</p>
+<p>單元測試會把外面的東西換成假的，所以它證明的是「假設都對的時候，我的邏輯對」。假設本身它測不到：檔案的路徑、別的服務什麼時候起來、權限、CPU 和函式庫的差別。我故意弄壞過一次來看：路徑是用參數給的，測試每次都給，把預設值改錯，全部的測試還是綠的，放進 BMC 才看得出來。代價是慢，而且不穩定的原因變多，所以只放少數幾項最能代表「整台接得起來」的檢查，邏輯留給單元測試。</p></div>
+<h2 id="s6">17.6 有時綠有時紅的測試，比沒有測試還糟</h2>
+<p>不穩定的測試會教大家一件事：紅了就按「重跑」。等到真的有問題的那一次，也會被重跑掉。所以加進每個 PR 之前，要先把它們找出來。</p>
+<h3>先跑一次：讓偶爾會紅的，變成每次都紅</h3>
+<p><a href="step03.html">Step 3</a> 的一條測試，在 GitHub 上莫名其妙紅過一次，和當時改了什麼完全無關。它現在修好了；把修好的兩個數字換回原本的，再讓假的 BMC 每次都拖 1.6 秒才回答：</p>
+<div class="cmd"><pre>sed 's/"-s", "6"/"-s", "2"/; s/sleep 0\.1/sleep 0.5/' tests/test_accept_step03.py &gt; tests/test_before.py
+T=AcceptStep03.test_timeline_on_a_slow_machine
+for f in test_before.py test_before.py test_before.py test_accept_step03.py; do
+    echo "$f $(python3 tests/$f $T 2&gt;&amp;1 | tail -n 1)"
+done
+rm tests/test_before.py</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>test_before.py FAILED (failures=1)
+test_before.py FAILED (failures=1)
+test_before.py FAILED (failures=1)
+test_accept_step03.py OK</pre></div>
+<h3>它為什麼會紅</h3>
+<p>這條測試的腳本是一直問狀態，<strong>兩秒沒有變就當成停下來了。</strong>測試給它的答案是「開機中、開機中、關機」，它要問到第三個才對：</p>
+<figure class="fig">
+<svg viewBox="0 0 900 246" role="img" aria-label="平常問一次很快，兩秒內問完三個答案；很忙的機器問一次要一秒多，第二個答案回來時已經超過兩秒沒有變化，沒問到第三個就停了"><defs><marker id="m4" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<line x1="150" y1="26" x2="150" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="150" y="18" text-anchor="middle">0 秒</text>
+<line x1="280" y1="26" x2="280" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="280" y="18" text-anchor="middle">1 秒</text>
+<line x1="410" y1="26" x2="410" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="410" y="18" text-anchor="middle">2 秒</text>
+<line x1="540" y1="26" x2="540" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="540" y="18" text-anchor="middle">3 秒</text>
+<line x1="670" y1="26" x2="670" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="670" y="18" text-anchor="middle">4 秒</text>
+<line x1="800" y1="26" x2="800" y2="238" stroke="#33466e" stroke-width="1"/>
+<text class="s-sm" x="800" y="18" text-anchor="middle">5 秒</text>
+<text class="s-lbl" x="12" y="62" font-weight="700">平常</text>
+<text class="s-sm" x="12" y="82">問一次 0.1 秒</text>
+<rect x="150" y="44" width="13.0" height="30" rx="10" class="s-box b-pc"/>
+<text class="s-sm" x="152" y="92">開機中</text>
+<rect x="228.0" y="44" width="12.999999999999996" height="30" rx="10" class="s-box b-pc"/>
+<text class="s-sm" x="230.0" y="92">開機中</text>
+<rect x="306.0" y="44" width="13.00000000000001" height="30" rx="10" class="s-box b-ok"/>
+<text class="s-sm" x="308.0" y="92">關機</text>
+<line x1="579.0" y1="36" x2="579.0" y2="102" class="b-ok" stroke-width="3"/>
+<text class="s-lbl" x="587.0" y="94">兩秒沒變，停。三個都看到了</text>
+<text class="s-lbl" x="12" y="172" font-weight="700">很忙的機器</text>
+<text class="s-sm" x="12" y="192">問一次 1.6 秒</text>
+<rect x="150" y="154" width="208.0" height="30" rx="10" class="s-box b-pc"/>
+<text class="s-sm" x="254.0" y="174" text-anchor="middle">開機中</text>
+<rect x="423.0" y="154" width="208.0" height="30" rx="10" class="s-box b-pc"/>
+<text class="s-sm" x="527.0" y="174" text-anchor="middle">開機中</text>
+<line x1="637.5" y1="146" x2="637.5" y2="212" class="b-bad" stroke-width="3"/>
+<text class="s-lbl" x="645.5" y="204">兩秒沒變，停。關機沒看到</text></svg>
+<figcaption>圖 17.4 — 「兩秒沒變」從上一次改變算起。下面那一列第一次看到開機中之後，再問一次就超過兩秒了。</figcaption>
+</figure>
+<p>正常的時候問一次不到 0.1 秒，再睡 0.5 秒，來得及。機器一忙，問一次就要一秒多，兩秒之內問不到第三個。<strong>程式沒有錯，是測試偷偷假設了「問一次很快」。</strong></p>
+<p>所以把「機器很慢」寫成一條測試，之後再有人把時間改短，它每次都會紅，不用碰運氣：</p>
+<figure class="code"><div class="cap"><code>tests/test_accept_step03.py:108–111</code> — 把「機器很慢」變成測試的條件</div><pre data-src="tests/test_accept_step03.py" data-a="108" data-b="111"><span class="l" data-n="108">    def test_timeline_on_a_slow_machine(self):</span><span class="l" data-n="109">        <span class="c"># GitHub 的機器很忙時，問一次就要一秒多。「幾秒沒變就算停下來」設得太短，還沒問到最後一個就結束了</span></span><span class="l hl" data-n="110">        self.accept((OFF, OFF, MOVING, MOVING, OFF), args=("-s", "6", "qemu", "image"), FAKE_SLOW="1.6")</span><span class="l" data-n="111">        self.assertIn("Off | Off | off | 0 |", self.out.split("PoweringOn | PoweringOn | off | 1 |")[1])</span></pre></figure>
+<table>
+<thead><tr><th>碰到不穩定的測試，常見的做法</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>紅了就自動重跑，三次有一次綠就算過</td><td class="warn">真的不穩定的 bug（像 <a href="step16.html">Step 16</a> 的那個）也一起放過</td></tr>
+<tr><td>把每個時間都放大十倍</td><td>會比較穩，但全部的測試都變慢，而且不知道夠不夠</td></tr>
+<tr><td>先跳過，之後再修</td><td>之後通常不會來。跳過要寫明原因，而且要有人看得到</td></tr>
+<tr><td><strong>找出它偷偷假設了什麼，讓那件事由測試決定</strong></td><td class="good">這裡用的。假的 BMC 要多慢，測試說了算；真正要等的那兩秒，睡的時間改短，留給慢的機器</td></tr>
+</tbody></table>
+<h3>連跑十次全綠，證明了什麼</h3>
+<p>ROADMAP 的標準是「連跑十次沒有不穩定的測試」。這個數字聽起來很多，其實只擋得住常常紅的：</p>
+<table class="nw">
+<thead><tr><th>一次會紅的機會</th><th class="num">連跑 10 次全綠的機會</th><th class="num">連跑 100 次全綠的機會</th></tr></thead>
+<tbody>
+<tr><td>1%</td><td class="num">90%</td><td class="num">37%</td></tr>
+<tr><td>5%</td><td class="num">60%</td><td class="num">0.6%</td></tr>
+<tr><td>10%</td><td class="num">35%</td><td class="num">不到 0.1%</td></tr>
+<tr><td>26%</td><td class="num">5%</td><td class="num">幾乎是 0</td></tr>
+</tbody></table>
+<p>所以十次全綠只能說：<strong>要是它每四次就會紅一次，幾乎不可能沒看到。</strong></p>
+<p>這不是理論。改之前，我把每一支測試各跑十次，空閒的機器一輪、用 <code>stress</code> 搶 CPU 的機器一輪。結果抓到另一條：<a href="step07.html">Step 7</a> 測「斷電」的那條，空閒時十次全綠，搶 CPU 時十次紅兩次。被強制結束的程式還會在系統裡留一下，機器一忙，這一下就變長，測試以為它還活著。反過來，上面 Step 3 的那條，明知道不穩定，兩輪二十次卻都是綠的。</p>
+<p>接著照標準把整組檢查連跑十次，跑到第三輪才全綠：</p>
+<table>
+<thead><tr><th>哪一輪</th><th>紅在哪裡</th><th>它偷偷假設了什麼</th><th>怎麼修</th></tr></thead>
+<tbody>
+<tr><td style="white-space:nowrap">第一輪，1 次</td><td><a href="step16.html">Step 16</a> 的測試</td><td>假的 BMC 在 0.8 秒補存檔案，腳本在 0.6 秒看它還沒存。以為 0.2 秒一定夠</td><td>由指令的順序決定什麼時候存，不看時間</td></tr>
+<tr><td style="white-space:nowrap">第二輪，1 次</td><td><a href="step15.html">Step 15</a> 的測試，<code>Text file busy</code></td><td>同時跑好幾份，每一份都寫一支假的腳本再執行。以為彼此不會影響</td><td>每一份用自己的 process，不用 thread</td></tr>
+<tr><td style="white-space:nowrap">第三、四輪</td><td class="good">沒有紅</td><td>—</td><td>—</td></tr>
+</tbody></table>
+<div class="box"><h4>寫好的腳本，為什麼會說 <code>Text file busy</code></h4>
+<p>Linux 不讓你執行「還有人開著要寫」的檔案。一條 thread 正在寫腳本的時候，另一條剛好啟動新的程式，<strong>新的程式會繼承所有打開的檔案</strong>，也包括寫到一半的那一個。它馬上就會關掉，但只要慢那麼一點點，第一條已經要執行那支腳本了，就會碰上。</p>
+<p>把這件事單獨拿出來，在 GitHub 的機器上做九萬次：用 thread 碰上 6276 次，用 process 是 0 次，因為不同的 process 看不到彼此打開的檔案。C++ 的程式也一樣：一邊寫檔、一邊 <code>fork</code> 的多執行緒程式，都要想到這件事。</p></div>
+<p>每一輪紅了都是修好、<strong>從頭</strong>再跑十次，不能只補跑紅的那一次。第三輪之後又改了檢查用的腳本，所以有第四輪。更少見的，要靠看懂它在等什麼，還有之後每個 PR 一直在跑。</p>
+<div class="ask"><h4>面試怎麼答</h4>
+<p class="q">有一個測試大約每二十次紅一次，你會怎麼處理？</p>
+<p>先分清楚是測試不穩定，還是產品真的有偶發的問題，因為處理方式完全相反。我會把它單獨連跑幾百次，並加上 CPU 或 I/O 的壓力，看能不能讓它更常紅，順便留下每一次的時間和 log。多半會是時間、順序或共用的東西（port、暫存檔、上一條測試留下的狀態）。找到之後，寫一個一定會紅的版本，再修。修好的證據也要用次數說話：每二十次紅一次的，連跑十次全綠有六成是運氣，至少要跑六十次以上。真的來不及修，就先移出必過的清單，開一張單、寫上負責的人，不要用自動重跑蓋過去。</p></div>
+
+<h2 id="s7">17.7 用 OpenBMC 官方的流程再測一次</h2>
+<p>上游的專案送 patch 時，Jenkins 會在一個 Docker image 裡測，腳本是公開的（<a href="https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md">官方文件</a>）。Step 18 要準備上游的 patch，先拿自己的程式試一次。</p>
+<h3>先跑一次</h3>
+<p>要有 Docker，而且自己的帳號能用。第一次約三十分鐘、佔約 18 GB 硬碟，因為它會把 OpenBMC 常用的函式庫全部編一遍：</p>
+<div class="cmd"><pre>sudo apt install git python3-sh
+scripts/docker-unit-test.sh ~/openbmc-lab/docker-ci 2&gt; ~/openbmc-lab/docker-ci.log
+grep -aE '^(Ok|Fail):|No bugs found|^lines:|^Format:' ~/openbmc-lab/docker-ci.log | uniq</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>Format: PASSED <b class="n">1</b>
+Ok:                2 <b class="n">2</b>
+Fail:              0
+Ok:                2
+Fail:              0
+scan-build: No bugs found. <b class="n">3</b>
+Ok:                2 <b class="n">4</b>
+Fail:              0
+Ok:                2
+Fail:              0
+lines: 91.2% (611 out of 670) <b class="n">5</b></pre></div>
+<ol class="read">
+<li><b class="n">1</b><span>第一關是排版。</span></li>
+<li><b class="n">2</b><span>單元測試，接著在 valgrind 底下再跑一次。valgrind 不用重編就能抓記憶體的問題，但慢很多。</span></li>
+<li><b class="n">3</b><span>clang 的靜態分析，不執行，只讀程式碼。</span></li>
+<li><b class="n">4</b><span>開 ASan 和 UBSan 編，再跑一次。</span></li>
+<li><b class="n">5</b><span>最後是覆蓋率。它把標準函式庫裡用到的也算進去，所以數字只能和自己的上一次比。</span></li>
+</ol>
+<p>它和每個 PR 跑的檢查，差在<strong>誰決定版本</strong>：</p>
+<table>
+<thead><tr><th></th><th>每個 PR 都跑的</th><th>官方的 Docker 流程</th></tr></thead>
+<tbody>
+<tr><td>編譯器</td><td>Ubuntu 24.04 的 GCC 13.3</td><td>GCC 16.2</td></tr>
+<tr><td>clang-format</td><td>18</td><td>23</td></tr>
+<tr><td>sdbusplus</td><td>釘在 Step 5 選的 commit，和 image 裡的相同</td><td>上游最新的</td></tr>
+<tr><td>紅了代表</td><td>這個 PR 改壞了</td><td>這個 PR 改壞了，<strong>或上游改了</strong></td></tr>
+<tr><td>適合</td><td>擋住不能合併的</td><td>定期跑，提早知道上游變了</td></tr>
+</tbody></table>
+<div class="box"><h4>第一次跑，測試全過，排版沒過</h4>
+<p>四個檔案不合，其中兩個是 <code>meson.build</code> 和 <code>meson.options</code>：官方用 <code>meson format</code> 檢查，Ubuntu 24.04 的 meson 1.3 還沒有這個指令。另外兩處比較奇怪，同一段 C++，clang-format 18 說不能對齊，23 說一定要對齊：</p>
+<div class="out"><span class="cap">boot-counter/src/main.cpp，23 要的樣子</span><pre>-        count(0); // 值有變的話，會自動發出 PropertiesChanged
++        count(0);          // 值有變的話，會自動發出 PropertiesChanged
+         cleared(previous); // 我們自己定義的 signal</pre></div>
+<p>差在中文字的寬度。一行最多 80 格，對齊之後，我算出來是 70 格，照 UTF-8 的 byte 數算卻是 81。猜是 18 用 byte 數，23 用格數，沒有去讀它的原始碼。把註解改短幾個字，兩個版本就都同意了。</p></div>
+<p>官方另外有一組用 Robot Framework 寫的整合測試 <a href="https://github.com/openbmc/openbmc-test-automation">openbmc-test-automation</a>，要對著一台開好的 BMC 跑，這裡沒有試。</p>
+
+<h2 id="s8">17.8 驗收：去問 GitHub</h2>
+<h3>先跑一次</h3>
+<p>驗收的對象是 CI 本身，所以腳本不跑測試，只問 GitHub 那幾次的結果。第一個參數是故意弄壞的 PR，第二個是連跑十次的 commit：</p>
+<div class="cmd"><pre>scripts/accept-step17.sh 17 1e8a1d1</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| Broken on purpose, 1 of 2: read an ID that never changes | 紅了：boot | ✅ |
+| Broken on purpose, 2 of 2: count starts instead of boots | 紅了：boot、service | ✅ |
+| Fixed: everything should be green | 紅了：style | ✅ |
+| Take the shellcheck fix from step-17 | 全綠，7 個 job | ✅ |
+| 故意弄壞的 PR #17 | 推了 4 次，關掉了，沒有合併 | ✅ |
+| 同一個 commit 連跑 | 10 次，全綠，每次 6 分 46 秒到 19 分 55 秒 | ✅ |</pre></div>
+<ul>
+<li><strong>壞的一定要紅，才算數。</strong>被取消的不算紅，因為那不是檢查發現的。</li>
+<li><strong>紅過的也要算進去。</strong>只挑綠的十次來看，不穩定就看不見了；按過「重跑」才綠的也不算。</li>
+<li>這兩項都沒辦法靠改程式變綠，要重做一輪，做法寫在腳本的開頭。</li>
+</ul>
+
+<h2 id="s9">17.9 常見錯誤</h2>
+<div class="traps">
+<section><h4>只寫 <code>指令 | tee 檔案</code></h4><dl><dt>症狀</dt><dd>測試明明失敗，job 是綠的</dd><dt>後果</dt><dd>檢查等於不存在，也沒有人發現</dd><dt>正解</dt><dd>先 <code>set -o pipefail</code>。不然結束碼是最後那個 <code>tee</code> 的</dd></dl></section>
+<section><h4>開機檢查開的是舊的 image</h4><dl><dt>症狀</dt><dd>每個 PR 都是綠的，改壞了也是</dd><dt>後果</dt><dd>以為有開機測過</dd><dt>正解</dt><dd>把新的放進去，而且先比 SHA-256，確定裡面真的是它</dd></dl></section>
+<section><h4>檢查從來沒有紅過</h4><dl><dt>症狀</dt><dd>一直是綠的，很放心</dd><dt>後果</dt><dd>不知道它有沒有在看</dd><dt>正解</dt><dd>故意弄壞一次。每一種你想抓的錯，都要看過它紅</dd></dl></section>
+<section><h4>假的 BMC 照自己的想像寫</h4><dl><dt>症狀</dt><dd>測試全綠，第一次碰到真的 BMC 就紅</dd><dt>後果</dt><dd>我把 <code>BootCount</code> 的位置記錯一層，腳本和測試錯得一模一樣</dd><dt>正解</dt><dd>假的回答從真的錄下來，或對照別的已經驗過的程式</dd></dl></section>
+<section><h4>紅了就按重跑</h4><dl><dt>症狀</dt><dd>第二次綠了，就合併</dd><dt>後果</dt><dd>偶發的 bug 進了主線</dd><dt>正解</dt><dd>先看紀錄，分清楚是測試、環境，還是程式</dd></dl></section>
+<section><h4>觸發的路徑寫太寬</h4><dl><dt>症狀</dt><dd>改一支測試，幾台到十幾台機器開始開機</dd><dt>後果</dt><dd>同時只能用二十台，真正要看的排在後面</dd><dt>正解</dt><dd>只列真的用到的檔案，再用一個測試檢查清單</dd></dl></section>
+</div>
+
+<h2 id="s10">17.10 小結與下一步</h2>
+<ul>
+<li>每個 PR 都跑同一組檢查，不看改了什麼。便宜的多跑，貴的只留一條最有代表性的路。</li>
+<li>開機檢查要測到這次改的程式：交叉編譯那一支，換進 BMC，重開機，再看整台。</li>
+<li>連結時只需要函式庫的名單，不需要裡面的程式。</li>
+<li>檢查要故意弄壞過才算數。有些錯只有開機才看得到，因為電腦上的測試把外面的東西都換成假的了。</li>
+<li>不穩定的測試多半偷偷假設了時間。先做出一定會紅的條件，再修。</li>
+</ul>
+<p><strong>目前的限制：</strong>開機檢查用的 image 是固定的一份，改 <code>meta-learn</code> 的 recipe、kernel 或 device tree，每個 PR 的檢查看不到，還是要重編 image、跑那一步自己的驗收。那份 image 也會過期（2027-03-25），過期之後 <code>boot</code> 會紅，要重編一次、換掉編號。PR 紅了，GitHub 預設還是可以按合併；要真的擋住，得在 repo 的設定裡加規則，這裡沒有改。</p>
+<p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>。全部在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
+<h3>自我測驗</h3>
+<details><summary>把 <code>verify-roadmap.yml</code> 的 <code>pull_request:</code> 加上 <code>paths: [boot-counter/**]</code>，會發生什麼事？</summary><p>只改腳本或測試的 PR，一項都不會跑，頁面上也沒有紅的，看起來就像通過了。<code>tests/test_workflows.py</code> 會擋下來，但它自己也在這組檢查裡，所以要看合併到主線之後的那一次。</p></details>
+<details><summary>空殼的 <code>libsystemd.so</code> 如果不小心放進 BMC，會怎樣？</summary><p>名稱和版本都對，所以每支程式都啟動得了，可是呼叫任何一個函式都什麼也不做，回傳的是亂的值。幾乎所有服務都會壞，而且沒有一句「找不到函式庫」。<code>cross-build.sh</code> 只把它放在編譯目錄裡，送進 BMC 的只有執行檔。</p></details>
+<details><summary>開機檢查有一項是「失敗的服務：沒有」。計數器如果啟動時當掉、一秒後又好了，這一項會紅嗎？哪一項會？</summary><p>不會，它現在是好的。「重開機」那一項會，因為它另外看 <code>NRestarts</code> 是不是 0。這是 Step 16 學到的。</p></details>
+<details><summary>一個測試一次會紅的機會是 5%。修好之後，要連續綠幾次，才有九成五的把握不是運氣？</summary><p>要讓 0.95 的 n 次方小於 0.05，n 至少是 59 次。所以十次不夠。</p></details>
+
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step16.html">← Step 16</a><span class="off">Step 18 →</span></nav>
+</div>
+</body>
+</html>

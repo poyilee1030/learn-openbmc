@@ -88,6 +88,11 @@ tools/crash-trace -d DEBUG.tar.zst                   # 開著的 BMC 最後一�
 python3 tests/test_crash_trace.py                    # Step 16 的工具，用這台電腦的 g++ 和 gdb，約半分鐘
 python3 tests/test_accept_step16.py                  # Step 16 驗收腳本自己的測試，約半分鐘
 scripts/accept-step16.sh qemu-system-arm DIR         # Step 16 驗收，約七分鐘
+scripts/run-tests.sh                                 # 跑 tests/ 的每一支，不含 test_accept_step05.py，約十五分鐘。-n 10 連跑十次，看有沒有不穩定的
+scripts/cross-build.sh                               # 不用 bitbake，編給 AST2600 用的開機計數器，放在 build-bmc/boot-counter，約半分鐘
+BMC_MACHINE=ast2600-evb scripts/verify-boot.sh qemu-system-arm IMAGE build-bmc/boot-counter   # 換上它、重開機、檢查整台，約四分鐘。不給最後一個就檢查 image 裡的
+scripts/docker-unit-test.sh DIR                      # OpenBMC 官方 CI 的單元測試和排版檢查，第一次約四十分鐘
+scripts/accept-step17.sh PR COMMIT                   # Step 17 驗收：去問 GitHub，故意弄壞的 PR 有沒有紅、同一個 commit 連跑十次有沒有全綠
 BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒有 -M 的驗收（Step 1、3、4）換一塊板子
 ```
 
@@ -115,7 +120,7 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - 只有 `learn-board` 才有的東西放 `meta-learn-board`，每一行都要加 `:learn-board`。`meta-learn` 裡寫給 `:evb-ast2600` 的它也會套用，因為 `MACHINEOVERRIDES` 裡有那個名稱。
 - 改了 `meta-learn-board/`，要先重跑 `step15-build.yml`，再把 `step15.yml` 裡兩處的執行編號換掉，不然驗收到的是舊的 image。
 - 新的驗收腳本不要寫死 Romulus。QEMU 的 machine 看 `BMC_MACHINE`，機殼的名稱、韌體歸誰管都用問的，做法見 `accept-step04.sh`。
-- 改了 `boot-counter/`，也要重跑 `step16-build.yml`，再換掉 `step16.yml` 裡兩處的執行編號。`image/learn-board-crash.patch` 套不上去的話要重做，`tests/test_accept_step05.py` 會抓。
+- 改了 `boot-counter/`，也要重跑 `step16-build.yml`，再換掉 `step16.yml` 裡兩處和 `verify-roadmap.yml` 裡一處的執行編號，`tests/test_workflows.py` 會比。`image/learn-board-crash.patch` 套不上去的話要重做，`tests/test_accept_step05.py` 會抓。
 - 事件迴圈的 callback 不抓 `this`，除非它約的 timer 和物件一起消失。用 `weak_ptr`，見 `boot-counter/src/counter.cpp`。這種 bug 不一定會當掉，要開 ASan 測。
 - 在 `sdbusplus::Timer` 的 callback 裡再 `start()` 它，新約的會不見：callback 回去之後它會停掉只有一次的 timer。要用 `start(wait, true)` 再自己 `stop()`，見 `boot-counter/src/event_loop.hpp`。
 - BMC 上的 core 約半分鐘內會被收進 `/var/lib/phosphor-debug-collector/dumps/`，`coredumpctl` 說 `missing` 是正常的。看 core 一定要用同一次編的除錯資訊，`tools/crash-trace` 會比 build ID。
@@ -144,3 +149,8 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - 改 bmcweb 的 patch：在 `scripts/test-bmcweb.sh` 的目錄裡改，再跑一次測試，它不會蓋掉你改的。過了就 `git commit --amend`，用 `git format-patch -1` 換掉 `meta-learn` 裡的那一份。要留著 `Upstream-Status:` 那一行。
 - Redfish 自訂的欄位放在 `Oem.poyilee1030_github_io`，不碰 `Oem.OpenBmc`。名稱、`@odata.type`、JSON schema 和 CSDL 要一起改，`tests/test_meta_learn.py` 會比。
 - bmcweb 的 callback 一律把 `asyncResp` 複製進去（`std::bind_front` 或 `[asyncResp]`），不能寫 `[&asyncResp]`：編得過，沒有警告，D-Bus 回答時才當掉。
+- 每個 PR 都跑的檢查在 `.github/workflows/verify-roadmap.yml`，不能加 `paths`、`if` 或 `continue-on-error`。新的測試放 `tests/test_*.py` 就會自動算進去，要用到新的工具時，記得加進那裡的 `Install tools`。
+- `stepNN.yml` 的 `paths` 只列那一步真的用到的檔案，不要寫 `tests/**` 或 `scripts/accept-step*.sh`，不然不相干的改動也會叫起開機驗收，把二十台機器的額度用完。
+- 腳本用 `&` 放到背景的程式不理 Ctrl+C，底下的每一支也會繼承。要用 `env --default-signal=INT,QUIT` 改回來。
+- 測試裡不要假設「問一次很快」。要等的時間留給慢的機器好幾倍，或讓假的程式決定什麼時候做完。
+- 測試要同時跑好幾份、每一份都寫假的腳本再執行時，用 `ProcessPoolExecutor`，不要用 thread。用 thread 偶爾會 `Text file busy`（量過，約 7%；用 process 是 0）。

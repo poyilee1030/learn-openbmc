@@ -1689,3 +1689,130 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 | 當掉就會有 core | 48 次裡有 4 次沒有：`Cannot store coredump: No space left on device`。壞掉的長度讓程式先配置很多記憶體，core 又是先不壓縮寫進 flash，那裡只有 22 MB。驗收碰到就再試一次，最多三次 |
 | 測試裡的假 timer 可以在 callback 裡再約一次，真的也可以 | `sdbusplus::Timer` 執行完 callback 會把自己停掉，在裡面約的那一次就不見了，沒有錯誤。計數器原本因此只會再試一次，是第二次程式碼審查找到的。改用每隔一段時間的 timer，到了先自己停掉；`event_loop_test.cpp` 用真的 timer 測，驗收時也讓再試的那一次失敗 |
 | 把工作移到 callback 外面做，只是換個地方 | 沒有人接的例外就會傳到 `main()`，被那裡的 `catch` 接住，結束碼 1，沒有 core。[在 BMC 上試過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51687933643)，所以又移回 callback 裡：在那裡丟出來的，會當場 SIGABRT |
+
+## Step 17：自動化測試
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-25 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| 每個 PR 的檢查 | `.github/workflows/verify-roadmap.yml`，七個 job 同時跑 |
+| 開機用的 image | `learn-board`，[這一次執行](https://github.com/poyilee1030/learn-openbmc/actions/runs/51706636129)編的，SHA-256 `416f0986dd35950b3c790c6ef037d8722d2a599cf8eef68e2cdb544b1e59b84a`，留到 2027-03-25 |
+| 開機用的 QEMU | Ubuntu 套件的 8.2.2 |
+| 替 BMC 編程式的編譯器 | `g++-arm-linux-gnueabihf` 13.3.0 |
+| 官方的 Docker 流程 | `openbmc-build-scripts` 的 `0fe3d07ff1`，Ubuntu 26.04、GCC 16.2、clang-format 23.1.9、meson 1.12.1 |
+
+計數器的原始碼只改了排版和兩句註解，但規定改了就要重編 image，所以編了一次。雜湊和 Step 16 的那一份不同，差在哪裡沒有逐一比對；Step 16 的驗收用新的重跑過。
+
+### 驗收
+
+`scripts/accept-step17.sh 17 1e8a1d1`：
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| Broken on purpose, 1 of 2: read an ID that never changes | 紅了：boot | ✅ |
+| Broken on purpose, 2 of 2: count starts instead of boots | 紅了：boot、service | ✅ |
+| Fixed: everything should be green | 紅了：style | ✅ |
+| Take the shellcheck fix from step-17 | 全綠，7 個 job | ✅ |
+| 故意弄壞的 PR #17 | 推了 4 次，關掉了，沒有合併 | ✅ |
+| 同一個 commit 連跑 | 10 次，全綠，每次 6 分 46 秒到 19 分 55 秒 | ✅ |
+
+- **故意弄壞的 PR** 是 [#17](https://github.com/poyilee1030/learn-openbmc/pull/17)，已經關掉，沒有合併。
+- **「連跑十次」怎麼算：** ROADMAP 沒有寫清楚，是這一步定的。在同一個 commit 上手動觸發十次完整的檢查，每一次七個 job 都要綠，按過重跑的不算，中間紅過也要算進去。
+- **十次的 `boot` 借到的機器：AMD EPYC 9V45 96-Core Processor 3 次、Intel(R) Xeon(R) 6973P-C 2 次、AMD EPYC 9V74 80-Core Processor 2 次、AMD EPYC 7763 64-Core Processor 2 次、Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz 1 次。** `Ready` 在 57.7 到 103.5 秒之間
+
+### 哪一個檢查抓到什麼
+
+| 弄壞的方法 | style | tests | service | boot |
+| --- | --- | --- | --- | --- |
+| [開機編號讀成 `/etc/machine-id`](https://github.com/poyilee1030/learn-openbmc/actions/runs/51707131127) | ✅ | ✅ | ✅ | ❌ |
+| [拿掉「同一次開機不加」的規則](https://github.com/poyilee1030/learn-openbmc/actions/runs/51708159025) | ✅ | ✅ | ❌ | ❌ |
+| [兩個都改回來，但 `run-tests.sh` 有一句 shellcheck 不同意](https://github.com/poyilee1030/learn-openbmc/actions/runs/51709166233) | ❌ | ✅ | ✅ | ✅ |
+| [那一句也補好](https://github.com/poyilee1030/learn-openbmc/actions/runs/51709884561) | ✅ | ✅ | ✅ | ✅ |
+
+讀錯檔案的那一次，計數器第一次啟動時會多加一次，因為 flash 上記的是舊的那支存的編號。在 BMC 上[試過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51706002413)：換上去直接重開機，Count 是 1 → 2，看起來是對的；再重開機一次，還是 2。所以開機檢查在重開機之前，先只重新啟動一次服務。
+
+### 花多久
+
+| job | 10 次裡最快到最慢 |
+| --- | --- |
+| `style`：排版、shellcheck | 7 秒到 15 秒 |
+| `tests (1/4)`：每一支測試的四分之一 | 3 分 16 秒到 4 分 03 秒 |
+| `tests (2/4)`：每一支測試的四分之一 | 4 分 21 秒到 18 分 08 秒 |
+| `tests (3/4)`：每一支測試的四分之一 | 4 分 23 秒到 4 分 55 秒 |
+| `tests (4/4)`：每一支測試的四分之一 | 1 分 44 秒到 2 分 10 秒 |
+| `service`：開機計數器：編譯、單元測試、ASan | 1 分 25 秒到 3 分 57 秒 |
+| `boot`：交叉編譯、開機、換上、重開機 | 4 分 04 秒到 6 分 42 秒 |
+| 整組，從觸發到全部結束，包括排隊等機器 | 6 分 46 秒到 19 分 55 秒 |
+
+`tests (2/4)` 最慢的那次 18 分鐘，其中 14 分鐘是 `apt` 在下載套件，測試本身和平常一樣。離時限只差兩分鐘，所以記在 ROADMAP 的後續清單。
+
+### 有沒有不穩定的測試
+
+改之前的測試，[每一支在兩種機器上各跑十次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51701545395)（`test_accept_step05.py` 三次、`test_accept_step02.py` 六次），「忙」是同時開 8 支只搶 CPU 的程式：
+
+| 機器 | 跑了幾次 | 紅了幾次 | 比較慢多少 |
+| --- | --- | --- | --- |
+| 空閒 | 31 支，299 次 | 0 | — |
+| 忙 | 31 支，299 次 | `test_accept_step07.py` 2 次 | 平均 2.1 倍 |
+
+紅的那兩次都是同一條，`test_power_is_really_cut`。它要確認 QEMU 是被強制結束的，做法是馬上看 process 還在不在；機器忙的時候，被 `kill -KILL` 的 process 還會留一下，就當成沒有砍到。改成看它是怎麼結束的。改完之後，在一樣忙的三台機器上[再跑三十次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51709651577)，都是綠的；要是還和之前一樣，這種運氣大約是千分之一。
+
+上面這張表是改之前的測試，所以也包括 `test_accept_step03.py` 已經知道不穩定的那一條（Step 8 時在 GitHub 上紅過一次）。它兩輪二十次都是綠的，**可見連跑十次不一定看得到。** 原因是腳本「兩秒沒有變就算停下來」，問一次超過一秒多就會提早結束。現在有一條測試故意讓假的 BMC 每次拖 1.6 秒：改之前三次都紅，改之後三次都綠。
+
+**照標準連跑十次，到第三輪才全綠。** 前兩輪各紅一次，都修好再從頭跑：
+
+| 輪 | commit | 紅的 | 原因 | 怎麼改 |
+| --- | --- | --- | --- | --- |
+| 一 | `7e79606` | [1 次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51714330665)，`test_accept_step16.py` | 假的 BMC 在 0.8 秒補存檔案，腳本在 0.6 秒檢查它還沒存，只差 0.2 秒 | 由指令的順序決定，不看時間。`test_bmc_status.py` 和 `test_boot_timeline.py` 也各有一條只差一點點，順便放寬 |
+| 二 | `00b141f` | [1 次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51716098764)，`test_accept_step15.py` | `Text file busy`：用 thread 同時跑好幾份，一條在寫假的腳本時，另一條開了新的程式，把打開的檔案一起帶過去 | Step 14、15、16 的測試改用 process |
+| 三 | `2179357` | 0 | | |
+| 四 | `1e8a1d1` | 0 | code review 又改了檢查用的腳本，所以用最後的版本再跑十次 | |
+
+第二個原因單獨[量過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51718923661)：寫一支腳本、馬上執行，做九萬次，八條 thread 碰上 6276 次，八個 process 是 0 次。
+
+### 官方的 Docker 流程
+
+`scripts/docker-unit-test.sh`，[這一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51706908805)全過：
+
+| 項目 | 結果 |
+| --- | --- |
+| 排版：clang-format 23、`meson format` 等 | 過 |
+| 單元測試、valgrind、ASan 加 UBSan | 兩支測試程式每一輪都過 |
+| scan-build（clang 的靜態分析） | No bugs found |
+| 覆蓋率 | 行 91.2%、函式 100%。標準函式庫用到的也算在內 |
+| 花的時間 | 第一次 28 分鐘，包括建 Docker image；馬上再跑一次 58 秒 |
+| 硬碟 | 多用了約 18 GB |
+
+更早[第一次跑](https://github.com/poyilee1030/learn-openbmc/actions/runs/51701545384)時（約 35 分鐘），測試全過，但排版有四個檔案不合：兩個 meson 的檔案，和兩處中文註解。改的就是 `boot-counter/` 這次的那幾行。
+
+### 前面的步驟
+
+改到的檔案會影響前面的步驟，所以都重跑過：
+
+- [Step 1](https://github.com/poyilee1030/learn-openbmc/actions/runs/51703645856)、[Step 3](https://github.com/poyilee1030/learn-openbmc/actions/runs/51703645806)、[Step 5](https://github.com/poyilee1030/learn-openbmc/actions/runs/51706637772)、[Step 7](https://github.com/poyilee1030/learn-openbmc/actions/runs/51709635804)、[Step 8](https://github.com/poyilee1030/learn-openbmc/actions/runs/51706638141) 都通過。
+- [Step 15](https://github.com/poyilee1030/learn-openbmc/actions/runs/51705357186)：兩種 QEMU、Step 1 到 15 的開機驗收，十三台機器都通過。這是在 `962ba3b` 上跑的，之後改的只有開機檢查、測試，還有 `boot-counter/` 的排版和註解，沒有整輪重跑。
+- [Step 16](https://github.com/poyilee1030/learn-openbmc/actions/runs/51714327443)：用這一步重編的 image，兩種 QEMU 都通過。
+- [Step 11](https://github.com/poyilee1030/learn-openbmc/actions/runs/51709635805) 第一次紅，因為 GitHub 回 503，下載不到 bmcweb 的 recipe，還沒有測到東西。重跑一次就過了。
+
+### 還沒量
+
+- 在自己的筆電上跑。`scripts/run-tests.sh`、`cross-build.sh` 和 `docker-unit-test.sh` 都只在 GitHub 的機器上跑過。
+- 改了 recipe、kernel 或 device tree 的 PR。每個 PR 的檢查用的是固定的 image，看不到這些。
+- 從 fork 來的 PR。權限只開了讀取，照文件說應該跑得動，沒有試。
+- 官方的 Robot Framework 測試（openbmc-test-automation）。
+
+### 踩到的坑
+
+| 原本以為 | 實際上 |
+| --- | --- |
+| 測試直接執行會過，放進腳本裡也會過 | 腳本用 `&` 放到背景的程式不理 Ctrl+C，底下的每一支也會繼承，測 Ctrl+C 的那幾條就等到逾時。用 `env --default-signal=INT,QUIT` 改回來 |
+| 換上新的計數器、重開機，次數多 1，就是對的 | 拿錯開機編號的也會剛好多 1，見上面。要從「它可能怎麼錯」去想檢查 |
+| 假的 BMC 照自己記得的寫就好 | `BootCount` 的位置記錯一層，腳本和測試錯得一樣，測試全綠，真的開機才紅 |
+| 要編給 BMC 用，就要裝 ARM 的 `libsystemd` | 連結時只要名稱和版本。照電腦上那一份的名單做一個空殼就好，不用改 apt 的套件來源 |
+| 空殼只要有函式就好 | `sd_bus_object_vtable_format` 是變數，sdbusplus 登記每個 method 都會用到它的位址 |
+| 新的 clang-format 只是多了功能 | 中文註解要不要對齊，18 和 23 說的相反：同一行 70 格，照 byte 數是 81。把註解改短，兩個都同意。猜是 18 用 byte 數，沒有讀它的原始碼 |
+| 官方的流程紅了，就是程式有問題 | 有一次是下載 Ubuntu 的 image 時被擋（`429 Too Many Requests`），一條測試都還沒跑。所以 `docker-unit-test.sh` 把這種算成環境的問題，結束碼 2；每個 PR 的檢查也不放它 |
+| 加一支新的驗收腳本，不會影響別的步驟 | `step15.yml` 的 `paths` 寫 `scripts/accept-step*.sh`，所以開了十三台機器。GitHub 同時只給二十台，後面的都要排隊 |

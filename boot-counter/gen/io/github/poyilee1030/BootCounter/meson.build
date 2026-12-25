@@ -12,10 +12,14 @@ generated = custom_target(
     output: ['common.hpp', 'server.hpp', 'server.cpp', 'error.hpp', 'error.cpp'],
     command: [
         sdbuspp_gen,
-        '--command', 'cpp',
-        '--tool', sdbuspp,
-        '--directory', yaml,
-        '--output', meson.current_build_dir(),
+        '--command',
+        'cpp',
+        '--tool',
+        sdbuspp,
+        '--directory',
+        yaml,
+        '--output',
+        meson.current_build_dir(),
         name,
     ],
 )

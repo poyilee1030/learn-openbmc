@@ -27,7 +27,8 @@
 | 14 I2C 溫度感測器驅動 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。晶片是 QEMU 模擬的，沒有在真的 LM75 上試過 |
 | 15 移植一個新 machine | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。板子是假想的，U-Boot 還是用評估板的，主機的電源沒有接 |
 | 16 追一個 crash | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。bug 是自己放的，另外看了一個 OpenBMC 裡真的 crash |
-| 17 到 18 | 還沒開始 |
+| 17 自動化測試 | 完成。每個 PR 在 GitHub Actions 上跑，還沒在別的電腦上跑過。開機檢查用固定的一份 image，只換掉開機計數器，所以看不到 recipe、kernel 和 device tree 的改動。GitHub 的設定沒有改，紅了還是可以合併 |
+| 18 準備一個上游 patch | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -275,4 +276,31 @@ BMC 開著的時候，任何一支程式當掉都可以看：
 
 ```bash
 tools/crash-trace -d ~/openbmc-lab/build/learn-board.debug.tar.zst        # 加 -i 會開一個設定好的 gdb
+```
+
+## 在自己的電腦上先跑一次 PR 的檢查
+
+每個 PR 都會跑同一組檢查：排版、每一支測試、編開機計數器、開一台 BMC（[`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml)）。推上去之前可以先自己跑。測試：
+
+```bash
+sudo apt install git g++ meson pkg-config libgtest-dev python3-yaml gdb gdb-multiarch \
+    zstd sshpass squashfs-tools
+scripts/run-tests.sh                              # 每一支；給檔名就只跑那幾支，-n 10 是連跑十次
+```
+
+開機計數器放進 BMC 之後好不好，不用重編 image。先只編那一支，再開一台 BMC，換上它，重開機。image 是上一節的 `learn-board`：
+
+```bash
+sudo apt install g++-arm-linux-gnueabihf libsystemd-dev nlohmann-json3-dev python3-mako python3-inflection \
+    python3-jsonschema qemu-system-arm ipmitool curl
+scripts/cross-build.sh
+BMC_MACHINE=ast2600-evb scripts/verify-boot.sh qemu-system-arm \
+    ~/openbmc-lab/build/learn-board.static.mtd build-bmc/boot-counter
+```
+
+用 OpenBMC 官方 CI 的 Docker 流程測開機計數器。第一次要編很多函式庫，硬碟要有 20 GB：
+
+```bash
+sudo apt install python3-sh        # Docker 也要先裝好，而且自己的帳號能用
+scripts/docker-unit-test.sh ~/openbmc-lab/docker-ci
 ```

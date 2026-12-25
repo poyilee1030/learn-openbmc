@@ -9,7 +9,12 @@ on:
       - .github/workflows/step01.yml
       - scripts/boot-bmc.sh
       - scripts/accept-step01.sh
-      - tests/**
+      - tests/test_boot_bmc.py
+      - tests/test_accept_step01.py
+      - tests/fakes/boot-bmc.sh
+      - tests/fakes/qemu-system-arm
+      - tests/fakes/ssh
+      - tests/fakes/sshpass
 
 permissions: {}
 

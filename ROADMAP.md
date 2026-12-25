@@ -681,13 +681,21 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 **內容**
 
-- [ ] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
-- [ ] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
+- [x] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
+- [x] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
 
 **驗收標準**
 
-- [ ] 量測端是 CI：故意弄壞開機計數器的 PR 會失敗，修好後通過
-- [ ] 連跑十次沒有不穩定的測試
+- [x] 量測端是 CI：故意弄壞開機計數器的 PR 會失敗，修好後通過
+- [x] 連跑十次沒有不穩定的測試
+
+**結果**
+
+- 故意弄壞兩次，都紅了。把開機編號的檔案寫錯，**只有開機檢查抓得到**，電腦上的測試全部是綠的；把規則改壞，單元測試不到兩分鐘就說了。修好之後全綠，那個 PR 關掉了，沒有合併。
+- 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠。**前兩輪沒有過**，各紅了一次：Step 16 的一條測試靠時間差，Step 15 的一條會碰到 `Text file busy`。每次都是修好再從頭跑。第三輪十次全綠；之後 code review 又改了檢查用的腳本，所以用最後的版本再跑一輪，也是十次全綠。
+- 連跑之前，在很忙的機器上也找到一條不穩定的測試（Step 7 的斷電測試，十次紅兩次），修好後連跑三十次都是綠的。
+- 官方的 Docker 流程測試一次就過，排版有四個檔案不合，已經改好。
+- 數據在 [docs/baseline.md](docs/baseline.md#step-17自動化測試)，教學頁是 [docs/step17.html](docs/step17.html)。
 
 ---
 
@@ -717,7 +725,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 ## 實測紀錄
 
-2026-12-22 在 GitHub Actions 的 `ubuntu-24.04` runner（4 vCPU、16 GB 記憶體）執行。重跑方式：在 Actions 頁手動觸發 [Verify roadmap](.github/workflows/verify-roadmap.yml)。
+2026-12-22 在 GitHub Actions 的 `ubuntu-24.04` runner（4 vCPU、16 GB 記憶體）執行。用的是[當時的 `verify-roadmap.yml`](https://github.com/poyilee1030/learn-openbmc/blob/0ac0414/.github/workflows/verify-roadmap.yml)，Step 17 之後它改成每個 PR 都跑的檢查，不再重做這些。要重跑的話，從 `0ac0414` 開一個分支手動觸發。
 
 | 項目 | 結果 |
 | --- | --- |
@@ -730,7 +738,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | Romulus 沒有 Web UI | ✅ 首頁回 401，不是網頁 |
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
-| Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
+| Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image）。Step 17 測開機計數器也全過，28 分鐘，馬上再跑一次 58 秒 |
 | Step 6 在免費 runner 上編 Romulus，沿用 `evb-ast2600` 的快取 | ✅ 一次編成，158 分鐘。有自己的快取之後，重編只要 4 分鐘 |
 | Step 6、8 在免費 runner 上編 `evb-ast2600` | ✅ 第 4 次編成。從零開始要超過免費 runner 的時間上限，靠快取分幾次才編完，見下方說明 |
 | Step 8 用編好的 `evb-ast2600` 開機，QEMU 8.2.2 | ⚠️ 62 秒出現登入畫面，Web UI 打得開，但 800 秒內沒有到 Ready，見下方說明 |
@@ -856,6 +864,12 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | 2026-12-25 | cross gdb 用 Ubuntu 的 `gdb-multiarch`，不編 SDK 的 | 一個 `apt install` 就有，看得懂 ARM 的 core。SDK 要另外編，沒有試 |
 | 2026-12-25 | 除錯資訊留在電腦，不放進 image；用工具核對 build ID，不同就不給行號 | flash 放不下。沒有核對的話，gdb 會印出看起來正常、其實是錯的行號 |
 | 2026-12-25 | 真的 crash 在 `learn-board` 上重現，拿掉 Step 15 補的那支服務，不另外編 `evb-learn` | 原因一樣，少編一個 image。同一份除錯資訊就能看別人的程式 |
+| 2026-12-25 | 每個 PR 的檢查沿用 `verify-roadmap.yml` 這個檔名，名稱改成「Every PR」 | ROADMAP 就是這樣寫的。它原本確認這份文件寫得對不對，那次的結果和當時的檔案都留著連結 |
+| 2026-12-25 | 開機檢查用 Step 16 編好的 image，只把開機計數器換成這個 PR 編的 | 重編 image 沒有快取要好幾個小時。代價是 recipe、kernel 和 device tree 的改動看不到，那些還是靠每一步自己的 workflow |
+| 2026-12-25 | 交叉編譯用一個只有名稱的 `libsystemd.so`，不裝 ARM 的 | 裝 ARM 的要改整台電腦的 apt 來源。連結時只看名稱和版本，執行時用的是 BMC 上真的那一份 |
+| 2026-12-25 | `test_accept_step05.py` 不放進每個 PR，留給 `step05.yml` | 它要十分鐘，測的是驗收腳本抓不抓得到壞的計數器。那兩個都沒改的話，結果不會變 |
+| 2026-12-25 | 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠 | ROADMAP 沒有寫清楚是跑什麼、紅了能不能重跑，是這一步定的。中間紅過的也要算進去 |
+| 2026-12-25 | 官方的 Docker 流程不放進每個 PR | 它的工具和函式庫都是上游最新的，紅了可能是上游改了。第一次要四十分鐘左右，下載 Ubuntu 還會被限流 |
 
 ## 後續清單
 
@@ -872,9 +886,9 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
 - [x] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）。**結果：** 整塊都不出現。驗收會比對其他欄位，停掉前後一個都不能變
 - [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
-- [ ] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）
+- [x] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）。**結果：** 改了，也順便改成檢查這個 PR 編的開機計數器
 - [x] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）。**結果：** 都實測了，1% 是 2.55 度。另外有兩種設定會讓它當掉，見 `docs/baseline.md`
-- [ ] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）
+- [x] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）。**結果：** 改了。`step15.yml` 也有一樣的問題：加一支新的 `accept-stepNN.sh` 就會開十三台機器，一起改掉。`tests/test_workflows.py` 會檢查
 - [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
 - [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
 - [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
@@ -888,7 +902,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
 - [x] Step 13：這塊板子的 device tree 寫 `national,lm75`，所以溫度 0.5 度一格。換成 12 bit 的型號，看是不是變成 0.0625 度一格（Step 8 發現）。**結果：** 只換型號不會。kernel 認得 `ti,tmp105` 是 12 bit，驅動卻沒有把設定寫進晶片，42.3 度還是讀到 42。再寫一次 `update_interval` 就變成 42.25，四層都一樣。這是驅動的 bug，見下面那一項
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
-- [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
+- [x] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）。**結果：** 改了，見 `docs/baseline.md`。另外加了一條故意讓它問得很慢的測試，改之前一定會紅
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [x] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現） **結果：** 不是被清掉，是被收走。`phosphor-dump-manager` 看到新的 core 就執行 `dreport`，它把 core 放進 `/var/lib/phosphor-debug-collector/dumps/` 的一包 dump，再刪掉原來的。練習改用開機計數器和下面那個真的 crash，沒有用到這個設定
@@ -916,6 +930,12 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
 - [ ] 之後在 BMC 上計時的驗收，如果用的是 `ast2600-evb`，要記得換算，或改成在電腦上計時（Step 12 發現時鐘差 1.2 倍）
+- [ ] 每個 PR 的開機檢查用的 image 會過期（2027-03-25）。之前要重編一次 `learn-board`，把 `verify-roadmap.yml` 和 `step16.yml` 的編號一起換掉（Step 17 發現）
+- [ ] 檢查紅了，GitHub 還是可以按合併。要真的擋住，得在 repo 的設定替 `main` 加規則，把「Every PR」的每一項列成必過（Step 17 發現，設定沒有改）
+- [ ] 官方的整合測試 [openbmc-test-automation](https://github.com/openbmc/openbmc-test-automation) 還沒試。它用 Robot Framework，對著一台開好的 BMC 跑（Step 17 只讀過說明）
+- [ ] 定期跑一次 `scripts/docker-unit-test.sh`，提早知道上游的 sdbusplus 或工具變了。現在要自己記得跑（Step 17 發現）
+- [ ] 每個 PR 的檢查，偶爾會卡在 `apt` 下載套件：40 次 `tests` 裡有兩次花了十分鐘以上，測試本身沒有變慢。工作的時限是 20 分鐘，再慢一點就會紅。可以把套件放進快取，或只給安裝那一步比較長的時限（Step 17 量到）
+- [ ] `scripts/test-bmcweb.sh` 下載 recipe 時沒有重試，GitHub 回一次 503 就整個停下來（Step 17 碰到一次，重跑就好）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,9 +49,21 @@ def write(name, value):
 def restart(service):
     write(service + ".pid", int(read(service + ".pid")) + 100)
 
-if tool == "sshpass":
+def retry(): # 把沒存成的再存一次。什麼時候再試由指令決定，不看時間：等十五秒的時候一次，之後每次連進來一次
+    if read("unsaved") == "1":
+        if not (state / "count.tmp").exists() and not (state / "count").exists():
+            (state / "count").write_text("1 boot-a\n")
+        if not (state / "count.tmp").exists() or bug == "once":
+            write("unsaved", 0)
+
+if tool == "sleep":
+    if args == ["15"]:
+        retry()
+    subprocess.run(["/bin/sleep", "0.05"])
+elif tool == "sshpass":
     if bug == "down":
         sys.exit(255)
+    retry()
     command = " ".join(args[args.index("root@127.0.0.1") + 1:])
     # sh 自己就有 kill，不會用 PATH 裡這一支，會真的去砍這台電腦上的那個編號
     command = command.replace("kill -9", "fake-kill").replace("/var/lib/", f"{here}/var/lib/").replace("/usr/lib/systemd/", f"{here}/usr/lib/systemd/")
@@ -116,9 +128,7 @@ elif tool == "systemctl":
         write("starts", 1)
         # 存不進去的時候記下來，之後可以寫入了再補存
         if (state / "count.tmp").exists() and bug != "nosave":
-            again = "exit" if bug == "once" else "/bin/sleep 0.5"
-            subprocess.Popen(["/bin/sh", "-c", f"/bin/sleep 0.3; [ ! -e {state}/count.tmp ] || {again}; [ -e {state}/count ] || echo '1 boot-a' > {state}/count"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            write("unsaved", 1)
     elif words[0] == "reset-failed":
         write("failed", 0)
         write("starts", 0)
@@ -163,7 +173,7 @@ else:
         sys.exit(2)
     for name in ("var", "usr/lib/systemd"):
         shutil.rmtree(here / name, ignore_errors=True)
-    for old in (*here.glob("*.crashes"), *here.glob("cores")):
+    for old in (*here.glob("*.crashes"), *here.glob("cores"), *here.glob("unsaved")):
         old.unlink()
     state.mkdir(parents=True)
     (state / "count").write_text("1 boot-a\n")
@@ -233,13 +243,13 @@ class Run:
         with tempfile.TemporaryDirectory() as folder:
             here = Path(folder)
             for name in ("scripts/boot-bmc.sh", "tools/crash-trace",
-                         *(f"bin/{tool}" for tool in ("sshpass", "fake-kill", "busctl", "journalctl", "coredumpctl", "obmcutil", "systemctl"))):
+                         *(f"bin/{tool}" for tool in ("sshpass", "fake-kill", "busctl", "journalctl", "coredumpctl", "obmcutil", "systemctl", "sleep"))):
                 path = here / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(BOARD)
                 path.chmod(0o755)
-            for tool in ("sleep", "gdb-multiarch", "zstd"):
-                (here / "bin" / tool).write_text("#!/bin/sh\n[ \"$*\" != 15 ] || exec /bin/sleep 0.6\nexec /bin/sleep 0.05\n")
+            for tool in ("gdb-multiarch", "zstd"):
+                (here / "bin" / tool).write_text("#!/bin/sh\n")
                 (here / "bin" / tool).chmod(0o755)
             path = os.environ["PATH"]
             if without:  # 這台電腦可能真的有裝，所以另外做一個沒有它的 /usr/bin
@@ -280,7 +290,9 @@ class AcceptStep16(unittest.TestCase):
         self.assertIn("images/learn-board-crash.debug.tar.zst", run.err)
 
     def test_every_kind_of_wrong(self):
-        with ThreadPoolExecutor(os.cpu_count()) as pool:
+        # 不能用 thread：一條在寫假的腳本時，另一條剛好開了新的程式，寫到一半的檔案會跟著過去，
+        # 接著執行那支腳本，就可能說 Text file busy。GitHub 上碰到過
+        with ProcessPoolExecutor(os.cpu_count()) as pool:
             runs = dict(zip(RED, pool.map(Run, RED)))
         for bug, names in RED.items():
             with self.subTest(bug):

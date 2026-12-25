@@ -280,7 +280,7 @@ class Follow(Base):
             out.write(b"\r\nfirst")
             began = time.time()
             self.wait_for(b"first")
-            time.sleep(0.4)
+            time.sleep(2) # 算成最後一個字的話會差兩秒，下面准一秒的誤差
             out.write(b" half\r\nsecond\r\nbmc login: ")
             later = time.time()
             self.wait_for(b"bmc login: ")
@@ -288,9 +288,9 @@ class Follow(Base):
         start = float(header.split(b"=")[1])
         self.assertAlmostEqual(start, zero, delta=1)
         seen = {x.split(b"\t", 1)[1].strip(): start + float(x.split(b"\t")[0]) for x in lines if b"\t" in x}
-        self.assertAlmostEqual(seen[b"first half"], began, delta=0.1)
-        self.assertAlmostEqual(seen[b"second"], later, delta=0.1)
-        self.assertAlmostEqual(seen[b"bmc login:"], later, delta=0.1)
+        self.assertAlmostEqual(seen[b"first half"], began, delta=1)
+        self.assertAlmostEqual(seen[b"second"], later, delta=1)
+        self.assertAlmostEqual(seen[b"bmc login:"], later, delta=1)
 
     def test_bytes_that_are_not_text(self):
         console = self.dir / "raw"
