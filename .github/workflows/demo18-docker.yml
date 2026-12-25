@@ -1,0 +1,16 @@
+name: demo18 docker
+on: { push: { branches: [step-18-demo], paths: [.github/workflows/demo18-docker.yml] } }
+permissions: {}
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { patches: [0, 2] } }
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash demo/docker18.sh $PWD/demo ${{ matrix.patches }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "docker-log-${{ matrix.patches }}", path: /home/runner/unit.log }

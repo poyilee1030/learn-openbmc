@@ -1,0 +1,15 @@
+name: demo18 unit
+on: { push: { branches: [step-18-demo], paths: [.github/workflows/demo18-unit.yml, demo/unit18.sh] } }
+permissions: {}
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git curl g++ meson cmake pkg-config libssl-dev libpam0g-dev libsystemd-dev zlib1g-dev python3-yaml python3-mako python3-inflection python3-jsonschema > /dev/null
+          bash demo/unit18.sh $PWD/demo 2>&1

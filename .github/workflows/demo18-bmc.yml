@@ -1,0 +1,24 @@
+name: demo18 bmc
+on: { push: { branches: [step-18-demo], paths: [.github/workflows/demo18-bmc.yml, demo/bmc18.sh] } }
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget gawk diffstat bzip2 cpio chrpath zstd lz4 openssl > /dev/null
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+          mkdir -p ~/bb; gh run download 51375131914 -n sstate -D ~/step06 && tar -C ~/bb -xf ~/step06/sstate.tar; rm -rf ~/step06; du -sh ~/bb/*
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: bash demo/bmc18.sh $PWD/demo 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bmcweb-romulus, path: /home/runner/out/*, retention-days: 30 }
+      - if: always()
+        run: grep -E '^ERROR' -A15 ~/bb/romulus.log | head -80
