@@ -83,7 +83,8 @@ td:first-child code{white-space:nowrap}
 <a class="ch" href="step15.html"><b>Step 15</b><span><strong>建一塊自己的板子，把前面做的都裝上去</strong><p>哪些要自己寫、哪些可以借評估板的，device tree 為什麼只寫板子上有的。讓驅動一定比用它的服務早，再補上一支沒有人告訴你要有、少了就會當掉的服務。最後看真的板子還要做哪些事。</p></span></a>
 <a class="ch" href="step16.html"><b>Step 16</b><span><strong>程式在 BMC 上當掉，怎麼找到是哪一行</strong><p>服務當掉一秒後自己又好了，從外面看不出來。找出 core dump 被誰收走，配上同一次編譯的除錯資訊，讓 gdb 指到那一行。再看為什麼那一行沒有錯，錯的是另一行，最後用同樣的方法看一個 OpenBMC 裡真的 crash。</p></span></a>
 <a class="ch" href="step17.html"><b>Step 17</b><span><strong>每個 PR 自動編譯、測試，再開一台 BMC 看看</strong><p>改了一行，怎麼知道別的地方沒有壞？讓 GitHub 在每個 PR 跑同一組檢查，把剛編好的程式換進 BMC 再重開機。故意弄壞兩次，看哪一個檢查會紅；找出有時綠有時紅的測試，看懂它偷偷假設了什麼。</p></span></a>
-<p>後面的 step 還沒開始，內容見 repo 根目錄的 <code>ROADMAP.md</code>。</p>
+<a class="ch" href="step18.html"><b>Step 18</b><span><strong>把 <code>||</code> 改成 <code>&amp;&amp;</code>，準備到可以送給上游</strong><p>Step 4 看到的那個 500，是上游真的 bug。先查有沒有別人在改、reviewer 平常問什麼，再做成兩個 commit，在 BMC 上證明修好了、也沒有改過頭。最後說清楚簽名在保證什麼，還有哪些只有你能做。</p></span></a>
+<p>十八個 step 都做完了。還沒做的事在 repo 根目錄 <code>ROADMAP.md</code> 的「後續清單」。</p>
 <h2>怎麼讀</h2>
 <ul>
 <li><strong>顏色代表誰在做事，</strong>每一章都一樣：

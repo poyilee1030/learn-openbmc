@@ -1,0 +1,111 @@
+name: Step 18 build
+
+# 用 bitbake 編兩份 Romulus 用的 bmcweb：上游今天的 master、加上 upstream/bmcweb 的 patch 之後的。
+# 再把它們輪流放進官方的 image，停掉 Settings，比 Redfish 的回答。有快取時約半小時。
+#
+# 在 main 上只能手動觸發。快取用 Step 6 留下的 artifact，2027-01-06 過期，之後先跑一次 Step 6 build，把編號換掉。
+on:
+  workflow_dispatch:
+    inputs:
+      sstate_run:
+        description: 從哪一次 Step 6 build 拿 sstate（執行頁面網址最後的數字）
+        default: "51375131914"
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/step18-build.yml
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SSTATE_RUN: ${{ inputs.sstate_run || '51375131914' }}
+  # 官方的 Romulus image，和 image/openbmc.commit 是同一個 commit，保留到 2027-03-23
+  OFFICIAL_RUN: "51301568621"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git gcc g++ make file wget \
+            gawk diffstat bzip2 cpio chrpath zstd lz4 > /dev/null
+      - name: Let bitbake use user namespaces
+        # 只放行這一份 openbmc 裡的 bitbake 和 devtool，別的程式照樣擋住
+        run: |
+          sed "s|@OPENBMC@|$HOME/bb/openbmc|" image/bitbake.apparmor | sudo tee /etc/apparmor.d/openbmc-bitbake
+          sudo apparmor_parser -r /etc/apparmor.d/openbmc-bitbake
+      - uses: actions/download-artifact@v4
+        with:
+          name: sstate
+          run-id: ${{ env.SSTATE_RUN }}
+          github-token: ${{ github.token }}
+          path: /home/runner
+      - run: mkdir -p ~/bb && tar -C ~/bb -xf ~/sstate.tar && rm ~/sstate.tar
+      - name: Build Romulus
+        run: scripts/build-image.sh ~/bb
+      - name: Build bmcweb twice
+        run: |
+          git clone -q https://github.com/openbmc/bmcweb ~/bmcweb
+          git -C ~/bmcweb config user.name "Your Name"
+          git -C ~/bmcweb config user.email you@example.com
+          scripts/build-bmcweb.sh ~/bb ~/bmcweb ~/out/before | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C ~/bmcweb am -q "$PWD"/upstream/bmcweb/*.patch
+          scripts/build-bmcweb.sh ~/bb ~/bmcweb ~/out/after | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bmcweb-romulus
+          path: /home/runner/out/*
+          retention-days: 90
+      - name: Logs
+        if: failure()
+        run: tail -n 60 ~/bb/*.log
+
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bmcweb-romulus
+          path: bmcweb
+      - uses: actions/download-artifact@v4
+        with:
+          name: romulus-image
+          run-id: ${{ env.OFFICIAL_RUN }}
+          github-token: ${{ github.token }}
+          path: image
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 > /dev/null
+          [ "${{ matrix.qemu }}" = jenkins ] || exit 0
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - name: Compare
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          scripts/compare-bmcweb.sh "$Q" image/*.static.mtd bmcweb/before bmcweb/after | tee -a "$GITHUB_STEP_SUMMARY"

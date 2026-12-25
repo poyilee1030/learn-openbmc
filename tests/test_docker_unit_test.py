@@ -68,6 +68,81 @@ class DockerUnitTest(unittest.TestCase):
     def test_relative_directory(self):
         self.assertEqual(self.run_script("work"), 0, self.err)
 
+    def other(self):
+        """別的 repo：官方已經有的套件，加上自己的兩個 commit"""
+        source = self.dir / "src/bmcweb"
+        source.mkdir(parents=True)
+        git = ["git", "-C", source, "-c", "user.name=A B", "-c", "user.email=a@example.com"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        for name in ("master", "first", "second"):
+            (source / name).write_text(name)
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-qm", name], check=True)
+        return source
+
+    def test_another_repository(self):
+        # 官方的檢查會看最後一個 commit 的訊息，所以要原封不動，不能像開機計數器那樣重做一個
+        source = self.other()
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        self.assertEqual((self.dir / "seen").read_text().split("\n.git\n")[0], "second\nfirst\nmaster")
+        self.assertTrue((self.work / "bmcweb.log").exists())
+
+    def test_what_is_not_committed_is_not_tested(self):
+        # 悄悄不測的話，會以為剛剛改的那幾行也過了
+        source = self.other()
+        (source / "second").write_text("changed")
+        self.assertEqual(self.run_script(self.work, source), 2)
+        self.assertIn("commit", self.err)
+        self.assertFalse((self.dir / "seen").exists())
+
+    def test_another_repository_again(self):
+        source = self.other()
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        subprocess.run(["git", "-C", source, "reset", "-q", "--hard", "HEAD~1"], check=True)
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        self.assertTrue((self.dir / "seen").read_text().startswith("first\nmaster\n"))
+
+    def test_does_not_delete_the_repository_it_was_given(self):
+        # 第一次之後，目錄裡的複本有記號，下次會先刪掉。要測的剛好就是那一份的話，不能刪
+        source = self.other()
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        self.assertEqual(self.run_script(self.work, self.work / "bmcweb"), 2)
+        self.assertTrue((self.work / "bmcweb/second").exists())
+
+    def test_does_not_delete_it_through_a_link_either(self):
+        source = self.other()
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        (self.dir / "link").symlink_to(self.work)
+        self.assertEqual(self.run_script(self.work, self.dir / "link/bmcweb"), 2)
+        self.assertTrue((self.work / "bmcweb/second").exists())
+
+    def test_the_name_of_a_link_is_kept(self):
+        # 官方的腳本用名稱找函式庫。連結叫 bmcweb，就是要當成 bmcweb 測
+        source = self.other()
+        (self.dir / "links").mkdir()
+        source.rename(source.parent / "real")
+        (self.dir / "links/bmcweb").symlink_to(source.parent / "real")
+        self.assertEqual(self.run_script(self.work, self.dir / "links/bmcweb"), 0, self.err)
+        self.assertTrue((self.work / "bmcweb.log").exists())
+
+    def test_shallow_clone(self):
+        # scripts/test-bmcweb.sh 下載的那一份就是，只有最後幾個 commit
+        shallow = self.dir / "shallow/bmcweb"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", f"file://{self.other()}", shallow], check=True)
+        self.assertEqual(self.run_script(self.work, shallow), 0, self.err)
+        self.assertTrue((self.dir / "seen").read_text().startswith("second\nfirst\n.git"))
+
+    def test_says_which_files_git_does_not_know(self):
+        # 忘了 git add 的新測試不會被測到。可是編譯留下的東西也不歸 git 管，所以只提醒，不擋
+        source = self.other()
+        (source / "new_test.cpp").write_text("")
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        self.assertIn("new_test.cpp", self.err)
+
+    def test_not_a_repository(self):
+        self.assertEqual(self.run_script(self.work, self.dir / "nothing"), 2)
+        self.assertFalse((self.dir / "seen").exists())
+
     def test_failure(self):
         self.assertEqual(self.run_script(FAKE_RESULT="3"), 1)
 
@@ -108,7 +183,7 @@ class DockerUnitTest(unittest.TestCase):
         (self.dir / "sh.py").write_text("raise ModuleNotFoundError")
         self.assertEqual(self.run_script(), 2)
         self.assertIn("python3-sh", self.err)
-        self.assertEqual(self.run_script("a", "b"), 2)
+        self.assertEqual(self.run_script("a", "b", "c"), 2)
 
 
 if __name__ == "__main__":
