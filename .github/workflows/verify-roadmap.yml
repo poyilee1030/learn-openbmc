@@ -81,8 +81,8 @@ jobs:
       contents: read
       actions: read # 要拿別次執行的 artifact
     env:
-      # 有 learn-board 的那一次執行。留到 2027-03-24，過期之後到 Step 16 build 再編一次，換掉這個編號
-      IMAGES: "51689041467"
+      # 有 learn-board 的那一次執行。留到 2027-03-25，過期之後到 Step 16 build 再編一次，換掉這個編號
+      IMAGES: "51706636129"
       BMC_MACHINE: ast2600-evb
     steps:
       - uses: actions/checkout@v5
