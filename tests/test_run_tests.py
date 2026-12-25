@@ -139,6 +139,22 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.ran(), ["a"])
         self.assertEqual(list((self.dir / "tmp").iterdir()), [])
 
+    def test_killed_script_takes_the_test_with_it(self):
+        # Ctrl+C 會送給整組程式，kill 只送給腳本自己。留下來的測試會占著 port，影響下一次
+        self.add("a", "import os, time\nopen({mark!r}, 'a').write(f'{{os.getpid()}}\\n')\ntime.sleep(20)\n#{name}\n")
+        proc = subprocess.Popen([self.dir / "scripts/run-tests.sh"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, env={**os.environ, "TMPDIR": str(self.dir / "tmp")})
+        self.addCleanup(lambda: subprocess.run(["pkill", "-KILL", "-g", str(proc.pid)]))
+        for _ in range(200):
+            if self.ran():
+                break
+            time.sleep(0.05)
+        proc.terminate()
+        proc.wait(timeout=10)
+        self.assertEqual(proc.returncode, 143)
+        self.assertFalse(Path(f"/proc/{self.ran()[0]}").exists(), "測試還在跑")
+        proc.communicate(timeout=10)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -107,7 +107,7 @@ class AcceptStep03(unittest.TestCase):
 
     def test_timeline_on_a_slow_machine(self):
         # GitHub 的機器很忙時，問一次就要一秒多。「幾秒沒變就算停下來」設得太短，還沒問到最後一個就結束了
-        self.accept((OFF, OFF, MOVING, MOVING, OFF), args=("-s", "3", "qemu", "image"), FAKE_SLOW="1.6")
+        self.accept((OFF, OFF, MOVING, MOVING, OFF), args=("-s", "6", "qemu", "image"), FAKE_SLOW="1.6")
         self.assertIn("Off | Off | off | 0 |", self.out.split("PoweringOn | PoweringOn | off | 1 |")[1])
 
     def test_gives_a_busy_bmc_enough_time(self):

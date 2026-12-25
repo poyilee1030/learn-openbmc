@@ -84,6 +84,7 @@ state = "合併了" if page["merged"] else {"closed": "關掉了，沒有合併"
 row(f"故意弄壞的 PR #{pull}", f"推了 {len(tried)} 次，{state}", len(tried) > 1 and page["state"] == "closed" and not page["merged"])
 
 # --- 同一個 commit 連跑十次。有紅過的都算，不能只挑綠的 ---
+commit = ask(f"commits/{commit}")["sha"]  # 找執行紀錄時只認完整的 40 個字，給短的會說一次都沒有
 again = runs(f"event=workflow_dispatch&head_sha={commit}")
 bad = [run for run in again if run["conclusion"] != "success" or run["run_attempt"] != 1]
 said = f"{len(again)} 次，"

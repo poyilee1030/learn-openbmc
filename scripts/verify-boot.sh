@@ -40,6 +40,7 @@ for name in sys.argv[1:]:
     value = value[name]
 print(json.dumps(value))' "${@:2}" 2> /dev/null
 }
+power() { ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status 2>&1; }
 try() { # try <次數> <指令...>：每三秒試一次
     local i times=$1
     shift
@@ -49,7 +50,7 @@ try() { # try <次數> <指令...>：每三秒試一次
     done
     return 1
 }
-# 下面兩個由 try 呼叫
+# 下面三個由 try 呼叫
 # shellcheck disable=SC2317
 rebooted() { # rebooted <舊的開機編號>：編號換了，而且到了 Ready
     local id
@@ -61,6 +62,12 @@ restarted() { # restarted <舊的 PID>：換了一個 process，而且問得到�
     local pid
     pid=$(show MainPID)
     [ -n "$pid" ] && [ "$pid" != 0 ] && [ "$pid" != "$1" ] && [ -n "$(count 2> /dev/null)" ]
+}
+
+# shellcheck disable=SC2317
+answering() { # 下面 whole_bmc 要問的，每一項都說得出來了，不管說得對不對
+    [ -n "$(redfish /redfish/v1 RedfishVersion)" ] && [ -n "$(redfish /redfish/v1/Managers/bmc FirmwareVersion)" ] &&
+        [ -n "$(redfish /redfish/v1/Systems/system PowerState)" ] && power | grep -q '^Chassis Power is '
 }
 
 install_and_reboot() { # 換上這次編的，先只重新啟動服務，再讓整台重開機。BEFORE 是重開機之前的次數
@@ -95,6 +102,10 @@ install_and_reboot() { # 換上這次編的，先只重新啟動服務，再讓�
 
 whole_bmc() {
     local a b code machine version
+    # Ready 是服務都啟動了，不是每一項都問得到了。機器忙的時候會再晚幾秒，那不算壞。
+    # 一分鐘後還是說不出來的，由下面那一項自己去紅
+    try 20 answering
+
     a=$(bmc 'grep -E "^(OPENBMC_TARGET_MACHINE|VERSION_ID)=" /etc/os-release | tr -d "\""')
     machine=$(sed -n 's/^OPENBMC_TARGET_MACHINE=//p' <<< "$a")
     version=$(sed -n 's/^VERSION_ID=//p' <<< "$a")
@@ -121,7 +132,7 @@ whole_bmc() {
     row "密碼不對" "HTTP $a" $code
 
     a=$(redfish /redfish/v1/Systems/system PowerState)
-    b=$(ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status 2>&1)
+    b=$(power)
     [ "$a" = '"Off"' ] && [ "$b" = "Chassis Power is off" ]
     code=$?
     row "主機的電源" "Redfish 說 ${a:-沒有}，IPMI 說 ${b#Chassis Power is }" $code
