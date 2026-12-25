@@ -1,0 +1,17 @@
+name: demo17 again
+on: { push: { branches: [step-17-demo], paths: [.github/workflows/demo17-again.yml] } }
+permissions: {}
+jobs:
+  again:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: step-17, persist-credentials: false, fetch-depth: 0 }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ meson pkg-config libgtest-dev python3-yaml gdb gdb-multiarch zstd sshpass squashfs-tools stress > /dev/null
+          git log --oneline -1
+          stress -c 8 -t 3600 > /dev/null &
+          scripts/run-tests.sh -n 10 tests/test_accept_step07.py
