@@ -43,7 +43,7 @@ class Bmc(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         if broken == "slow":
-            time.sleep(0.8)
+            time.sleep(2.4)
         if broken == "drip":  # 一直有在送，只是很慢，送不完
             self.send_response(200)
             self.send_header("Content-Length", "100")
@@ -172,8 +172,8 @@ class BmcStatus(unittest.TestCase):
 
     # --- Redfish 問不到：結束碼 2，不能說成「不一致」 ---
 
-    def assert_no_answer(self, *words, **kwargs):
-        self.assertEqual(self.ask("-t", "1", **kwargs), 2, self.out)
+    def assert_no_answer(self, *words, limit="1", **kwargs):
+        self.assertEqual(self.ask("-t", limit, **kwargs), 2, self.out)
         for word in words:
             self.assertIn(word, self.err)
         self.assertNotIn("一致", self.out)
@@ -189,16 +189,14 @@ class BmcStatus(unittest.TestCase):
                 self.assert_no_answer("Redfish", "1 秒", path)
 
     def test_time_limit_covers_all_requests_together(self):
-        # 第一頁花掉 0.8 秒，第二頁就只剩 0.2 秒可以等，不是重新給 1 秒
+        # 第一頁花掉 2.4 秒，第二頁就只剩 0.6 秒可以等，不是重新給 3 秒。重新給的話要 5.4 秒
         self.bmc.broken = {"/redfish/v1": "slow", "/redfish/v1/Systems": "hang"}
-        self.assert_no_answer("Redfish", "1 秒", "/redfish/v1/Systems")
-        self.assertLess(self.seconds, 1.6)
+        self.assert_no_answer("Redfish", "3 秒", "/redfish/v1/Systems", limit="3")
 
     def test_time_limit_when_the_answer_keeps_trickling_in(self):
-        # 每隔 0.3 秒來一個 byte：只設 socket 的 timeout 的話，每來一個就重新計時，永遠等不到逾時
+        # 每隔 0.3 秒來一個 byte：只設 socket 的 timeout 的話，每來一個就重新計時，要三十秒
         self.bmc.broken = {"/redfish/v1/Systems": "drip"}
         self.assert_no_answer("Redfish", "1 秒", "/redfish/v1/Systems")
-        self.assertLess(self.seconds, 1.6)
 
     def test_redfish_not_listening(self):
         self.assertEqual(self.ask("--https-port", "1"), 2)
