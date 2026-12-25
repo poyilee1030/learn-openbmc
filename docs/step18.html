@@ -188,7 +188,7 @@ d39a8c28 2025-05-08 Fix error handling in system route handler <b class="n">3</b
 <table>
 <thead><tr><th>題目</th><th>為什麼選或不選</th></tr></thead>
 <tbody>
-<tr><td class="ok">bmcweb：停掉 <code>Settings</code> 就回 500</td><td>註解已經寫了該怎麼做，不用先討論設計；單元測試和 QEMU 都測得到；改一個運算子</td></tr>
+<tr><td class="good">bmcweb：停掉 <code>Settings</code> 就回 500</td><td>註解已經寫了該怎麼做，不用先討論設計；單元測試和 QEMU 都測得到；改一個運算子</td></tr>
 <tr><td>bmcweb：合併 <code>Oem</code> 時沒有搬狀態碼（<a href="step11.html">Step 11</a>）</td><td>影響比較大，但要先問 maintainer 希望怎麼合併，不適合當第一個</td></tr>
 <tr><td>dbus-sensors：門檻寫錯，整支服務當掉（<a href="step09.html">Step 9</a>）</td><td>要改掉還是略過，兩種都說得通，要先討論</td></tr>
 <tr><td>fru-device：會寫進自己讀不到的 FRU（<a href="step10.html">Step 10</a>）</td><td>加了檢查，現在寫得進去的會被拒絕，是行為的改變</td></tr>
@@ -377,9 +377,9 @@ bmcweb: f4630db0 registries_test: Cover every message registry
 <thead><tr><th></th><th>Settings 開著</th><th>Settings 停掉</th></tr></thead>
 <tbody>
 <tr><td>改之前</td><td>通過 52 項，失敗 0</td><td class="warn">失敗 1，整頁讀不到</td></tr>
-<tr><td>改之後</td><td>通過 52 項，失敗 0</td><td class="ok">通過 42 項，失敗 0</td></tr>
+<tr><td>改之後</td><td>通過 52 項，失敗 0</td><td class="good">通過 42 項，失敗 0</td></tr>
 </tbody></table>
-<p>少掉的 10 項是那些不見的欄位，schema 允許它們不在。這幾次都在 QEMU 上，<strong>沒有在真的板子上試過</strong>，訊息裡也照實寫了 <code>On Romulus in QEMU</code>。</p>
+<p>少掉的 10 項，是 9 個不見的欄位，加上因此整個空掉的 <code>Boot</code>，schema 允許它們不在。這幾次都在 QEMU 上，<strong>沒有在真的板子上試過</strong>，訊息裡也照實寫了 <code>On Romulus in QEMU</code>。</p>
 
 <h2 id="s6">18.6 送出前，先跑官方會跑的</h2>
 <h3>先跑一次：對今天的 <code>master</code> 還能不能送</h3>
@@ -449,7 +449,8 @@ git log origin/master..</pre></div>
 <li>最後的 <code>git log</code> 用眼睛看一次：兩個 commit 都有你的名稱、<code>Change-Id:</code> 和 <code>Signed-off-by:</code>。</li>
 </ul>
 <p>匯出來，用同一支驗收再看一次。這次「Signed-off-by」那一列應該是 <code>2／2</code>：</p>
-<div class="cmd mine"><pre>git format-patch -o ~/openbmc-lab/signed origin/master
+<div class="cmd mine"><pre>rm -f ~/openbmc-lab/signed/*.patch
+git format-patch -o ~/openbmc-lab/signed origin/master
 cd ~/learn-openbmc
 scripts/accept-step18.sh -q -p ~/openbmc-lab/signed ~/openbmc-lab/step18</pre></div>
 <p>決定要送的時候：</p>
@@ -458,7 +459,7 @@ git remote add gerrit ssh://你的Gerrit名稱@gerrit.openbmc.org:29418/openbmc/
 git push gerrit HEAD:refs/for/master</pre></div>
 <p><code>refs/for/master</code> 不是真的分支。Gerrit 看到它，就替每個 commit 開一個改動，<code>master</code> 沒有變。</p>
 <figure class="fig">
-<svg viewBox="0 0 890 158" role="img" aria-label="推到 Gerrit 之後，Jenkins 自動測，reviewer 留言投票，要改就 amend 再推一次，最後由 maintainer 合併"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<svg viewBox="0 0 890 158" role="img" aria-label="推到 Gerrit 之後，Jenkins 自動測，reviewer 留言投票，要改就改原來的 commit 再推一次，最後由 maintainer 合併"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <rect x="10" y="20" width="150" height="66" rx="10" class="s-box b-pc"/>
 <text class="s-lbl" x="85" y="48" text-anchor="middle" font-weight="700">你的電腦</text>
 <text class="s-sm" x="85" y="72" text-anchor="middle">git push</text>
@@ -479,12 +480,13 @@ git push gerrit HEAD:refs/for/master</pre></div>
 <text class="s-sm" x="797" y="72" text-anchor="middle">按下合併</text>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="696" y1="53" x2="718" y2="53" marker-end="url(#m3)"/></g>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><path d="M619,88 L619,122 L85,122 L85,92" marker-end="url(#m3)"/></g>
-<text class="s-lbl" x="352" y="144" text-anchor="middle">要改：git commit --amend，Change-Id 不變，再推一次</text></svg>
+<text class="s-lbl" x="352" y="144" text-anchor="middle">要改：改原來的 commit，Change-Id 不變，再推一次</text></svg>
 <figcaption>圖 18.3 — 一個 patch 推上去之後。下面那條線平均會走好幾次。</figcaption>
 </figure>
 <ul>
 <li><strong>看到「User not approved, see admin, no CI」，</strong>是你還沒進名單。Jenkins 只替名單上的人跑，名單和 CLA 綁在一起。先確認 CLA 有沒有收到，再請 maintainer 幫忙。</li>
-<li><strong>要改，就 <code>git commit --amend</code> 再推一次，</strong>不要疊新的 commit。<code>Change-Id:</code> 相同，Gerrit 就當成下一版。</li>
+<li><strong>要改，就改原來的 commit 再推一次，</strong>不要疊新的。<code>Change-Id:</code> 相同，Gerrit 就當成下一版。改第二個用 <code>git commit --amend</code>。改第一個要 <code>git rebase -i origin/master</code>，把那一行的 <code>pick</code> 換成 <code>edit</code>，停下來時才 amend，再 <code>git rebase --continue</code>。</li>
+<li><strong>推上去之後，<code>accept-step18.sh</code> 的「沒有別人在改同一段」會變成 ❌，</strong>因為找到的就是你自己的。看它下面列的編號就知道。</li>
 <li><strong>等多久：</strong>2026 年 6 月以來合併的 230 個 bmcweb 改動，中位數是 11 天、4 版。文件說沒有人回的話，大約一星期後再提醒。</li>
 </ul>
 <h3>先想好答案</h3>

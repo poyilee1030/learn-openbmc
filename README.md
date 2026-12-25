@@ -310,13 +310,19 @@ scripts/docker-unit-test.sh ~/openbmc-lab/docker-ci
 [`upstream/bmcweb`](upstream/bmcweb) 有兩個 patch，修正 bmcweb 停掉 `Settings` 時整頁回 500 的 bug。**還沒有簽名，也沒有送出去。**看它們今天還能不能送：
 
 ```bash
-scripts/accept-step18.sh -q ~/openbmc-lab/step18      # 約一分鐘。拿掉 -q 會跑官方的 Docker 流程，要好幾個小時
+scripts/accept-step18.sh -q ~/openbmc-lab/step18      # 約半分鐘
 ```
 
-自己編一份 bmcweb，在同一台 BMC 上比改之前和改之後。要先照「自己編 image」編過 Romulus：
+拿掉 `-q` 會再跑官方的 Docker 流程，兩個 commit 要好幾個小時，4 核心的機器就用到 22 GB 記憶體。記憶體加 swap 不夠的話，整台電腦可能會停住，改到 [Actions 的 Step 18](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step18.yml) 按 **Run workflow**。
+
+自己編改之前和改之後的 bmcweb，在同一台 BMC 上比。要先照「自己編 image」編過 Romulus：
 
 ```bash
-scripts/build-bmcweb.sh ~/openbmc-lab/build ~/openbmc-lab/upstream/bmcweb ~/openbmc-lab/bmcweb-after
+U=~/openbmc-lab/upstream/bmcweb
+git clone https://github.com/openbmc/bmcweb $U
+scripts/build-bmcweb.sh ~/openbmc-lab/build $U ~/openbmc-lab/bmcweb-before
+git -C $U -c user.name="Your Name" -c user.email=you@example.com am "$PWD"/upstream/bmcweb/*.patch
+scripts/build-bmcweb.sh ~/openbmc-lab/build $U ~/openbmc-lab/bmcweb-after
 scripts/compare-bmcweb.sh qemu-system-arm ~/openbmc-lab/build/romulus.static.mtd \
     ~/openbmc-lab/bmcweb-before ~/openbmc-lab/bmcweb-after
 ```

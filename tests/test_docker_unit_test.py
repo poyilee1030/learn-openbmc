@@ -116,6 +116,15 @@ class DockerUnitTest(unittest.TestCase):
         self.assertEqual(self.run_script(self.work, self.dir / "link/bmcweb"), 2)
         self.assertTrue((self.work / "bmcweb/second").exists())
 
+    def test_the_name_of_a_link_is_kept(self):
+        # 官方的腳本用名稱找函式庫。連結叫 bmcweb，就是要當成 bmcweb 測
+        source = self.other()
+        (self.dir / "links").mkdir()
+        source.rename(source.parent / "real")
+        (self.dir / "links/bmcweb").symlink_to(source.parent / "real")
+        self.assertEqual(self.run_script(self.work, self.dir / "links/bmcweb"), 0, self.err)
+        self.assertTrue((self.work / "bmcweb.log").exists())
+
     def test_shallow_clone(self):
         # scripts/test-bmcweb.sh 下載的那一份就是，只有最後幾個 commit
         shallow = self.dir / "shallow/bmcweb"

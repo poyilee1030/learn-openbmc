@@ -134,10 +134,13 @@ else
     row "Signed-off-by" "$SIGNED／${#APPLIED[@]}" $?
 fi
 
-# 還在審查、還沒合併的改動裡，有沒有人已經在改同一段
+# 還在審查、還沒合併的改動裡，有沒有人已經在改同一段。自己推上去之後，找到的就是自己的
 said=$("$REPO/upstream/gerrit-mirror" -d "$WORK/gerrit" open bmcweb $FILE 'getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|')
 code=$?
-[ $code -le 1 ] || exit 2
+if [ $code -gt 1 ]; then
+    TABLE+="| 沒有別人在改同一段 | 沒有問到 | — |"$'\n'
+    finish 2
+fi
 echo "$said" >&2
 row "沒有別人在改同一段" "$(head -n 1 <<< "$said")" $code
 

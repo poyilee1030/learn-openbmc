@@ -32,7 +32,7 @@ if [ $# -eq 2 ]; then
     # 要指到 repo 的最上面那一層。給了裡面的目錄，git 會自己往上找，名稱就錯了
     SOURCE=$(cd "$2" 2> /dev/null && pwd -P) # -P：連結換成真的位置，下面才比得出是不是同一個
     if [ -z "$SOURCE" ] || [ ! -e "$SOURCE/.git" ]; then bad_env "$2 不是 git repo 最上面的那個目錄"; fi
-    NAME=$(basename "$SOURCE")
+    NAME=$(basename "$(cd "$2" && pwd)") # 名稱用你給的，不是連結指到的那個
     [ -z "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ] || bad_env "$SOURCE 裡有還沒 commit 的，測不到。先 commit"
     new=$(git -C "$SOURCE" ls-files --others --exclude-standard | head -n 5)
     [ -z "$new" ] || echo "這些檔案沒有 git add 過，不會測到："$'\n'"$new" >&2

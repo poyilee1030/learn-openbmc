@@ -143,6 +143,8 @@ class AcceptStep18(unittest.TestCase):
 
     def test_cannot_tell_whether_somebody_is_working_on_it(self):
         self.assertEqual(self.accept("-q", FAKE_MIRROR="2"), 2)
+        self.assertRegex(self.out, "套得上今天的 master.*✅")  # 前面查到的還是要印
+        self.assertRegex(self.out, "別人.*沒有問到")
 
     def test_official_checks_fail(self):
         self.rejected("Move it", FAKE_DOCKER="Move=1")
