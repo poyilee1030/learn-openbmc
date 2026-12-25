@@ -81,7 +81,7 @@ TEST(Text, RefusesAnythingThatIsNotExactlyThatLine)
         "seven boot-a\n"sv,
         "7xboot-a\n"sv,                    // 中間不是空白
         "18446744073709551616 boot-a\n"sv, // 比最大值多 1
-        "\0\0\0\0\0\0\0\0\0\n"sv, // 斷電後常見：長度對，內容全是 0
+        "\0\0\0\0\0\0\0\0\0\n"sv,          // 斷電後常見：長度對，內容全是 0
         "7 \0\0\0\0\n"sv,
         "7 boot\ta\n"sv,
         "7 boot\x7f\n"sv,
