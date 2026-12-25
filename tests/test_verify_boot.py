@@ -77,8 +77,8 @@ page = json.load(open(f"{bmc}/redfish.json")).get(url)
 if page is None or (url != "/redfish/v1" and user != "root:0penBmc" and not os.environ.get("FAKE_OPEN")):
     text, code = '{"error": {}}', 404 if page is None else 401
 else:
-    own = page.get("Oem", {}).get("poyilee1030_github_io", {}).get("BootCounter")
-    if own and own["BootCount"] is None:
+    own = page.get("Oem", {}).get("poyilee1030_github_io", {})
+    if "BootCount" in own and own["BootCount"] is None:
         own["BootCount"] = int(open(f"{bmc}/count").read())
     text, code = json.dumps(page), 200
 if "-w" in sys.argv:
@@ -92,7 +92,7 @@ IPMITOOL = '#!/bin/sh\n[ -z "$FAKE_IPMI" ] || { echo "$FAKE_IPMI"; exit 0; }\nec
 PAGES = {
     "/redfish/v1": {"RedfishVersion": "1.17.0"},
     "/redfish/v1/Managers/bmc": {
-        "FirmwareVersion": "3.2.0", "Oem": {"poyilee1030_github_io": {"BootCounter": {"BootCount": None}}}},
+        "FirmwareVersion": "3.2.0", "Oem": {"poyilee1030_github_io": {"BootCount": None}}},
     "/redfish/v1/Systems/system": {"PowerState": "Off"},
 }
 
@@ -237,7 +237,7 @@ class VerifyBoot(unittest.TestCase):
     def test_boot_count_on_redfish(self):
         for wrong in (99, "5"):
             with self.subTest(wrong=wrong):
-                self.pages["/redfish/v1/Managers/bmc"]["Oem"]["poyilee1030_github_io"]["BootCounter"]["BootCount"] = wrong
+                self.pages["/redfish/v1/Managers/bmc"]["Oem"]["poyilee1030_github_io"]["BootCount"] = wrong
                 self.rejected("Redfish 的 BootCount")
         del self.pages["/redfish/v1/Managers/bmc"]["Oem"]
         self.rejected("Redfish 的 BootCount")

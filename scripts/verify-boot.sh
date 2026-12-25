@@ -126,7 +126,7 @@ counter() { # counter <重開機之前的次數>，沒有重開機就是空的
         row "重開機" "Count ${1:-問不到} → ${now:-問不到}，自己重來過 ${a:-？} 次" $code
     fi
 
-    a=$(redfish /redfish/v1/Managers/bmc Oem poyilee1030_github_io BootCounter BootCount)
+    a=$(redfish /redfish/v1/Managers/bmc Oem poyilee1030_github_io BootCount)
     [ -n "$now" ] && [ "$a" = "$now" ]
     code=$?
     row "Redfish 的 BootCount" "${a:-沒有}，D-Bus 上是 ${now:-問不到}" $code
