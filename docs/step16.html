@@ -78,7 +78,7 @@ td:first-child code{white-space:nowrap}
 <tr><td><a href="#s3">16.3</a></td><td><code>tools/crash-trace</code><span class="new">新增</span></td><td>從 BMC 拿回 core dump，核對 build ID，請 gdb 指出檔案和行號</td></tr>
 <tr><td><a href="#s4">16.4</a></td><td><code>scripts/build-image.sh</code></td><td>多了 <code>-g</code>：編 image 時，另外留一份除錯資訊在電腦上</td></tr>
 <tr><td><a href="#s5">16.5</a></td><td><code>image/learn-board-crash.patch</code><span class="new">新增</span></td><td>把 bug 放回計數器。只有 <code>-B -D crash</code> 編的 image 才有</td></tr>
-<tr><td><a href="#s6">16.6</a></td><td><code>boot-counter/src/counter.cpp</code>、<code>counter.hpp</code>、<code>main.cpp</code></td><td>新功能：次數存不進 flash 時，過一陣子再試</td></tr>
+<tr><td><a href="#s6">16.6</a></td><td><code>boot-counter/src/counter.cpp</code>、<code>counter.hpp</code>、<code>event_loop.hpp</code></td><td>新功能：次數存不進 flash 時，過一陣子再試</td></tr>
 <tr><td><a href="#s6">16.6</a></td><td><code>boot-counter/tests/counter_test.cpp</code></td><td>抓得到這個 bug 的測試，不用真的等十秒</td></tr>
 <tr><td><a href="#s9">16.9</a></td><td><code>scripts/accept-step16.sh</code><span class="new">新增</span></td><td>驗收：真的讓它當掉，看 gdb 說的對不對</td></tr>
 <tr><td>—</td><td><code>scripts/accept-step05.sh</code>、<code>meta-learn/…/boot-counter_git.bb</code>、<code>tests/test_crash_trace.py</code>、<code>tests/test_accept_step16.py</code>、<code>.github/workflows/step16.yml</code>、<code>step16-build.yml</code></td><td>電腦上的驗收多兩項、recipe 換成新的 commit、工具自己的測試、在 GitHub 上編譯和驗收的設定</td></tr>
@@ -101,17 +101,25 @@ N=io.github.poyilee1030.BootCounter
 bmc "cd /var/lib/boot-counter &amp;&amp; mkdir count.tmp &amp;&amp; rm count &amp;&amp;
     systemctl reset-failed boot-counter &amp;&amp; systemctl restart boot-counter &amp;&amp; rmdir count.tmp &amp;&amp;
     busctl call $N /io/github/poyilee1030/boot_counter $N Reset"
-sleep 25
+sleep 40
 bmc 'systemctl is-active boot-counter; systemctl --failed --no-legend | wc -l'
 bmc 'systemctl show -p NRestarts boot-counter'
-bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | cut -c 1-118 | tail -n 9"</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | grep -vE 'pids.max|Start' | tail -n 6 | cut -c 1-118"</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>active <b class="n">1</b>
+0
+NRestarts=1 <b class="n">2</b>
+[   68.251403] learn-board boot-counter[472]: 次數沒有存成，過一陣子再試：建立 /var/lib/boot-counter/c <b class="n">3</b>
+[   68.403023] learn-board boot-counter[472]: /var/lib/boot-counter/count 存成了，不用再試 <b class="n">4</b>
+[   79.439551] learn-board systemd-coredump[479]: Process 472 (boot-counter) of user 0 dumped core.
+[   79.449974] learn-board systemd[1]: boot-counter.service: Main process exited, code=dumped, status=11/SEGV <b class="n">5</b>
+[   79.593367] learn-board systemd[1]: boot-counter.service: Failed with result 'core-dump'.
+[   83.566689] learn-board systemd[1]: boot-counter.service: Scheduled restart job, restart counter is at 1. <b class="n">6</b></pre></div>
 <ol class="read">
-<li><b class="n">1</b><span><code>Reset</code> 成功了，回傳歸零前的次數。<strong>當掉的不是這個動作，</strong>是十秒後的事。</span></li>
-<li><b class="n">2</b><span>從外面看：服務在執行，也沒有失敗的服務。</span></li>
-<li><b class="n">3</b><span><strong>重新啟動過一次。</strong>會自己好的 crash，只有這個數字說得出來。</span></li>
-<li><b class="n">4</b><span>計數器自己說的：次數存不進去，過一陣子再試。這是這一章加的功能，見 <a href="#s6">16.6</a>。</span></li>
-<li><b class="n">5</b><span class="warn"><strong>收到 SIGSEGV，也就是碰了不能碰的記憶體。</strong><code>dumped</code> 是說留了一份 core dump。</span></li>
+<li><b class="n">1</b><span>從外面看：服務在執行，也沒有失敗的服務。</span></li>
+<li><b class="n">2</b><span><strong>重新啟動過一次。</strong>會自己好的 crash，只有這個數字說得出來。</span></li>
+<li><b class="n">3</b><span>計數器自己說的：次數存不進去，過一陣子再試。這是這一章加的功能，見 <a href="#s6">16.6</a>。</span></li>
+<li><b class="n">4</b><span><code>Reset</code> 把 0 存進去了，所以不用再試。<strong>當掉的不是這個動作，</strong>是十秒後的事。</span></li>
+<li><b class="n">5</b><span class="warn"><strong>收到 SIGSEGV，也就是碰了不能碰的記憶體。</strong><code>dumped</code> 是說留了一份 core dump。你跑的也可能是 <code>status=6/ABRT</code>，原因一樣，見 <a href="#s5">16.5</a>。</span></li>
 <li><b class="n">6</b><span>一秒後 systemd 把它拉起來。</span></li>
 </ol>
 <p><code>mkdir count.tmp</code> 是用來模擬 flash 寫不進去：計數器存檔時先寫 <code>count.tmp</code> 再改名（<a href="step05.html">Step 5</a>），那個名稱被目錄佔住，就寫不了。</p>
@@ -123,7 +131,7 @@ bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | cut -c 1-118 
 <tr><td>signal</td><td>kernel 用來打斷程式的通知，一種一個編號</td><td>11 是 SIGSEGV，6 是 SIGABRT</td></tr>
 <tr><td>backtrace</td><td>當時正在執行哪個函式、是誰呼叫它的，一層一層列出來。最上面是最後執行的</td><td><code>bt</code> 印的就是它</td></tr>
 <tr><td>除錯資訊</td><td>「機器碼的這個位址，是原始碼的哪一行」的對照表。編譯時加 <code>-g</code> 才有</td><td>放在電腦上，不進 image</td></tr>
-<tr><td>build ID</td><td>連結時算出來的編號，寫在執行檔裡。內容不同，編號就不同</td><td>用來確定兩份檔案是同一次編的</td></tr>
+<tr><td>build ID</td><td>連結時算出來的編號，寫在執行檔裡。程式不同，編號就不同</td><td>用來確定兩份檔案是同一次編的</td></tr>
 <tr><td>use-after-free</td><td>記憶體已經還回去了，還拿原來的位址去用</td><td>這一章的 bug</td></tr>
 </tbody></table></div>
 <div class="ask"><h4>面試怎麼答</h4>
@@ -134,9 +142,12 @@ bmc "journalctl -b -o short-monotonic -u boot-counter --no-pager | cut -c 1-118 
 <h3>先跑一次：問 systemd，再看檔案</h3>
 <div class="cmd in"><pre>bmc 'coredumpctl list --no-pager'
 bmc 'ls /var/lib/systemd/coredump | wc -l'
-sleep 20
+sleep 10
 bmc 'ls -l /var/lib/phosphor-debug-collector/dumps/*/'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>TIME                        PID UID GID SIG     COREFILE EXE                   SIZE
+Fri 2026-12-25 00:04:30 UTC 472   0   0 SIGSEGV missing  /usr/bin/boot-counter    - <b class="n">1</b>
+0 <b class="n">2</b>
+-rw-r--r--    1 root     root         75688 Dec 25 00:05 obmcdump_1_1798157075.tar.xz <b class="n">3</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>systemd 記得這件事，但<strong>檔案是 <code>missing</code></strong>。</span></li>
 <li><b class="n">2</b><span>放 core 的目錄是空的。</span></li>
@@ -170,7 +181,7 @@ bmc 'ls -l /var/lib/phosphor-debug-collector/dumps/*/'</pre></div>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="730" y1="58" x2="747" y2="58" marker-end="url(#m1)"/></g>
 <rect x="196" y="140" width="330" height="58" rx="10" class="s-box b-bad" stroke-dasharray="6 5"/>
 <text class="s-mono" x="361" y="164" text-anchor="middle">/var/lib/systemd/coredump/</text>
-<text class="s-sm" x="361" y="186" text-anchor="middle">core.boot-counter.….zst，只待幾秒到二十幾秒</text>
+<text class="s-sm" x="361" y="186" text-anchor="middle">core.boot-counter.….zst，只待幾秒</text>
 <rect x="548" y="140" width="344" height="58" rx="10" class="s-box b-ok"/>
 <text class="s-mono" x="720" y="164" text-anchor="middle">…/phosphor-debug-collector/dumps/1/</text>
 <text class="s-sm" x="720" y="186" text-anchor="middle">obmcdump_1_….tar.xz，留在 flash 上</text>
@@ -180,8 +191,9 @@ bmc 'ls -l /var/lib/phosphor-debug-collector/dumps/*/'</pre></div>
 </figure>
 <p>後續清單裡記過一個疑問：core 十幾秒後就不見，是誰清掉的？不是清掉，是<strong>搬走</strong>。<code>phosphor-dump-manager</code> 一直看著那個目錄，有新的 core 就執行 <code>dreport</code>，它的 <code>corefile</code> 那一段把檔案複製進 dump，再刪掉原來的。</p>
 <ul>
-<li><strong>剛當掉就去拿，可能還沒收好。</strong>這裡大約要二十幾秒。</li>
+<li><strong>剛當掉就去拿，可能還沒收好。</strong>從當掉算起約半分鐘。</li>
 <li><strong>空間有限。</strong>這個版本一包最多 200 KB，全部最多 1024 KB。core 太大放不進去時，會留在原來的目錄（這一條是讀原始碼知道的，沒有試）。</li>
+<li><strong>也可能根本沒有存到。</strong>core 會先不壓縮寫進 flash，那裡只有二十幾 MB。這個 bug 偶爾會讓程式先配置很多記憶體才當掉，core 就放不下，<code>coredumpctl</code> 那一欄會是 <code>none</code>，log 說 <code>No space left on device</code>。〔NONE〕，碰到的話再來一次。</li>
 <li><strong>Redfish 拿不到。</strong>規格上有 <code>LogServices/Dump</code>，但這個 image 的 bmcweb 沒有打開，會回 404，所以用 SSH 拿。</li>
 <li><strong>重開機之後，</strong><code>coredumpctl</code> 就不記得了，因為 journal 在記憶體裡。那一包 dump 在 flash 上，還在。</li>
 </ul>
@@ -191,26 +203,54 @@ bmc 'cat $(ls -t /var/lib/phosphor-debug-collector/dumps/*/obmcdump_* | head -n 
 tar -C ~/openbmc-lab/crash --strip-components=1 -xf ~/openbmc-lab/crash/dump.tar.xz
 ls ~/openbmc-lab/crash | wc -l
 ls ~/openbmc-lab/crash | grep -E 'core|boot|journal|summary'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>28
+core.boot-counter.0.69e6f36cc4e848b092f80d32431312ec.472.1798157069000000.zst
+journal-pid-472.log
+summary.log</pre></div>
 <p>除了 core，裡面還有當時的 journal、每個服務的狀態、記憶體和 flash 的用量。客戶回報問題時，要的就是這一包。</p>
 
 <h2 id="s3">16.3 一個指令，指到那一行</h2>
 <h3>先跑一次</h3>
 <div class="cmd in"><pre>tools/crash-trace -d ~/openbmc-lab/build/learn-board-crash.debug.tar.zst</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>core：~/openbmc-lab/build/obmcdump_1_1798157075.tar.xz
+程式：/usr/bin/boot-counter，build ID c53aeba4b543，和除錯資訊相同 <b class="n">1</b>
+原因：SIGSEGV，想碰的位址是 0x0 <b class="n">2</b>
+
+gdb 的 backtrace： <b class="n">3</b>
+#0  __memcpy_vfp () at ../sysdeps/arm/armv7/multiarch/memcpy_impl.S:313
+#1  0x0040feac in std::char_traits&lt;char&gt;::copy (__s1=&lt;optimized out&gt;, __s2=&lt;optimized out&gt;, __n=&lt;optimized
+      out&gt;) at /usr/include/c++/16.2.0/bits/basic_string.h:452
+#2  std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;::_S_copy (__d=&lt;optimized
+      out&gt;, __s=&lt;optimized out&gt;, __n=&lt;optimized out&gt;) at /usr/include/c++/16.2.0/bits/basic_string.h:457
+（省略 22 層）
+#25 main (argc=&lt;optimized out&gt;, argv=&lt;optimized out&gt;) at /usr/src/debug/boot-counter/1.0+git/src/main.cpp:117
+
+自己的程式，從當掉的地方往回： <b class="n">4</b>
+  src/state.cpp:29  bootcounter::toText[abi:cxx11](bootcounter::State const&amp;)
+      return std::to_string(state.count) + " " + state.bootId + "\n";
+  src/counter.cpp:90  bootcounter::Counter::save
+      file.write(toText(next));
+  src/counter.cpp:32  bootcounter::Counter::Retry::run
+      counter.save(counter.state);
+  src/counter.cpp:24  bootcounter::Counter::Retry::schedule()::{lambda()#1}::operator()() const <b class="n">5</b>
+      counter.later(wait, [this] { run(); });
+  src/event_loop.hpp:30  bootcounter::EventLoop::EventLoop()::{lambda()#1}::operator()() const
+      std::exchange(task, nullptr)();
+  src/main.cpp:117  main
+      loop.once();</pre></div>
 <ol class="read">
-<li><b class="n">1</b><span>先核對 build ID。<strong>不同就停下來，</strong>因為 gdb 照樣印得出行號，只是全是錯的。</span></li>
+<li><b class="n">1</b><span>先核對 build ID，也就是 BMC 上跑的和這份除錯資訊是不是同一次編的。<strong>不同就停下來，</strong>因為 gdb 照樣印得出行號，只是全是錯的。</span></li>
 <li><b class="n">2</b><span>〔ADDR〕</span></li>
-<li><b class="n">3</b><span>gdb 原本的 backtrace。大部分是標準函式庫和 systemd 的，最上面的不一定是自己的程式。</span></li>
-<li><b class="n">4</b><span>只留下自己寫的，加上那一行的內容。<strong>最後碰到壞掉的記憶體的，是這一行。</strong></span></li>
-<li><b class="n">5</b><span>是誰叫它的：<code>[this] { run(); }</code>，時間到了要執行的那個 callback。</span></li>
+<li><b class="n">3</b><span>gdb 原本的 backtrace。大部分是標準函式庫和 systemd 的，最上面的常常不是自己的程式。</span></li>
+<li><b class="n">4</b><span>只留下自己寫的，加上那一行的內容。<strong>第一行是停下來的地方，</strong>你跑的可能不同，見 <a href="#s5">16.5</a>。</span></li>
+<li><b class="n">5</b><span><strong>每次都會有的是這一行：</strong><code>[this] { run(); }</code>，時間到了要執行的那個 callback。寫錯的就是它。</span></li>
 </ol>
 <p>第一次會花一點時間解開除錯資訊，之後就很快。〔OPT〕</p>
 
 <h2 id="s4">16.4 自己用 gdb 做一次：三樣東西要對得上</h2>
 <p>工具只是把下面的步驟包起來。換一個專案、沒有這支工具時，要會自己做。</p>
 <figure class="fig">
-<svg viewBox="0 0 900 206" role="img" aria-label="編譯時產生兩份東西：沒有除錯資訊的 image，和留在電腦上的除錯資訊，兩份的 build ID 相同。當掉的 core 也帶著 build ID，gdb 把 core 和除錯資訊配起來，得到檔名和行號"><defs><marker id="m2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
+<svg viewBox="0 0 900 206" role="img" aria-label="編譯時產生兩份東西：沒有除錯資訊的 image，和留在電腦上的除錯資訊，兩份的 build ID 相同。gdb 把 core 和除錯資訊配起來，得到檔名和行號"><defs><marker id="m2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <text class="s-lbl" x="16" y="26" font-weight="700">同一次編譯，分成兩份</text>
 <rect x="16" y="40" width="200" height="96" rx="10" class="s-box b-pc"/>
 <text class="s-key" x="116" y="70" text-anchor="middle">build-image.sh -g</text>
@@ -227,7 +267,7 @@ ls ~/openbmc-lab/crash | grep -E 'core|boot|journal|summary'</pre></div>
 <rect x="630" y="12" width="254" height="76" rx="10" class="s-box b-obmc"/>
 <text class="s-lbl" x="757" y="38" text-anchor="middle">當掉時的 core</text>
 <text class="s-sm" x="757" y="62" text-anchor="middle">記憶體和暫存器：當在位址 0x…</text>
-<text class="s-sm" x="757" y="80" text-anchor="middle">build ID：7f3a…</text>
+<text class="s-sm" x="757" y="80" text-anchor="middle">這塊板子的 core 沒有 build ID</text>
 <rect x="630" y="116" width="254" height="76" rx="10" class="s-box b-ok"/>
 <text class="s-key" x="757" y="146" text-anchor="middle">gdb</text>
 <text class="s-lbl" x="757" y="172" text-anchor="middle">src/counter.cpp 第幾行</text>
@@ -236,49 +276,84 @@ ls ~/openbmc-lab/crash | grep -E 'core|boot|journal|summary'</pre></div>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="562" y1="50" x2="626" y2="50" marker-end="url(#m2)"/></g>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="562" y1="154" x2="626" y2="154" marker-end="url(#m2)"/></g>
 <g stroke="#a9b7d6" stroke-width="2" fill="none"><line x1="757" y1="90" x2="757" y2="113" marker-end="url(#m2)"/></g></svg>
-<figcaption>圖 16.2 — 四個地方的 build ID 要相同，行號才是真的。（編號是示意）</figcaption>
+<figcaption>圖 16.2 — image 和除錯資訊的 build ID 相同，行號才是真的。（編號是示意）</figcaption>
 </figure>
 <h3>第一步：確定是同一次編的</h3>
 <p>把 BMC 上的執行檔拿回來，和除錯資訊裡的比：</p>
 <div class="cmd in"><pre>D=~/openbmc-lab/build/learn-board-crash.debug
 cd ~/openbmc-lab/crash
 bmc 'cat /usr/bin/boot-counter' &gt; from-bmc
-for f in from-bmc $D/usr/bin/boot-counter $D/usr/lib/debug/usr/bin/boot-counter.debug; do
-    [ -e "$f" ] || continue
-    echo "$(stat -c %s "$f") bytes，$(readelf -n "$f" | grep -o 'Build ID.*')，$(readelf -SW "$f" | grep -c '\.debug_') 段除錯資訊"
+for f in from-bmc $D/usr/bin/boot-counter $D/usr/bin/.debug/boot-counter; do
+    readelf -n "$f" 2&gt; /dev/null | grep -o 'Build ID.*'
+    echo "    $(stat -c %s "$f") bytes，除錯資訊 $(readelf -SW "$f" 2&gt; /dev/null | grep -c '\.debug_') 段"
 done</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
-<p>〔SPLIT〕</p>
+<div class="out"><span class="cap">輸出</span><pre>Build ID: c53aeba4b5432b14299e774124e65e33f9175c32
+    46572 bytes，除錯資訊 0 段
+Build ID: c53aeba4b5432b14299e774124e65e33f9175c32
+    46572 bytes，除錯資訊 0 段
+Build ID: c53aeba4b5432b14299e774124e65e33f9175c32
+    2220540 bytes，除錯資訊 9 段</pre></div>
+<p>三個的編號相同，所以是同一次編的。前兩個是同一個檔案，沒有除錯資訊；第三個放的就是拆出來的那些，gdb 會自己在旁邊的 <code>.debug/</code> 找到它。</p>
+<div class="box"><h4>為什麼不直接看 core 裡的 build ID</h4>
+<p>一般的 Linux 會把每個執行檔的第一頁也放進 core，build ID 就在那裡。OpenBMC 給 AST2600 的 kernel 設定把它關掉了（<code>CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS</code>），所以 core 說不出自己是哪一版的。BMC 還在手邊的話，比它上面的執行檔就好。<strong>手上只有一包 dump 時，</strong>看裡面的 <code>os-release</code> 是哪個版本，再去找那一版的除錯資訊。</p></div>
 <h3>第二步：解開 core，交給 gdb</h3>
 <div class="cmd in"><pre>zstd -q -d -f core.boot-counter.*.zst -o core
 gdb-multiarch -q -batch -iex 'set debuginfod enabled off' -iex "set sysroot $D" \
-    -iex "set debug-file-directory $D/usr/lib/debug" \
     -iex "set substitute-path /usr/src/debug $D/usr/src/debug" \
-    $D/usr/bin/boot-counter core -ex 'bt 6' 2&gt; /dev/null | grep '^#' | cut -c 1-150
+    $D/usr/bin/boot-counter core -ex bt 2&gt; /dev/null | grep '^#.*debug/boot-counter' | cut -c 1-180
 cd - &gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>#8  bootcounter::toText[abi:cxx11](bootcounter::State const&amp;) (state=...) at
+      /usr/src/debug/boot-counter/1.0+git/src/state.cpp:29
+#9  bootcounter::Counter::save (this=&lt;optimized out&gt;, next=...) at
+      /usr/src/debug/boot-counter/1.0+git/src/counter.cpp:90
+#10 0x00411dd8 in bootcounter::Counter::Retry::run (this=0x6c0fb0) at
+      /usr/src/debug/boot-counter/1.0+git/src/counter.cpp:32
+#11 bootcounter::Counter::Retry::schedule()::{lambda()#1}::operator()() const (__closure=&lt;optimized out&gt;) at
+      /usr/src/debug/boot-counter/1.0+git/src/counter.cpp:24
+#16 bootcounter::EventLoop::EventLoop()::{lambda()#1}::operator()() const (__closure=0x7ed4fbcc) at
+      /usr/src/debug/boot-counter/1.0+git/src/event_loop.hpp:30
+#25 main (argc=&lt;optimized out&gt;, argv=&lt;optimized out&gt;) at /usr/src/debug/boot-counter/1.0+git/src/main.cpp:117</pre></div>
 <table>
 <thead><tr><th>設定</th><th>沒有的話</th></tr></thead>
 <tbody>
-<tr><td><code>gdb-multiarch</code></td><td>Ubuntu 一般的 <code>gdb</code> 只認得這台電腦的 CPU，看不懂 ARM 的 core</td></tr>
-<tr><td><code>set sysroot</code></td><td>gdb 會拿<strong>你電腦上</strong>的 <code>libc</code>、<code>libstdc++</code> 去對，函式庫那幾層就變成 <code>??</code>，後面的也接不下去</td></tr>
-<tr><td><code>debug-file-directory</code></td><td>找不到分開放的除錯資訊，只有函式名稱，沒有行號</td></tr>
+<tr><td><code>gdb-multiarch</code></td><td>Ubuntu 一般的 <code>gdb</code> 只認得這台電腦的 CPU。拿它開這個 core，它自己先當掉了</td></tr>
+<tr><td><code>set sysroot</code></td><td>gdb 會到<strong>你的電腦上</strong>找 BMC 的函式庫，找不到，所以只看得到兩個 <code>??</code>，還說 <code>corrupt stack?</code>。stack 沒有壞，是它沒有東西可以對</td></tr>
 <tr><td><code>substitute-path</code></td><td>有檔名和行號，但印不出那一行的內容。編譯時的目錄已經換成 <code>/usr/src/debug</code>，你的電腦上沒有</td></tr>
 </tbody></table>
-<p>四個都要用 <code>-iex</code>，也就是載入 core 之前就設好。想自己逛的話，<code>tools/crash-trace -i</code> 會開一個設定好的 gdb，用 <code>up</code>、<code>info locals</code>、<code>list</code> 慢慢看，<code>quit</code> 離開。</p>
+<p>每一項我都拿掉試過，右邊是真的看到的。<code>set</code> 要用 <code>-iex</code>，也就是載入 core 之前就設好。想自己逛的話，<code>tools/crash-trace -i</code> 會開一個設定好的 gdb，用 <code>up</code>、<code>info locals</code>、<code>list</code> 慢慢看，<code>quit</code> 離開。</p>
 <h3>除錯資訊要在編 image 時就留下來</h3>
 <p>出事之後才重編一份有除錯資訊的，通常對不上。所以每一次編出去的 image，都要連除錯資訊一起存。<code>build-image.sh</code> 的 <code>-g</code> 會多留一個檔案：</p>
 <div class="cmd"><pre>scripts/build-image.sh -g -B ~/openbmc-lab/build
 scripts/build-image.sh -g -B -D crash ~/openbmc-lab/build</pre></div>
-<div class="out"><span class="cap">第二個的輸出（GitHub 的機器）</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">第二個的輸出（GitHub 的機器）</span><pre>commit: 851a1c4d5605b765f46a49ae054e1ff898a803fe
+版本: 3.2.0-dev-412-g851a1c4d56
+CPU: AMD EPYC 9V74 80-Core Processor，4 核心
+時間: 4 分鐘
+磁碟: 最多比開始前多用了 3 GB
+沿用的快取: 563 項，總共需要 580 項
+image: ~/openbmc-lab/build/learn-board-crash.static.mtd
+SHA-256: 4bb04ded91dc2eafac8d6495fb289acd507c33869ae9824ac7fc4b7a3b01d070
+除錯資訊: ~/openbmc-lab/build/learn-board-crash.debug.tar.zst，430 MB</pre></div>
 <figure class="code"><div class="cap"><code>scripts/build-image.sh:162–168</code> — -g 加在 local.conf 的設定</div><pre data-src="scripts/build-image.sh" data-a="162" data-b="168"><span class="l" data-n="162">    <span class="c"># 執行檔裡的除錯資訊平常會拆出來，不放進 image。第一行請 bitbake 把它們另外收成一份，</span></span><span class="l" data-n="163">    <span class="c"># 最後一行把 image 的內容也放進去，gdb 只要指到一個目錄</span></span><span class="l" data-n="164">    cat &gt;&gt; "$BUILD/conf/auto.conf" &lt;&lt; END || exit 2</span><span class="l hl" data-n="165">IMAGE_GEN_DEBUGFS = "1"</span><span class="l" data-n="166">IMAGE_FSTYPES_DEBUGFS = "tar.zst"</span><span class="l hl" data-n="167">IMAGE_CLASSES += "image-combined-dbg"</span><span class="l" data-n="168">END</span></pre></figure>
-<p><strong>BMC 上的 image 沒有變大。</strong>除錯資訊有〔DBGSIZE〕，flash 只有 64 MB，放不下，也不需要：core 裡已經有 build ID，拿回電腦再配對就好。</p>
+<p><strong>BMC 上的 image 沒有變大。</strong>除錯資訊有〔DBGSIZE〕，flash 只有 64 MB，放不下，也不需要：拿回電腦再配對就好。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">客戶寄來一個 core dump，你用 gdb 打開只看到一排 <code>??</code>。你會檢查什麼？</p>
-<p>先看 build ID：core 裡的執行檔和我手上的是不是同一次編的，不是就去找那個版本留下的除錯資訊，不要自己重編一份湊合。對得上的話，再看 sysroot 有沒有指到那個 image 的檔案系統，沒指的話 gdb 會拿我電腦上的函式庫，backtrace 走到函式庫就斷了。還不行，才想是不是 stack 本身被蓋掉，那就看暫存器的 PC 和 LR，或直接看 stack 上有哪些位址落在程式裡。</p></div>
+<p>先看是不是同一次編的：比 build ID，core 裡沒有的話就看 dump 裡的版本。不是就去找那個版本留下的除錯資訊，不要自己重編一份湊合。對得上的話，再看 sysroot 有沒有指到那個 image 的檔案系統，沒指的話 gdb 會拿我電腦上的函式庫，backtrace 走到函式庫就斷了。還不行，才想是不是 stack 本身被蓋掉，那就看暫存器的 PC 和 LR，或直接看 stack 上有哪些位址落在程式裡。</p></div>
 
 <h2 id="s5">16.5 當在哪裡，不等於錯在哪裡</h2>
-<p>gdb 指到的是 <code>counter.save(counter.state)</code>。這一行沒有錯，錯的是<strong>它不應該被執行</strong>：它所在的物件，十秒前就不在了。</p>
+<h3>同一個 bug 當 17 次，停在五個不同的地方</h3>
+<p>在兩種 QEMU 上重複 <a href="#s1">16.1</a> 的步驟，每次都用 <code>crash-trace</code> 看。步驟完全一樣，結果卻是：</p>
+<table>
+<thead><tr><th>自己的程式裡，停在哪一行</th><th>怎麼結束的</th><th>幾次</th></tr></thead>
+<tbody>
+<tr><td><code>state_file.cpp:161</code></td><td>SIGABRT。要配置十幾億個 byte 的記憶體，丟出 <code>bad_alloc</code></td><td>9</td></tr>
+<tr><td><code>counter.cpp:24</code></td><td>SIGSEGV。跳到一個不是程式的位址去執行</td><td>3</td></tr>
+<tr><td><code>counter.cpp:24</code></td><td>SIGABRT。<code>later</code> 變成空的，丟出 <code>bad_function_call</code></td><td>2</td></tr>
+<tr><td><code>state_file.cpp:114</code></td><td>SIGSEGV。檔名的位址是亂的</td><td>2</td></tr>
+<tr><td><code>state.cpp:29</code></td><td>SIGSEGV。字串的長度是亂的</td><td>1</td></tr>
+<tr><td><strong>往回走，都會經過 <code>counter.cpp:24</code> 的 <code>[this] { run(); }</code></strong></td><td></td><td><strong>17</strong></td></tr>
+</tbody></table>
+<p>這五行都沒有錯。它們拿到的 <code>Counter</code> 是假的：物件已經還回去，裡面記的位址被改掉了，指到別的記憶體，程式就把那裡的內容當成計數器繼續用，用到哪裡走不下去就停在哪裡。<strong>如果只看最上面那一行，會去改五個沒有問題的地方。</strong></p>
 <figure class="fig">
 <svg viewBox="0 0 900 220" role="img" aria-label="Retry 物件的一生。啟動時存檔失敗，建立物件並約好十秒後執行；中間 Reset 存成了，物件被刪掉；十秒後事件迴圈照樣用原來的位址執行，就當掉了"><defs><marker id="m3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto"><path d="M0,0 L7,3.2 L0,6.4 z" fill="#a9b7d6"/></marker></defs>
 <text class="s-lbl" x="16" y="34" font-weight="700">發生什麼事</text>
@@ -305,20 +380,36 @@ scripts/build-image.sh -g -B -D crash ~/openbmc-lab/build</pre></div>
 <figcaption>圖 16.3 — gdb 只看得到右邊那一刻。真正的原因在左邊那條虛線。</figcaption>
 </figure>
 <h3>先跑一次：換一個會記得是誰釋放的工具</h3>
-<p>core 只有當掉那一刻，看不到十秒前誰把記憶體還回去。在電腦上重現，用 AddressSanitizer（ASan）編，它會記下每一塊記憶體是在哪裡拿的、在哪裡還的。先離開前面的 shell（<code>exit</code>），回到 repo 的根目錄：</p>
+<p>core 只有當掉那一刻，看不到之前是誰把記憶體還回去。在電腦上重現，用 AddressSanitizer（ASan）編，它會記下每一塊記憶體是在哪裡拿的、在哪裡還的。先離開前面的 shell（<code>exit</code>），回到 repo 的根目錄：</p>
 <div class="cmd"><pre>sudo apt install git g++ meson pkg-config libsystemd-dev libgtest-dev \
     nlohmann-json3-dev python3-yaml python3-mako python3-inflection python3-jsonschema
 REPO=$PWD
 cp -r boot-counter ~/openbmc-lab/with-the-bug &amp;&amp; cd ~/openbmc-lab/with-the-bug
 patch -s -p1 &lt; "$REPO/image/learn-board-crash.patch"
-meson setup build -Db_sanitize=address,undefined &gt; /dev/null 2&gt;&amp;1 &amp;&amp; meson compile -C build boot-counter-test &gt; /dev/null
+meson setup build -Db_sanitize=address,undefined &gt; /dev/null 2&gt;&amp;1
+meson compile -C build boot-counter-test &gt; /dev/null
 build/boot-counter-test --gtest_filter='*ResetWhileWaitingToRetry' 2&gt;&amp;1 |
     grep -E 'ERROR|READ|freed by|allocated by|src/counter.cpp|counter_test.cpp:2' | cut -c 1-140
 cd "$REPO"</pre></div>
-<div class="out"><span class="cap">輸出（節錄）</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出（節錄）</span><pre>==6107==ERROR: AddressSanitizer: heap-use-after-free on address 0x5020000009b0 at pc 0x557d3e020752 bp <b class="n">1</b>
+      0x7ffdcf43cbd0 sp 0x7ffdcf43cbc0
+READ of size 8 at 0x5020000009b0 thread T0
+    #0 0x557d3e020751 in bootcounter::Counter::Retry::run() ../src/counter.cpp:32 <b class="n">2</b>
+    #1 0x557d3e02031d in bootcounter::Counter::Retry::schedule()::{lambda()#1}::operator()() const
+      ../src/counter.cpp:24
+    #7 0x557d3df63c2c in TestBody ../tests/counter_test.cpp:264
+freed by thread T0 here: <b class="n">3</b>
+    #4 0x557d3e01f2a0 in bootcounter::Counter::save(bootcounter::State const&amp;) ../src/counter.cpp:94
+    #5 0x557d3e01f5e4 in bootcounter::Counter::reset() ../src/counter.cpp:104
+    #6 0x557d3df63984 in TestBody ../tests/counter_test.cpp:263
+previously allocated by thread T0 here: <b class="n">4</b>
+    #2 0x557d3e01e36d in bootcounter::Counter::Counter(bootcounter::StateFile, std::__cxx11::basic_string&lt;char,
+      std::char_traits&lt;char&gt;, std:
+    #4 0x557d3df63760 in TestBody ../tests/counter_test.cpp:261
+SUMMARY: AddressSanitizer: heap-use-after-free ../src/counter.cpp:32 in bootcounter::Counter::Retry::run()</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>同一個 bug，這裡直接說出名稱：heap-use-after-free。</span></li>
-<li><b class="n">2</b><span>用的地方，和 gdb 在 BMC 的 core 裡看到的是同一行。</span></li>
+<li><b class="n">2</b><span><strong>第一次用到的地方。</strong>BMC 上會再往下走一段才停，ASan 在這裡就擋下來了。</span></li>
 <li><b class="n">3</b><span class="warn"><strong>core 沒有說的那一半：誰還回去的。</strong><code>Reset</code> 存檔成功，<code>save()</code> 就把等著再試的物件丟掉。</span></li>
 <li><b class="n">4</b><span>誰拿的：啟動時存檔失敗的那裡。</span></li>
 </ol>
@@ -332,23 +423,28 @@ cd "$REPO"</pre></div>
 +        counter.later(wait, [this] { run(); });</pre></div>
 <p><a href="step02.html">Step 2</a> 提過 lambda 抓參照的問題，這裡是同一種：<code>[this]</code> 抓的是一個位址，不會讓物件活久一點。編譯器沒有警告，因為它不知道這個 lambda 會放到什麼時候才執行。</p>
 <div class="box"><h4>同一個 bug，換一種寫法就不會當掉</h4>
-<p>還回去的記憶體，內容不一定馬上被改掉。這裡的物件第一個欄位是 <code>Counter&amp;</code>，glibc 收回記憶體時，正好在開頭那幾個 byte 寫自己的東西，所以那個位址一定壞掉，每次都當。</p>
+<p>還回去的記憶體，內容不一定馬上被改掉。這裡的物件第一個欄位是 <code>Counter&amp;</code>，glibc 收回記憶體時，正好在開頭那幾個 byte 寫自己的東西，所以那個位址一定壞掉。壞掉之後指到哪裡，要看之前還過哪些記憶體，所以每次停的地方不同。</p>
 <p>我試過只把 <code>make_unique</code> 換成 <code>make_shared</code>，callback 照樣抓 <code>this</code>。物件前面多了 <code>shared_ptr</code> 自己的欄位，被寫壞的變成那些，<code>Counter&amp;</code> 沒有動到。<strong>bug 還在，這個測試卻過了，</strong>開 ASan 才會紅。所以「跑了沒當掉」不能證明沒有問題，測試要開著 ASan 再跑一次。</p></div>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">core dump 指到的那一行，看起來完全沒有錯。你接下來怎麼做？</p>
-<p>那一行只是第一個踩到的人。我會看它用到的物件：指標的值合不合理，物件的內容像不像被別人蓋過。如果懷疑是已經釋放的，就找這個物件是誰建的、誰丟的、還有誰留著它的位址，非同步的 callback 最常見。然後在電腦上寫一個最小的測試，開 ASan 重現，它會同時給我使用、釋放、配置三個 backtrace。重現不了的話，就在 image 上加 log 記物件的建立和結束，等下一次。</p></div>
+<p>那一行只是最後踩到的地方。同樣的問題有好幾份 core 的話，先比 backtrace，找每一份都會經過的那一層。只有一份的話，我會看它用到的物件：指標的值合不合理，物件的內容像不像被別人蓋過。如果懷疑是已經釋放的，就找這個物件是誰建的、誰丟的、還有誰留著它的位址，非同步的 callback 最常見。然後在電腦上寫一個最小的測試，開 ASan 重現，它會同時給我使用、釋放、配置三個 backtrace。重現不了的話，就在 image 上加 log 記物件的建立和結束，等下一次。</p></div>
 
 <h2 id="s6">16.6 修好它，再補一個抓得到它的測試</h2>
 <h3>先跑一次：同樣的步驟，換成修好的</h3>
 <p>兩份原始碼，同一個測試。上面那一份在 <code>with-the-bug</code>，修好的就是 repo 裡的：</p>
-<div class="cmd"><pre>meson setup build-counter boot-counter &gt; /dev/null 2&gt;&amp;1; meson compile -C build-counter boot-counter-test &gt; /dev/null
+<div class="cmd"><pre>meson setup build-counter boot-counter &gt; /dev/null 2&gt;&amp;1
+meson compile -C build-counter boot-counter-test &gt; /dev/null
 cd ~/openbmc-lab/with-the-bug
 meson setup plain &gt; /dev/null 2&gt;&amp;1 &amp;&amp; meson compile -C plain boot-counter-test &gt; /dev/null
 cd - &gt; /dev/null
 for t in ~/openbmc-lab/with-the-bug/plain build-counter; do
     $t/boot-counter-test --gtest_brief=1 2&gt; /dev/null; echo "結束碼 $?"
 done</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>line 23:  6495 Segmentation fault      (core dumped) $t/boot-counter-test --gtest_brief=1 2&gt; /dev/null
+結束碼 139 <b class="n">1</b>
+[==========] 37 tests from 7 test suites ran. (38 ms total)
+[  PASSED  ] 37 tests. <b class="n">2</b>
+結束碼 0</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>有 bug 的當掉了。139 是 128 加 11，shell 用這個方式說「被 11 號 signal 結束」。</span></li>
 <li><b class="n">2</b><span>修好的全部通過。</span></li>
@@ -364,13 +460,18 @@ done</pre></div>
 <tbody>
 <tr><td><code>[self = shared_from_this()]</code></td><td><code>Reset</code> 這個測試會過，因為物件一直活著。可是它裡面的 <code>Counter&amp;</code> 沒有人保護：計數器先消失的話，照樣當掉。測試 <code>CounterThatIsGoneIsNotSaved</code> 抓得到</td></tr>
 <tr><td>只把 <code>unique_ptr</code> 換成 <code>shared_ptr</code></td><td>沒有用，抓的還是 <code>this</code>。剛好不會當掉，見上一節，要開 ASan 才看得出來</td></tr>
-<tr><td>解構時取消 timer</td><td>也對，<code>main.cpp</code> 的 <code>EventLoop</code> 就是靠這樣。前提是每一個約定都拿得到、記得取消</td></tr>
+<tr><td>解構時取消 timer</td><td>也對，<code>event_loop.hpp</code> 的 <code>EventLoop</code> 就是靠這樣。前提是每一個約定都拿得到、記得取消</td></tr>
 <tr><td>callback 開頭檢查一個 <code>bool</code> 成員</td><td>錯的。那個 <code>bool</code> 也在已經還回去的物件裡，讀它就是同一個 bug</td></tr>
 </tbody></table>
 <h3>測試不用真的等十秒</h3>
 <figure class="code"><div class="cap"><code>boot-counter/tests/counter_test.cpp:255–267</code> — 時間到了是測試說的</div><pre data-src="boot-counter/tests/counter_test.cpp" data-a="255" data-b="267"><span class="l" data-n="255"><span class="c">// Step 16 的 crash：等的時候 Reset 存成了，就沒有要再試的事，</span></span><span class="l" data-n="256"><span class="c">// 可是事件迴圈還記得，時間到了照樣會叫它</span></span><span class="l" data-n="257">TEST_F(CounterTest, ResetWhileWaitingToRetry)</span><span class="l" data-n="258">{</span><span class="l" data-n="259">    start("boot-a");</span><span class="l" data-n="260">    blockWriting();</span><span class="l" data-n="261">    auto counter = start("boot-b");</span><span class="l" data-n="262">    unblockWriting();</span><span class="l hl" data-n="263">    EXPECT_EQ(counter.reset(), 2);</span><span class="l hl" data-n="264">    loop.timeIsUp();</span><span class="l" data-n="265">    EXPECT_EQ(slurp(file), "0 boot-b\n");</span><span class="l" data-n="266">    EXPECT_EQ(loop.waiting(), 0s);</span><span class="l" data-n="267">}</span></pre></figure>
 <p>計數器不自己碰 timer，要等的時候呼叫別人給它的 <code>later</code>。BMC 上給的是真的事件迴圈，測試給的 <code>FakeLoop</code> 只把那件事記下來，<code>timeIsUp()</code> 才執行。所以「等的時候剛好有人呼叫 <code>Reset</code>」這種要碰運氣的順序，在測試裡每次都一樣。</p>
 <figure class="code"><div class="cap"><code>boot-counter/src/counter.hpp:17–19</code> — 事件迴圈從外面給</div><pre data-src="boot-counter/src/counter.hpp" data-a="17" data-b="19"><span class="l" data-n="17"><span class="c">// 「過這麼久之後，做這件事」。真的在等的是事件迴圈，在 main.cpp。</span></span><span class="l" data-n="18"><span class="c">// 測試給的是假的，不用真的等。同一時間只會有一件事在等</span></span><span class="l hl" data-n="19">using Later = std::function&lt;void(std::chrono::seconds, std::function&lt;void()&gt;)&gt;;</span></pre></figure>
+<div class="box"><h4>假的東西測過了，真的不一定</h4>
+<p><code>FakeLoop</code> 測過「再試還是失敗，就再約一次」，全部通過。可是第一版放到真的事件迴圈上，<strong>只會再試一次。</strong><code>sdbusplus::Timer</code> 執行完 callback，會把自己停掉。下一次是在 callback 裡面約的，跟著被停掉了，沒有錯誤，也沒有 log。</p>
+<p>現在改用「每隔一段時間」的 timer，時間到了先自己停掉，再約的就留得住。另外補一個用真的 timer 的測試 <code>event_loop_test.cpp</code>，驗收時也讓再試的那一次失敗。<strong>假的能測自己的邏輯，測不到「我以為別人的程式會怎麼做」。</strong></p>
+<p>中間還試過另一種：callback 只記下時間到了，回到迴圈才存檔。也修得好，但<strong>當掉時就不留 core 了。</strong>沒有人接的例外會一路傳到 <code>main()</code>，在那裡被接住，印一行 <code>bad_function_call</code> 就正常結束，看不出是哪裡丟的。</p></div>
+<figure class="code"><div class="cap"><code>boot-counter/src/event_loop.hpp:38–45</code> — 約下一次</div><pre data-src="boot-counter/src/event_loop.hpp" data-a="38" data-b="45"><span class="l" data-n="38">    <span class="c">// 過 wait 這麼久之後執行 todo。只記得一件，再約一次就換成新的</span></span><span class="l" data-n="39">    void later(std::chrono::microseconds wait, std::function&lt;void()&gt; todo)</span><span class="l" data-n="40">    {</span><span class="l" data-n="41">        task = std::move(todo);</span><span class="l" data-n="42">        <span class="c">// true 是「每隔這麼久一次」，到了再自己停掉。用預設的「只有一次」的話，</span></span><span class="l" data-n="43">        <span class="c">// sdbusplus 執行完 callback 會把 timer 停掉，在裡面再約的那一次就不見了</span></span><span class="l hl" data-n="44">        timer.start(wait, true);</span><span class="l" data-n="45">    }</span></pre></figure>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">為什麼 callback 用 <code>weak_ptr</code>，不直接抓 <code>shared_ptr</code>，不是更安全嗎？</p>
 <p>看 callback 執行時，物件「應該」還在不在。抓 <code>shared_ptr</code> 是說「我需要它，請留到我做完」，像 bmcweb 的 <code>asyncResp</code>，要靠它回答客戶端。抓 <code>weak_ptr</code> 是說「它還在我才做」，適合可以取消的事，像重試和逾時。用錯邊的代價不同：該用 <code>weak_ptr</code> 卻留住物件，取消就沒有用，還可能互相留住，永遠不釋放。</p></div>
@@ -388,7 +489,18 @@ bmc 'systemctl reset-failed boot-counter; systemctl restart boot-counter
     systemctl show -p ActiveState,Result,NRestarts boot-counter
     systemctl start boot-counter
     systemctl reset-failed boot-counter; systemctl start boot-counter; systemctl is-active boot-counter'</pre></div>
-<div class="out"><span class="cap">輸出</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出</span><pre>StartLimitIntervalUSec=30s
+StartLimitBurst=2 <b class="n">1</b>
+Restart=always
+RestartUSec=1s
+ActiveState=failed <b class="n">2</b>
+Result=start-limit-hit
+NRestarts=2
+Job for boot-counter.service failed because start of the service was attempted too often. <b class="n">3</b>
+See "systemctl status boot-counter.service" and "journalctl -xeu boot-counter.service" for details.
+To force a start use "systemctl reset-failed boot-counter.service"
+followed by "systemctl start boot-counter.service" again.
+active <b class="n">4</b></pre></div>
 <ol class="read">
 <li><b class="n">1</b><span>規則：等一秒再啟動，30 秒內最多啟動兩次。OpenBMC 在 <code>meta-phosphor</code> 統一設的，比 systemd 原本的嚴。</span></li>
 <li><b class="n">2</b><span class="warn"><strong>第三次啟動被拒絕，服務就停在 <code>failed</code>。</strong>之後不會自己好。</span></li>
@@ -399,18 +511,65 @@ bmc 'systemctl reset-failed boot-counter; systemctl restart boot-counter
 
 <h2 id="s8">16.8 同一套方法，看別人的程式</h2>
 <h3>先跑一次：一個真的 crash</h3>
-<p><a href="step15.html">Step 15</a> 碰到過：板子少了 <code>phosphor-wait-power-off@.service</code>，主機開機失敗時，管主機狀態的程式就會當掉。那時是從 log 猜出原因的。把那個檔案拿掉，再來一次：</p>
+<p><a href="step15.html">Step 15</a> 碰到過：板子少了 <code>phosphor-wait-power-off@.service</code>，主機開機失敗時，管主機狀態的程式就會當掉。那時是看 log 和原始碼推出原因的。把那個檔案拿掉，再來一次：</p>
 <div class="cmd in"><pre>bmc 'rm /usr/lib/systemd/system/phosphor-wait-power-off@.service; systemctl daemon-reload; obmcutil poweron'
-sleep 15
+sleep 40
 tools/crash-trace -d ~/openbmc-lab/build/learn-board.debug.tar.zst
-bmc 'journalctl -b -o cat --no-pager | grep -m 1 "terminate called"; coredumpctl list --no-pager | tail -n 1'</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>(還沒跑)</pre></div>
+bmc 'journalctl -b -o cat --no-pager -u xyz.openbmc_project.State.Host@0 | grep -E "Failed to exec|terminate"'</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>core：~/openbmc-lab/build/obmcdump_2_1798157305.tar.xz
+程式：/usr/libexec/phosphor-state-manager/phosphor-host-state-manager，build ID a45588fd4358，和除錯資訊相同
+原因：SIGABRT <b class="n">1</b>
+
+gdb 的 backtrace：
+（省略 5 層）
+#5  0x76677b5c in __cxa_call_terminate (ue_header_in=0x17d59f8) at
+      /usr/src/debug/gcc-runtime/16.2.0/libstdc++-v3/libsupc++/eh_call.cc:56
+#6  0x76683074 in __cxxabiv1::__gxx_personality_v0 (state=&lt;optimized out&gt;, ue_header=0x400, context=0x7e822f24)
+      at /usr/src/debug/gcc-runtime/16.2.0/libstdc++-v3/libsupc++/eh_personality.cc:692
+#7  0x76582560 in unwind_phase2 (ucbp=ucbp@entry=0x17d59f8, vrs=vrs@entry=0x7e822f24) at
+      /usr/src/debug/libgcc/16.2.0/libgcc/unwind-arm-common.inc:448
+#8  0x765827d8 in __gnu_Unwind_Resume (ucbp=0x17d59f8, entry_vrs=0x7e822f24) at
+      /usr/src/debug/libgcc/16.2.0/libgcc/unwind-arm-common.inc:701
+#9  0x76583440 in _Unwind_Resume () at /usr/src/debug/libgcc/16.2.0/libgcc/config/arm/libunwind.S:357 <b class="n">2</b>
+#10 0x769a9a4c in std::function&lt;void(sdbusplus::message::message&amp;)&gt;::operator() (this=0x17c5018, __args#0=...)
+      at /usr/include/c++/16.2.0/bits/std_function.h:581
+#11 sdbusplus::matchCallback (m=&lt;optimized out&gt;, context=0x17c5018) at <b class="n">3</b>
+      /usr/src/debug/sdbusplus/git/src/bus/match.cpp:34
+#12 0x00000000 in ?? ()
+
+例外往外傳的時候碰到 noexcept 才結束的，中間經過的那幾層已經收掉了，所以上面看不到是誰丟的。
+先看 log：journalctl 裡 terminate called 前後幾行，會說是什麼例外
+
+stack 上還沒被蓋掉的，可能是當時經過的地方，從裡到外： <b class="n">4</b>
+  host_state_manager.cpp:161
+      phosphor::state::manager::Host::executeTransition(sdbusplus::common::xyz::openbmc_project::state::Host::Transition)
+      throw; <b class="n">5</b>
+  host_state_manager.cpp:391
+      phosphor::state::manager::Host::requestedHostTransition(sdbusplus::common::xyz::openbmc_project::state::Host::Transition)
+      {
+  host_state_manager.cpp:309
+      phosphor::state::manager::Host::sysStateChangeJobRemoved(sdbusplus::message::message&amp;)
+      Host::requestedHostTransition(server::Host::Transition::Reboot);
+Failed to execute transition, unit:obmc-host-reboot@0.target, exception:sd_bus_call[noreply]: <b class="n">6</b>
+      org.freedesktop.systemd1.NoSuchUnit: Unit phosphor-wait-power-off@0.service not found.
+terminate called after throwing an instance of 'sdbusplus::exception::SdBusError'</pre></div>
 <ol class="read">
 <li><b class="n">1</b><span><strong>SIGABRT，不是 SIGSEGV。</strong>是程式自己結束的。</span></li>
-<li><b class="n">2</b><span>backtrace 裡有 <code>terminate</code> 和 <code>__cxa_rethrow</code>：有人把接住的例外再丟出去，外面沒有人接。</span></li>
-<li><b class="n">3</b><span>就是這一行。<code>executeTransition()</code> 記下錯誤之後 <code>throw;</code>。Step 15 猜對了，現在有證據。</span></li>
+<li><b class="n">2</b><span><code>_Unwind_Resume</code>、<code>unwind_phase2</code>：例外正在一層一層往外傳，邊傳邊把經過的函式收掉。</span></li>
+<li><b class="n">3</b><span class="warn"><strong>傳到 sdbusplus 的 <code>matchCallback</code> 就停了，</strong>它宣告成 <code>noexcept</code>，不准例外通過，所以直接結束程式。</span></li>
+<li><b class="n">4</b><span><strong>丟出例外的那幾層已經收掉了，但痕跡還在。</strong>函式結束時不會把 stack 擦乾淨，所以工具從那附近找出還沒被蓋掉的回傳位址。</span></li>
+<li><b class="n">5</b><span>最裡面的那一個就是答案：<code>executeTransition()</code> 的 <code>throw;</code>，把接住的例外再丟一次。</span></li>
+<li><b class="n">6</b><span>為什麼會丟，core 說不出來，log 補上：少了哪一支服務。</span></li>
 </ol>
-<p>我們沒有寫過這支程式，也沒有改任何設定，因為 <code>-g</code> 留下的是<strong>整個 image</strong> 每一支程式的除錯資訊。</p>
+<p>Step 15 看原始碼推出來的，這裡有證據了。只有一點要更準確：那時說「外面沒有人接」，其實外面是一個 <code>noexcept</code> 的 callback，<strong>就算有人想接也接不到。</strong></p>
+<p><strong>殘留只能當線索。</strong>它可能早就被後來的函式蓋掉，也可能是更早之前、和這次無關的呼叫留下的。要再和 log、原始碼對過才算數。這裡在不同的機器上看了三次，都是同樣的三層。</p>
+<table>
+<thead><tr><th>core 說得出來</th><th>core 說不出來</th></tr></thead>
+<tbody>
+<tr><td>當掉那一刻，正在執行哪些函式、變數是什麼</td><td>之前發生的事：誰還的記憶體、物件是什麼時候建的</td></tr>
+<tr><td>是哪一種 signal、碰了哪個位址</td><td>為什麼會走到這裡，例如少了哪個設定</td></tr>
+</tbody></table>
+<p>我們沒有寫過這支程式，也沒有替它多做什麼，因為 <code>-g</code> 留下的是<strong>整個 image</strong> 每一支程式的除錯資訊。</p>
 <div class="ask"><h4>面試怎麼答</h4>
 <p class="q">產品出貨之後，要怎麼確保客戶那邊的 crash 查得到？</p>
 <p>三件事。第一，每一個出去的版本，除錯資訊和原始碼的 commit 都要存檔，用 build ID 找得回來。第二，BMC 上要留得住：core 要收進 dump，dump 要放在重開機不會消失的地方，也要限制大小，免得一直當掉把 flash 寫滿。第三，要有人知道發生過：當掉又自己好的服務要留下事件紀錄，不能只看現在有沒有失敗。另外 core 裡有當時的記憶體，可能有密碼，傳出來的管道要控管。</p></div>
@@ -419,9 +578,28 @@ bmc 'journalctl -b -o cat --no-pager | grep -m 1 "terminate called"; coredumpctl
 <h3>先跑一次</h3>
 <p>先離開前面的 shell。約〔MIN〕分鐘，兩個 image 各開一次：</p>
 <div class="cmd"><pre>scripts/accept-step16.sh qemu-system-arm ~/openbmc-lab/build 2&gt; /dev/null</pre></div>
-<div class="out"><span class="cap">輸出（太長的折過）</span><pre>(還沒跑)</pre></div>
+<div class="out"><span class="cap">輸出（太長的折過）</span><pre>CPU: AMD EPYC 7763 64-Core Processor
+QEMU: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+SHA-256: 有 bug 4bb04ded91dc，修好的 dcc2a7f07f51
+
+| 檢查 | 結果 | 符合 |
+| --- | --- | --- |
+| 等著再存的時候呼叫 Reset | code=dumped, status=6/ABRT | ✅ |
+| 當掉之後，從外面看 | 服務是 active，Count 是 0，失敗的服務：沒有 | ✅ |
+| gdb 指到的檔案和行號 | src/state.cpp:29 ← src/counter.cpp:90 ← src/counter.cpp:32 ← src/counter.cpp:24 ←
+      src/event_loop.hpp:30 ← src/main.cpp:117；出錯的 callback 在第 24 行 | ✅ |
+| core 檔案去了哪裡 | 原來的位置：空的；在 obmcdump_1_1798157103.tar.xz 裡 | ✅ |
+| 連續結束兩次之後 | 2 failed start-limit-hit 1 0 active（第幾次之後不再啟動、狀態、原因；直接 start 的結束碼；
+      reset-failed 之後 start 的結束碼、狀態） | ✅ |
+| 別人的程式當掉 | SIGABRT，碰到 noexcept 才結束；stack 的殘留裡，丟例外的是 host_state_manager.cpp:161，NoSuchUnit:
+      Unit phosphor-wait-power-off@0.service not found. | ✅ |
+| 有 bug 的 image | 到了 Ready，也關得掉 | ✅ |
+| 修好的，同樣的步驟 | 三十秒後是同一個 process，Count 是 0，次數檔是 0 | ✅ |
+| 再試一次也存不進去，之後又可以了 | 自己補存，次數檔是 1 | ✅ |
+| 修好的，這次開機 | 當掉過幾次、有幾個服務失敗：0 0 | ✅ |
+| 沒有 bug 的 image | 到了 Ready，也關得掉 | ✅ |</pre></div>
 <ul>
-<li><strong>答案不是寫死的。</strong>腳本把 patch 套在原始碼上，找出那兩行在第幾行，再和 gdb 說的比。以後改了程式、行號變了，也還是對的。</li>
+<li><strong>看 callback 那一行在不在 backtrace 裡，</strong>不看停在哪一行，因為每次可能不同。它在第幾行，是把 patch 套在原始碼上找出來的，沒有寫死。</li>
 <li><strong>兩個 image 做一樣的步驟。</strong>有 bug 的一定要當掉，修好的一定不能。只測修好的，沒辦法知道測的方法有沒有用。</li>
 <li>另外兩項在電腦上就能看，加進了 <a href="step05.html">Step 5</a> 的 <code>accept-step05.sh</code>：等著再存的時候呼叫 <code>Reset</code>，還有寫不進去、之後又可以了。</li>
 </ul>
@@ -429,7 +607,7 @@ bmc 'journalctl -b -o cat --no-pager | grep -m 1 "terminate called"; coredumpctl
 <h2 id="s10">16.10 常見錯誤</h2>
 <div class="traps">
 <section><h4>重編一份有除錯資訊的，去看舊的 core</h4><dl><dt>症狀</dt><dd>gdb 印得出檔名和行號，但那幾行完全沒有關係</dd><dt>後果</dt><dd>往錯的方向查好幾天</dd><dt>正解</dt><dd>先比 build ID。每次編 image 都把除錯資訊一起存</dd></dl></section>
-<section><h4>沒有設 <code>sysroot</code></h4><dl><dt>症狀</dt><dd>最上面幾層是 <code>??</code>，或 backtrace 只有兩三層</dd><dt>後果</dt><dd>以為 stack 壞掉了</dd><dt>正解</dt><dd>指到那個 image 的檔案系統，而且要在載入 core 之前設</dd></dl></section>
+<section><h4>沒有設 <code>sysroot</code></h4><dl><dt>症狀</dt><dd>backtrace 只有兩個 <code>??</code>，還說 <code>corrupt stack?</code></dd><dt>後果</dt><dd>以為 stack 壞掉了</dd><dt>正解</dt><dd>指到那個 image 的檔案系統，而且要在載入 core 之前設</dd></dl></section>
 <section><h4>只看 <code>systemctl --failed</code></h4><dl><dt>症狀</dt><dd>空的，就說沒有問題</dd><dt>後果</dt><dd>當掉又自己好的，全部漏掉</dd><dt>正解</dt><dd>看 <code>NRestarts</code> 和 <code>coredumpctl list</code></dd></dl></section>
 <section><h4>以為 core 被刪了</h4><dl><dt>症狀</dt><dd><code>coredumpctl</code> 說 <code>missing</code></dd><dt>後果</dt><dd>回頭去改 systemd 的設定，其實檔案還在</dd><dt>正解</dt><dd>到 <code>/var/lib/phosphor-debug-collector/dumps</code> 找</dd></dl></section>
 <section><h4>改了當掉的那一行就收工</h4><dl><dt>症狀</dt><dd>加一個 <code>if</code> 或 <code>try</code>，不再當了</dd><dt>後果</dt><dd>物件還是已經不在了，換一個地方再當</dd><dt>正解</dt><dd>找到是誰把它還回去、誰還留著位址</dd></dl></section>
@@ -440,16 +618,17 @@ bmc 'journalctl -b -o cat --no-pager | grep -m 1 "terminate called"; coredumpctl
 <ul>
 <li>當掉又自己好的服務，從外面看不出來。看 <code>NRestarts</code>，再用 <code>coredumpctl</code> 看是哪一支、哪一種 signal。</li>
 <li>core 在 OpenBMC 的 dump 裡。要配上同一次編譯的除錯資訊，用 build ID 核對，gdb 才指得到正確的那一行。</li>
-<li>core 說的是「當在哪裡」。「錯在哪裡」要看物件是誰建、誰丟、誰還留著，ASan 會直接說。</li>
+<li>core 說的是「當在哪裡」，同一個 bug 每次可能不同。「錯在哪裡」要看物件是誰建、誰丟、誰還留著，ASan 會直接說。</li>
+<li>例外碰到 <code>noexcept</code> 才結束的，backtrace 裡看不到是誰丟的。可以找 stack 的殘留，再和 log 對。</li>
 <li>非同步的 callback 不要抓 <code>this</code>，除非確定它活得比 callback 久。</li>
 </ul>
 <p><strong>目前的限制：</strong>bug 是自己放的，知道答案才驗收得了。BMC 跑在 QEMU 上，沒有在真的板子上試過。core 大到放不進 dump 的情況只讀過原始碼。程式是最佳化過的，有些變數 gdb 會說 <code>&lt;optimized out&gt;</code>，行號也可能差一兩行。〔LIMIT〕這一章的步驟都是手動的；下一章讓這些檢查在每次改程式時自己跑。</p>
 <p>這一章的節錄、行號和輸出取自 commit <code>（合併後填入）</code>，OpenBMC 是 <code>851a1c4d56</code>。編譯和開機都在 GitHub 的機器上跑，沒有在一般的筆電上試過。之後的 step 可能會改這些檔案，要得到一樣的結果，先 <code>git checkout （合併後填入）</code>，看完用 <code>git switch main</code> 回來。</p>
 <h3>自我測驗</h3>
-<details><summary>用 <code>learn-board.debug.tar.zst</code> 去看 <code>learn-board-crash</code> 的 core，<code>crash-trace</code> 會怎麼說？如果不核對，gdb 會怎樣？</summary><p>它會說 build ID 不同，然後停下來。不核對的話，gdb 會拿修好的那一份原始碼和對照表去解釋，印出看起來很正常的檔名和行號，但不是真的當掉的地方。</p></details>
+<details><summary>用 <code>learn-board.debug.tar.zst</code> 去看 <code>learn-board-crash</code> 的 core，<code>crash-trace</code> 會怎麼說？如果不核對，gdb 會怎樣？</summary><p>它會說 build ID 不同，然後停下來。不核對的話，gdb 會拿修好的那一份對照表去解釋有 bug 的位址，可能印出看起來很正常的檔名和行號，但不是真的當掉的地方。</p></details>
 <details><summary>為什麼 bug 用 patch 放，不直接留在 repo 的程式碼裡，用 <code>#ifdef</code> 切換？</summary><p>留在程式碼裡，就有機會被編進正式的 image，讀的人也要分辨哪一份才算數。patch 只有特地要求時才會套，而且套不上去就會停下來，提醒你程式已經改了。</p></details>
 <details><summary>把 <code>Reset</code> 改成呼叫兩次，會當掉兩次嗎？</summary><p>不會。第一次就把等著再試的物件丟掉了，第二次沒有東西可丟。callback 只有一個，十秒後當掉一次，重新啟動後次數已經存好，不會再約下一次。</p></details>
-<details><summary>BMC 上的程式如果當在 <code>libsystemd</code> 裡面，<code>crash-trace</code> 還指得到自己的程式嗎？</summary><p>可以，只要 backtrace 接得下去。它從當掉的地方一層一層往回找，跳過函式庫，直到碰到屬於那支執行檔、又有原始碼的一層。這一章就是這樣：最後呼叫 callback 的，是 systemd 和 sdbusplus。</p></details>
+<details><summary>BMC 上的程式如果當在 <code>libsystemd</code> 裡面，<code>crash-trace</code> 還指得到自己的程式嗎？</summary><p>可以，只要 backtrace 接得下去。它從當掉的地方一層一層往回找，跳過函式庫，直到碰到屬於那支執行檔、又有原始碼的一層。16.5 的表裡就有好幾次停在 <code>libstdc++</code> 或 <code>libc</code>。16.8 的例外是反過來：那幾層不是在函式庫裡，是已經不在了。</p></details>
 
 <nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step15.html">← Step 15</a><span class="off">Step 17 →</span></nav>
 </div>
