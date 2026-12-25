@@ -33,18 +33,18 @@ bmc() { # 選項的理由見 boot-bmc.sh。INPUT 是要送進去的檔案，沒�
 show() { bmc systemctl show $SERVICE -p "$1" --value; }
 count() { bmc busctl get-property $NAME $OBJECT $NAME Count | sed -n 's/^t //p'; }
 redfish() { # redfish <路徑> <欄位...>：印出那個欄位，沒有就什麼都不印。文字的 "5" 會連引號一起印
-    curl -sk --max-time 60 -u root:0penBmc "$WEB$1" | python3 -c '
+    curl -sk --max-time "${LIMIT:-60}" -u root:0penBmc "$WEB$1" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)
 for name in sys.argv[1:]:
     value = value[name]
 print(json.dumps(value))' "${@:2}" 2> /dev/null
 }
-power() { ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status 2>&1; }
-try() { # try <次數> <指令...>：每三秒試一次
+power() { timeout 30 ipmitool -C 17 -I lanplus -H 127.0.0.1 -p 2623 -U root -P 0penBmc power status 2>&1; }
+try() { # try <次數> <指令...>：每三秒試一次。有設 UNTIL 的話，SECONDS 到了那個數字也停
     local i times=$1
     shift
-    for ((i = 0; i < times; i++)); do
+    for ((i = 0; i < times && SECONDS < ${UNTIL:-SECONDS + 1}; i++)); do
         "$@" && return 0
         sleep 3
     done
@@ -104,7 +104,7 @@ whole_bmc() {
     local a b code machine version
     # Ready 是服務都啟動了，不是每一項都問得到了。機器忙的時候會再晚幾秒，那不算壞。
     # 一分鐘後還是說不出來的，由下面那一項自己去紅
-    try 20 answering
+    LIMIT=10 UNTIL=$((SECONDS + 60)) try 20 answering
 
     a=$(bmc 'grep -E "^(OPENBMC_TARGET_MACHINE|VERSION_ID)=" /etc/os-release | tr -d "\""')
     machine=$(sed -n 's/^OPENBMC_TARGET_MACHINE=//p' <<< "$a")

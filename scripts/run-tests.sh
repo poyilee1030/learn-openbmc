@@ -49,8 +49,17 @@ done
 LOG=$(mktemp) || exit 2
 CHILD=
 # shellcheck disable=SC2317
-cleanup() { # Ctrl+C 會送給整組程式，kill 只送給這支腳本，所以要把還在跑的測試一起停掉
-    [ -z "$CHILD" ] || { kill -INT "$CHILD"; wait "$CHILD"; } 2> /dev/null
+cleanup() { # 把還在跑的測試，和它開的每一支程式，都停掉。先送一次 Ctrl+C 讓它收拾，五秒還不走就強制結束
+    trap '' HUP INT TERM
+    if [ -n "$CHILD" ]; then
+        kill -INT -- "-$CHILD" 2> /dev/null
+        for _ in {1..50}; do
+            kill -0 -- "-$CHILD" 2> /dev/null || break
+            sleep 0.1
+        done
+        kill -KILL -- "-$CHILD" 2> /dev/null
+        wait "$CHILD" 2> /dev/null
+    fi
     rm -f "$LOG"
 }
 trap cleanup EXIT
@@ -67,8 +76,9 @@ for ((i = WHICH - 1; i < ${#FILES[@]}; i += PARTS)); do
     began=$(now_ms)
     for ((n = 1; n <= TIMES; n++)); do
         # 放到背景再 wait，按 Ctrl+C 才不用等它跑完。背景的程式預設不理 Ctrl+C，底下的也跟著不理，
-        # 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因
-        env --default-signal=INT,QUIT python3 "$file" -v > "$LOG" 2>&1 &
+        # 測 Ctrl+C 的那幾條就會一直等，所以用 env 改回來。-v 才會說跳過的原因。
+        # setsid 讓每一支測試自己一組：要停的時候停得乾淨，而且 Ctrl+C 只由 cleanup 送一次
+        setsid env --default-signal=INT,QUIT python3 "$file" -v > "$LOG" 2>&1 &
         CHILD=$!
         wait $CHILD
         code=$?

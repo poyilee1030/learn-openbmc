@@ -43,7 +43,7 @@ class Bmc(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         if broken == "slow":
-            time.sleep(2.4)
+            time.sleep(5)
         if broken == "drip":  # 一直有在送，只是很慢，送不完
             self.send_response(200)
             self.send_header("Content-Length", "100")
@@ -177,7 +177,7 @@ class BmcStatus(unittest.TestCase):
         for word in words:
             self.assertIn(word, self.err)
         self.assertNotIn("一致", self.out)
-        self.assertLess(self.seconds, 5)
+        self.assertLess(self.seconds, int(limit) + 4)
 
     def test_wrong_password(self):
         self.assert_no_answer("Redfish", "401", "密碼", BMC_PASSWORD="wrong")
@@ -189,9 +189,9 @@ class BmcStatus(unittest.TestCase):
                 self.assert_no_answer("Redfish", "1 秒", path)
 
     def test_time_limit_covers_all_requests_together(self):
-        # 第一頁花掉 2.4 秒，第二頁就只剩 0.6 秒可以等，不是重新給 3 秒。重新給的話要 5.4 秒
+        # 第一頁花掉 5 秒，第二頁就只剩 3 秒可以等，不是重新給 8 秒。重新給的話要 13 秒
         self.bmc.broken = {"/redfish/v1": "slow", "/redfish/v1/Systems": "hang"}
-        self.assert_no_answer("Redfish", "3 秒", "/redfish/v1/Systems", limit="3")
+        self.assert_no_answer("Redfish", "8 秒", "/redfish/v1/Systems", limit="8")
 
     def test_time_limit_when_the_answer_keeps_trickling_in(self):
         # 每隔 0.3 秒來一個 byte：只設 socket 的 timeout 的話，每來一個就重新計時，要三十秒

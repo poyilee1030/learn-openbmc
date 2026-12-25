@@ -141,19 +141,47 @@ class RunTests(unittest.TestCase):
 
     def test_killed_script_takes_the_test_with_it(self):
         # Ctrl+C 會送給整組程式，kill 只送給腳本自己。留下來的測試會占著 port，影響下一次
-        self.add("a", "import os, time\nopen({mark!r}, 'a').write(f'{{os.getpid()}}\\n')\ntime.sleep(20)\n#{name}\n")
+        # 測試開的程式，和它們再開的程式，也都不能留下來
+        self.add("a", "import os, subprocess\nsubprocess.run(['bash', '-c', 'sleep 47 & echo $! $$ >> {mark}; echo ' + str(os.getpid()) + ' >> {mark}; wait'])\n#{name}\n")
         proc = subprocess.Popen([self.dir / "scripts/run-tests.sh"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 start_new_session=True, env={**os.environ, "TMPDIR": str(self.dir / "tmp")})
         self.addCleanup(lambda: subprocess.run(["pkill", "-KILL", "-g", str(proc.pid)]))
         for _ in range(200):
-            if self.ran():
+            if len(self.ran()) == 3:
                 break
             time.sleep(0.05)
         proc.terminate()
         proc.wait(timeout=10)
         self.assertEqual(proc.returncode, 143)
-        self.assertFalse(Path(f"/proc/{self.ran()[0]}").exists(), "測試還在跑")
+        for pid in self.ran():
+            state = Path(f"/proc/{pid}/stat")
+            self.assertTrue(not state.exists() or state.read_text().split()[2] == "Z", "還在跑")
         proc.communicate(timeout=10)
+
+    def test_a_test_that_does_not_stop_is_forced(self):
+        self.add("a", "import signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\nopen({mark!r}, 'a').write('{name}\\n')\ntime.sleep(40)\n")
+        proc = subprocess.Popen([self.dir / "scripts/run-tests.sh"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, env={**os.environ, "TMPDIR": str(self.dir / "tmp")})
+        for _ in range(200):
+            if self.ran():
+                break
+            time.sleep(0.05)
+        proc.terminate()
+        proc.communicate(timeout=25)
+        self.assertEqual(proc.returncode, 143)
+
+    def test_ctrl_c_reaches_the_test_once(self):
+        # 第二次會打斷它收拾到一半的東西
+        self.add("a", "import time\ntry:\n    open({mark!r}, 'a').write('{name}\\n')\n    time.sleep(20)\nexcept KeyboardInterrupt:\n    time.sleep(1)\n    open({mark!r}, 'a').write('clean\\n')\n")
+        proc = subprocess.Popen([self.dir / "scripts/run-tests.sh"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, env={**os.environ, "TMPDIR": str(self.dir / "tmp")})
+        for _ in range(200):
+            if self.ran():
+                break
+            time.sleep(0.05)
+        os.killpg(proc.pid, signal.SIGINT)
+        proc.communicate(timeout=25)
+        self.assertEqual((proc.returncode, self.ran()), (130, ["a", "clean"]))
 
 
 if __name__ == "__main__":

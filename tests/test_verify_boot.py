@@ -81,8 +81,12 @@ esac
 
 # 假的 curl。頁面從 $BMC/redfish.json 拿，BootCount 換成現在的次數
 CURL = r"""#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 url = sys.argv[-1].split("2443", 1)[1]
+print(url, sys.argv[sys.argv.index("--max-time") + 1], file=open(os.environ["BMC"] + "/asked", "a"))
+if os.environ.get("FAKE_HANG"):
+    time.sleep(0.4)
+    sys.exit(28)
 bmc = os.environ["BMC"]
 user = sys.argv[sys.argv.index("-u") + 1] if "-u" in sys.argv else None
 page = json.load(open(f"{bmc}/redfish.json")).get(url)
@@ -255,6 +259,15 @@ class VerifyBoot(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.verify(FAKE_LATE=url), 0, self.out + self.err)
         self.assertEqual(self.verify(FAKE_IPMI_LATE="1"), 0, self.out + self.err)
+
+    def test_waiting_has_an_end(self):
+        # 收了連線卻不回答的話，每問一次都要等到逾時。次數和時間都要有上限，不然整個 job 逾時，看不到是哪一項紅
+        script = self.dir / "scripts/verify-boot.sh"
+        script.write_text(script.read_text().replace("SECONDS + 60", "SECONDS + 1"))
+        self.assertEqual(self.verify(FAKE_HANG="1"), 1)
+        self.assertIn("Redfish 首頁，不用登入", self.failed())
+        waiting = [line for line in (self.dir / "bmc/asked").read_text().splitlines() if line.endswith(" 10")]
+        self.assertTrue(1 <= len(waiting) <= 6, waiting)
 
     def test_redfish_version_differs_from_the_bmc(self):
         self.rejected("韌體版本", FAKE_VERSION="3.3.0")

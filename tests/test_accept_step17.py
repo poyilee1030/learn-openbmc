@@ -21,6 +21,8 @@ url = next(arg for arg in sys.argv if arg.startswith("https://api.github.com/"))
 print(url, file=open(os.environ["FAKE_DIR"] + "/urls", "a"))
 answers = json.load(open(os.environ["FAKE_DIR"] + "/answers.json"))
 name = url.split("/learn-openbmc/")[1]
+if name not in answers and "head_sha=" in name:
+    answers[name] = {"workflow_runs": []}  # 真的 GitHub 不管有沒有那個 commit，都說一次都沒有
 if name not in answers:
     print("curl: (22) The requested URL returned error: 404", file=sys.stderr)
     sys.exit(22)
@@ -134,7 +136,8 @@ class AcceptStep17(unittest.TestCase):
         self.assertEqual(self.accept("18", "abc1234" + "0" * 33), 0, self.out + self.err)
 
     def test_no_such_commit(self):
-        self.assertEqual(self.accept("18", "def5678"), 2)
+        self.assertEqual(self.accept("18", "def5678"), 2, self.out)
+        self.assertIn("commits/def5678", self.err)
 
     def test_usage(self):
         for args in (("18",), ("x", "abc1234"), ("18", "main"), ("1", "abc1234", "3"), ("-z",)):

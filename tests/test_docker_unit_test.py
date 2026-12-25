@@ -84,6 +84,12 @@ class DockerUnitTest(unittest.TestCase):
         self.assertNotIn("left-over", (self.dir / "seen").read_text())
         self.assertEqual((self.dir / "log").read_text(), "clone\npull\n")  # 官方的腳本要換成最新的
 
+    def test_scripts_directory_that_is_not_a_repository(self):
+        # git 會往上找，找到的可能是你正在改的這個 repo
+        (self.work / "openbmc-build-scripts").mkdir(parents=True)
+        self.assertEqual(self.run_script(), 2)
+        self.assertFalse((self.dir / "log").exists(), "不能去更新別的 repo")
+
     def test_offline_the_second_time(self):
         self.assertEqual(self.run_script(), 0, self.err)
         self.assertEqual(self.run_script(FAKE_OFFLINE="1"), 0, self.err)
