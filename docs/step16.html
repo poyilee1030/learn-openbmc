@@ -64,7 +64,7 @@ td:first-child code{white-space:nowrap}
 </head>
 <body>
 <div class="page">
-<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step15.html">← Step 15</a><span class="off">Step 17 →</span></nav>
+<nav class="bar"><a href="index.html">↑ 目錄</a><a href="step15.html">← Step 15</a><a href="step17.html">Step 17 →</a></nav>
 
 <header>
 <span class="badge">Step 16</span>
@@ -630,7 +630,7 @@ SHA-256: 有 bug 4bb04ded91dc，修好的 dcc2a7f07f51
 <details><summary>把 <code>Reset</code> 改成呼叫兩次，會當掉兩次嗎？</summary><p>不會。第一次就把等著再試的物件丟掉了，第二次沒有東西可丟。callback 只有一個，十秒後當掉一次，重新啟動後次數已經存好，不會再約下一次。</p></details>
 <details><summary>BMC 上的程式如果當在 <code>libsystemd</code> 裡面，<code>crash-trace</code> 還指得到自己的程式嗎？</summary><p>可以，只要 backtrace 接得下去。它從當掉的地方一層一層往回找，跳過函式庫，直到碰到屬於那支執行檔、又有原始碼的一層。16.5 的表裡就有好幾次停在 <code>libstdc++</code> 或 <code>libc</code>。16.8 的例外是反過來：那幾層不是在函式庫裡，是已經不在了。</p></details>
 
-<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step15.html">← Step 15</a><span class="off">Step 17 →</span></nav>
+<nav class="bar end"><a href="index.html">↑ 目錄</a><a href="step15.html">← Step 15</a><a href="step17.html">Step 17 →</a></nav>
 </div>
 </body>
 </html>

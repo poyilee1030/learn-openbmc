@@ -682,12 +682,20 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 **內容**
 
 - [x] 把 [`verify-roadmap.yml`](.github/workflows/verify-roadmap.yml) 改成跑前面 step 的測試
-- [ ] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
+- [x] 用官方的 Docker 流程跑一次開機計數器的單元測試和格式檢查
 
 **驗收標準**
 
-- [ ] 量測端是 CI：故意弄壞開機計數器的 PR 會失敗，修好後通過
-- [ ] 連跑十次沒有不穩定的測試
+- [x] 量測端是 CI：故意弄壞開機計數器的 PR 會失敗，修好後通過
+- [x] 連跑十次沒有不穩定的測試
+
+**結果**
+
+- 故意弄壞兩次，都紅了。把開機編號的檔案寫錯，**只有開機檢查抓得到**，電腦上的測試全部是綠的；把規則改壞，單元測試不到兩分鐘就說了。修好之後全綠，那個 PR 關掉了，沒有合併。
+- 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠。**前兩輪沒有過**，各紅了一次：Step 16 的一條測試靠時間差，Step 15 的一條會碰到 `Text file busy`。每次都是修好再從頭跑，第三輪十次全綠。
+- 連跑之前，在很忙的機器上也找到一條不穩定的測試（Step 7 的斷電測試，十次紅兩次），修好後連跑三十次都是綠的。
+- 官方的 Docker 流程測試一次就過，排版有四個檔案不合，已經改好。
+- 數據在 [docs/baseline.md](docs/baseline.md#step-17自動化測試)，教學頁是 [docs/step17.html](docs/step17.html)。
 
 ---
 
@@ -730,7 +738,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | Romulus 沒有 Web UI | ✅ 首頁回 401，不是網頁 |
 | `/xyz/...` REST 預設關閉 | ✅ 回 404 |
 | Step 5 用 GCC 13.3 編 sdbusplus 範例 | ✅ 多裝 `libboost-all-dev` 後編過，用 `busctl` 呼叫 `Multiply 6 7` 得到 42 |
-| Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image） |
+| Step 17 官方單元測試腳本 | ✅ 裝 Python 的 `sh` 套件後，phosphor-state-manager 的 9 個測試檔全過，整個流程約 43 分鐘（含建 Docker image）。Step 17 測開機計數器也全過，28 分鐘，馬上再跑一次 58 秒 |
 | Step 6 在免費 runner 上編 Romulus，沿用 `evb-ast2600` 的快取 | ✅ 一次編成，158 分鐘。有自己的快取之後，重編只要 4 分鐘 |
 | Step 6、8 在免費 runner 上編 `evb-ast2600` | ✅ 第 4 次編成。從零開始要超過免費 runner 的時間上限，靠快取分幾次才編完，見下方說明 |
 | Step 8 用編好的 `evb-ast2600` 開機，QEMU 8.2.2 | ⚠️ 62 秒出現登入畫面，Web UI 打得開，但 800 秒內沒有到 Ready，見下方說明 |
@@ -856,6 +864,12 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | 2026-12-25 | cross gdb 用 Ubuntu 的 `gdb-multiarch`，不編 SDK 的 | 一個 `apt install` 就有，看得懂 ARM 的 core。SDK 要另外編，沒有試 |
 | 2026-12-25 | 除錯資訊留在電腦，不放進 image；用工具核對 build ID，不同就不給行號 | flash 放不下。沒有核對的話，gdb 會印出看起來正常、其實是錯的行號 |
 | 2026-12-25 | 真的 crash 在 `learn-board` 上重現，拿掉 Step 15 補的那支服務，不另外編 `evb-learn` | 原因一樣，少編一個 image。同一份除錯資訊就能看別人的程式 |
+| 2026-12-25 | 每個 PR 的檢查沿用 `verify-roadmap.yml` 這個檔名，名稱改成「Every PR」 | ROADMAP 就是這樣寫的。它原本確認這份文件寫得對不對，那次的結果和當時的檔案都留著連結 |
+| 2026-12-25 | 開機檢查用 Step 16 編好的 image，只把開機計數器換成這個 PR 編的 | 重編 image 沒有快取要好幾個小時。代價是 recipe、kernel 和 device tree 的改動看不到，那些還是靠每一步自己的 workflow |
+| 2026-12-25 | 交叉編譯用一個只有名稱的 `libsystemd.so`，不裝 ARM 的 | 裝 ARM 的要改整台電腦的 apt 來源。連結時只看名稱和版本，執行時用的是 BMC 上真的那一份 |
+| 2026-12-25 | `test_accept_step05.py` 不放進每個 PR，留給 `step05.yml` | 它要十分鐘，測的是驗收腳本抓不抓得到壞的計數器。那兩個都沒改的話，結果不會變 |
+| 2026-12-25 | 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠 | ROADMAP 沒有寫清楚是跑什麼、紅了能不能重跑，是這一步定的。中間紅過的也要算進去 |
+| 2026-12-25 | 官方的 Docker 流程不放進每個 PR | 它的工具和函式庫都是上游最新的，紅了可能是上游改了。第一次要四十分鐘左右，下載 Ubuntu 還會被限流 |
 
 ## 後續清單
 
@@ -916,6 +930,11 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
 - [ ] 讓第一次開機快一點：把產生 SSH 金鑰改成不擋 `multi-user.target`。要先想清楚，`Ready` 之後 SSH 還不能用的那幾秒，驗收腳本受不受影響（Step 12 發現）
 - [ ] 之後在 BMC 上計時的驗收，如果用的是 `ast2600-evb`，要記得換算，或改成在電腦上計時（Step 12 發現時鐘差 1.2 倍）
+- [ ] 每個 PR 的開機檢查用的 image 會過期（2027-03-25）。之前要重編一次 `learn-board`，把 `verify-roadmap.yml` 和 `step16.yml` 的編號一起換掉（Step 17 發現）
+- [ ] 檢查紅了，GitHub 還是可以按合併。要真的擋住，得在 repo 的設定替 `main` 加規則，把「Every PR」的每一項列成必過（Step 17 發現，設定沒有改）
+- [ ] 官方的整合測試 [openbmc-test-automation](https://github.com/openbmc/openbmc-test-automation) 還沒試。它用 Robot Framework，對著一台開好的 BMC 跑（Step 17 只讀過說明）
+- [ ] 定期跑一次 `scripts/docker-unit-test.sh`，提早知道上游的 sdbusplus 或工具變了。現在要自己記得跑（Step 17 發現）
+- [ ] `scripts/test-bmcweb.sh` 下載 recipe 時沒有重試，GitHub 回一次 503 就整個停下來（Step 17 碰到一次，重跑就好）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)
