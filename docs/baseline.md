@@ -1835,7 +1835,13 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 
 `scripts/accept-step18.sh`，官方的流程一個 commit 用一台機器：
 
-還在跑。
+| 官方的 Docker 流程 | 只看格式和單元測試（`TEST_ONLY=1`） | 完整版，多了 valgrind、clang-tidy、sanitizer、覆蓋率 |
+| --- | --- | --- |
+| 沒有套 patch 的 `master` | 沒有另外跑 | ✅ [87 分鐘](https://github.com/poyilee1030/learn-openbmc/actions/runs/51732376094) |
+| 第一個 commit，搬家 | ✅ [33 分鐘](https://github.com/poyilee1030/learn-openbmc/actions/runs/51736255095) | ✅ [104 分鐘](https://github.com/poyilee1030/learn-openbmc/actions/runs/51736255095) |
+| 第二個 commit，修正 | ✅ [44 分鐘](https://github.com/poyilee1030/learn-openbmc/actions/runs/51736255095) | ✅ [109 分鐘](https://github.com/poyilee1030/learn-openbmc/actions/runs/51736255095) |
+
+其他幾項（套得上 `f4630db0`、訊息的格式、沒有別人在改）都符合，`Signed-off-by` 是 0／2。時間包括第一次把函式庫編成 Docker image，約 20 到 30 分鐘。
 
 - **「格式檢查和單元測試全過」怎麼算：** ROADMAP 沒有寫清楚，是這一步定的。兩個 commit 各自跑一次官方的流程，都要過。
 - **`Signed-off-by` 不算在內。** 它要本人加，驗收會寫 ⏳，不會說過了。
@@ -1879,6 +1885,7 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 
 ### 踩過的坑
 
+- **編 bmcweb 要 22 GB 記憶體。** 官方的流程一次編六個檔案，16 GB 的 runner 沒有加 swap 時，四次裡有三次跑到一半機器就斷了，紀錄只說收到關機訊號或失去連線，不會說是記憶體不夠；剩下那次過了，但花了 134 分鐘。加了 16 到 24 GB swap 之後，五次都跑得完。
 - **第一次比對測到的是舊的那一支。** 執行檔放在 `/tmp/bmcweb`，那是 bmcweb 自己的目錄，`mount --bind` 失敗，服務還是照常啟動。比 `/proc/PID/exe` 的 SHA-256 才發現。
 - **`git am --abort` 也要有名稱和信箱。** 沒有設定 `user.name` 的機器上，套到一半會收不掉。
 - **bmcweb 開著 `-Wlogical-op`，還是抓不到這個 bug。** 用小程式試（GCC 13.3）：單純的變數配兩個巨集才會警告，`ec.value()` 是函式呼叫就不會。clang-tidy 18 的 `misc-redundant-expression` 兩種都沒有說話。

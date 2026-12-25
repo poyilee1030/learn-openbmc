@@ -6,6 +6,8 @@
 #
 #   目錄   放上游的原始碼和官方的腳本。留著的話，下次比較快
 #   -q     不跑官方的 Docker 流程，約一分鐘。跑的話，每一個 commit 都會單獨測，第一次要好幾個小時
+#          只想看格式和單元測試的話，前面加 TEST_ONLY=1，那是官方腳本的開關，不跑 valgrind、clang 和 sanitizer。
+#          記憶體加 swap 要 24 GB 以上，見 docker-unit-test.sh
 #   -n     只套前幾個 patch，Docker 流程也只測最後那一個。分給好幾台機器一起跑時用
 #   -p     預設是這個 repo 的 upstream/bmcweb。自己簽過名、重新匯出的放在別的目錄時用
 #

@@ -397,10 +397,13 @@ bmcweb: f4630db0 registries_test: Cover every message registry
 | 官方的 Docker 流程 | 沒跑 | — |</pre></div>
 <p>第三種符號 ⏳ 是故意的：沒有簽名不是做錯，是還沒輪到你。標成 ✅ 會以為好了，標成 ❌ 會想叫程式自己補。</p>
 <p>拿掉 <code>-q</code>，就會再跑 <a href="step17.html">Step 17</a> 用過的官方 Docker 流程。<strong>一個 commit 跑一次</strong>，因為 Gerrit 上一個 commit 就是一個改動，Jenkins 也是分開測。第二個修好了第一個弄壞的東西，這樣還是不行：</p>
-<div class="cmd"><pre>scripts/accept-step18.sh ~/openbmc-lab/step18</pre></div>
-<div class="out"><span class="cap">最後兩項，在 GitHub 的機器上，兩個 commit 各用一台</span><pre>(stub)</pre></div>
-
-<figure class="code"><div class="cap"><code>scripts/docker-unit-test.sh:59–60</code> — 測別的 repo 時，commit 照原樣搬過去</div><pre data-src="scripts/docker-unit-test.sh" data-a="59" data-b="60"><span class="l" data-n="59">    <span class="c"># commit 要原封不動：排版檢查也看最後一個 commit 的訊息</span></span><span class="l hl" data-n="60">    (cd "$PACKAGE" &amp;&amp; git init -q &amp;&amp; git fetch -q --update-shallow "$SOURCE" HEAD &amp;&amp; git checkout -q -b master FETCH_HEAD) || exit 2</span></pre></figure>
+<div class="cmd"><pre>TEST_ONLY=1 scripts/accept-step18.sh ~/openbmc-lab/step18</pre></div>
+<div class="out"><span class="cap">最後兩列，在 GitHub 的機器上，兩個 commit 各用一台</span><pre>| 官方的 Docker 流程 | systems: Refactor getStopBootOnFault lambda，33 分鐘 | ✅ |
+| 官方的 Docker 流程 | systems: Fix StopBootOnFault error check，44 分鐘 | ✅ |</pre></div>
+<p><code>TEST_ONLY=1</code> 是官方腳本自己的開關，只跑格式檢查和單元測試。拿掉它是完整版，多了 valgrind、clang-tidy、sanitizer 和覆蓋率，bmcweb 要重編好幾次。這兩個 commit 也都過了，各 104 和 109 分鐘；沒有套 patch 的 <code>master</code> 是 87 分鐘。<strong>先測沒有改過的，</strong>紅的時候才知道是不是自己弄壞的。</p>
+<div class="box"><h4>記憶體要夠，不然整台會停住</h4>
+<p>bmcweb 的檔案很吃記憶體，官方的流程在 4 核心的機器上一次編六個，量到用了 22 GB。核心越多，同時編的越多。跑之前先用 <code>free -h</code> 看，記憶體加 swap 不到 24 GB 的話，就不要在自己的電腦上跑。改到 GitHub 的 <a href="https://github.com/poyilee1030/learn-openbmc/actions/workflows/step18.yml">Step 18</a> 按 <strong>Run workflow</strong>，用那裡的機器。</p></div>
+<figure class="code"><div class="cap"><code>scripts/docker-unit-test.sh:62–63</code> — 測別的 repo 時，commit 照原樣搬過去</div><pre data-src="scripts/docker-unit-test.sh" data-a="62" data-b="63"><span class="l" data-n="62">    <span class="c"># commit 要原封不動：排版檢查也看最後一個 commit 的訊息</span></span><span class="l hl" data-n="63">    (cd "$PACKAGE" &amp;&amp; git init -q &amp;&amp; git fetch -q --update-shallow "$SOURCE" HEAD &amp;&amp; git checkout -q -b master FETCH_HEAD) || exit 2</span></pre></figure>
 <p>官方的流程也檢查最後一個 commit 的訊息，用的是 gitlint。它比文件寬：標題 72 個字以內就過，也不看有沒有 <code>Tested:</code>。<strong>機器放過的，人還是會問</strong>，所以上面那支照文件的規定檢查。</p>
 
 <h2 id="s7">18.7 真的要送：剩下的只有你能做</h2>

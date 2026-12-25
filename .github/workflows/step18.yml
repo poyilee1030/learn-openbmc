@@ -65,7 +65,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-sh > /dev/null
-          # 官方的流程一次編六個檔案，bmcweb 的檔案又特別吃記憶體。16 GB 不夠，整台機器會被收走
+          # 官方的流程一次編六個檔案，bmcweb 的檔案又特別吃記憶體，量到 22 GB。機器只有 16 GB，不夠時整台會被收走
           sudo fallocate -l 24G /swap18
           sudo chmod 600 /swap18
           sudo mkswap /swap18 > /dev/null
