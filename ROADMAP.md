@@ -49,7 +49,7 @@ Step 2 可以和 Step 1、3、4 並行。Step 6 開始需要較大的磁碟和�
 | Step 2、5 | C++23 編譯器、Meson；Ubuntu 24.04 內建的 GCC 13.3 可以 |
 | Step 6 起 | OpenBMC 文件建議至少 8 threads、16 GB 記憶體、200 GB 磁碟 |
 | Step 6 起，Ubuntu 24.04 | 放行 bitbake 使用 user namespace。文件的做法是整台關掉限制，**會降低整台電腦的防護**；只放行 bitbake 的做法在 Step 6 |
-| Step 17 | Docker |
+| Step 17、18 | Docker |
 
 - Yocto 手冊的建議更高：編 `core-image-sato` 要 32 GB 記憶體、16 核心、140 GB 磁碟。
 - 電腦如果由別人管理，改安全設定、裝軟體前先問管理單位。也可以在 VM 或雲端編譯，再把 `.static.mtd` 拿回來用 QEMU 跑。
@@ -711,15 +711,25 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 **內容**
 
-- [ ] 讀三個已經合併的類似改動，整理 reviewer 在意什麼
-- [ ] commit message 有標題、原因、`Tested:` 和 `Signed-off-by`
+- [x] 讀三個已經合併的類似改動，整理 reviewer 在意什麼
+- [ ] commit message 有標題、原因、`Tested:` 和 `Signed-off-by`。**前三項有了，`Signed-off-by` 要自己加**：它是你的保證，別人不能代簽
 
 **驗收標準**
 
-- [ ] 量測端是官方工具：格式檢查和單元測試全過
-- [ ] 改動能套用在當天的 `master` 上
+〔ACCEPT〕
+- [x] 改動能套用在當天的 `master` 上
 
-**送出前要知道：** 必須先簽 CLA。雇主是晶片、韌體、伺服器或硬體廠商，或雲端服務業者時，要由公司簽 Corporate CLA。
+**送出前要知道：** 必須先簽 CLA。雇主是晶片、韌體、伺服器或硬體廠商、雲端服務業者，或和 OpenBMC 在同一個技術領域、可能主張智慧財產權的公司時，要由公司簽 Corporate CLA。
+
+**結果**
+
+- 題目是 bmcweb 的 `StopBootOnFault`：條件寫成 `!= EBADR || != host_unreachable`，永遠成立，所以停掉 `Settings` 時 `Systems/system` 整頁回 500。它是 2025 年 5 月一個「不要回 500」的改動帶進來的，審查時沒有人發現。
+- 做成[兩個 commit](upstream/bmcweb)：先把 lambda 搬成有名稱的函式，再改一個運算子。reviewer 對類似的改動就是這樣要求的。
+- 在同一台 BMC 上換著比：停掉 `Settings`，改之前 500，改之後 200，只少了來自它的欄位；它卡住不回答時，兩支都還是 500。Redfish Service Validator 也沒有失敗。**沒有在真的板子上試過。**
+- 〔DOCKER〕
+- 還開著的改動裡，沒有人在改同一段。沒有帳號也查得到，因為 GitHub 上的鏡像帶著 Gerrit 的紀錄。設成 private 的看不到。
+- **什麼都沒有送到上游。**要送的話，順序是 CLA、Gerrit 帳號、自己看懂並簽名、推上去，做法在 [docs/step18.html](docs/step18.html) 的 18.7。
+- 數據在 [docs/baseline.md](docs/baseline.md#step-18準備一個上游-patch)。
 
 ---
 
@@ -782,6 +792,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md) 只提到要裝 Docker | 還需要 Python 的 `sh` 套件 |
 | [sdbusplus README](https://github.com/openbmc/sdbusplus/blob/master/README.md) 列了 Ubuntu 要裝的套件 | 還要 `python3-jsonschema`，少了它 `sdbus++` 會停在 `No module named 'jsonschema'`（2026-12-23 實測） |
 | [cheatsheet](https://github.com/openbmc/docs/blob/master/cheatsheet.md) 說 core dump 預設關閉，要自己改 `core_pattern` | `851a1c4d56` 的 `evb-ast2600` 預設就會留，由 `systemd-coredump` 收，再放進 dump（2026-12-25 實測） |
+| bmcweb 的 [TESTING.md](https://github.com/openbmc/bmcweb/blob/master/docs/TESTING.md) 叫你把執行檔複製到 `/tmp` | `/tmp/bmcweb` 是 bmcweb 自己用的目錄（`TemporaryFileSystem=`）。檔名也叫 `bmcweb` 的話會跑到目錄裡面，換不上去，測到的還是舊的。改叫別的名稱就好（2026-12-25 實測） |
 
 ## 決策記錄
 
@@ -869,6 +880,12 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | 2026-12-25 | 交叉編譯用一個只有名稱的 `libsystemd.so`，不裝 ARM 的 | 裝 ARM 的要改整台電腦的 apt 來源。連結時只看名稱和版本，執行時用的是 BMC 上真的那一份 |
 | 2026-12-25 | `test_accept_step05.py` 不放進每個 PR，留給 `step05.yml` | 它要十分鐘，測的是驗收腳本抓不抓得到壞的計數器。那兩個都沒改的話，結果不會變 |
 | 2026-12-25 | 「連跑十次」定為：同一個 commit 上，整組檢查手動觸發十次，全部第一次就綠 | ROADMAP 沒有寫清楚是跑什麼、紅了能不能重跑，是這一步定的。中間紅過的也要算進去 |
+| 2026-12-25 | Step 18 選 bmcweb 的 `StopBootOnFault`，不選影響更大的 `startMultiFragmentHandle()` | 註解已經寫了該怎麼做，不用先和 maintainer 討論設計。單元測試和 QEMU 都測得到，改的只有一個運算子，適合當第一個 |
+| 2026-12-25 | 分成兩個 commit：先搬，再修 | 修正只剩一行，看得出改了什麼。上游的 maintainer 對類似的改動要求過 |
+| 2026-12-25 | patch 不簽名，作者寫 `Your Name`；驗收把「還沒簽」列成 ⏳，不算沒過 | `Signed-off-by` 是本人的法律聲明，不能代簽。標成 ✅ 會以為好了 |
+| 2026-12-25 | patch 留著 `Co-Authored-By`，說明是 AI 幫忙寫的 | OpenBMC 沒有規定，但 reviewer 會問，已經合併的改動也有人這樣標。要不要留，送的人決定 |
+| 2026-12-25 | 「格式檢查和單元測試全過」用官方的 Docker 流程，每個 commit 各跑一次 | Gerrit 上一個 commit 是一個改動，Jenkins 分開測。只測最後一個，看不出第一個單獨過不過 |
+| 2026-12-25 | `gerrit-mirror` 放在 `upstream/`，不放 `tools/` | 改到 `tools/` 會觸發 Step 15 的十三台機器，它和 BMC 無關 |
 | 2026-12-25 | 官方的 Docker 流程不放進每個 PR | 它的工具和函式庫都是上游最新的，紅了可能是上游改了。第一次要四十分鐘左右，下載 Ubuntu 還會被限流 |
 
 ## 後續清單
@@ -885,12 +902,12 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 4：剛到 Ready 時，IPMI 的 `sel list` 有 2 筆，Redfish 的 `EventLog` 是 0 筆；`sdr list` 有 135 個感測器（132 個停用），Redfish 的 `Sensors` 是空的。找出兩邊各從哪裡拿資料（Step 3 發現）。**結果：** 事件，IPMI 讀 D-Bus 的 `Logging`，Redfish 讀 `/var/log/redfish*`，這台沒有那種檔案。感測器，IPMI 用編 image 時寫好的清單，Redfish 找掛在機殼底下的，這台的四個感測器都沒有掛上去
 - [x] Step 4 之後：Romulus 在 QEMU 裡開不了主機，需要主機開著的練習要換方法，例如直接改 D-Bus 的狀態，或換一台 machine（Step 3 發現）。**結果：** 用 `busctl set-property` 把 `CurrentHostState` 改成 `Running`、`CurrentPowerState` 改成 `On`，Redfish 和 IPMI 就都說是開的，45 秒後也沒變回去。做法在 Step 4 教學頁的 4.8
 - [x] Step 11：bmcweb 的同一頁裡，每個欄位失敗時的做法不同（略過、500、404）。加自己的欄位時選「略過」，但不能留下會誤導人的預設值，像 `Status.State` 那樣（Step 4 實測）。**結果：** 整塊都不出現。驗收會比對其他欄位，停掉前後一個都不能變
-- [ ] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）
+- [x] Step 18：可以送上游的題目。bmcweb `systems.hpp` 的 `getStopBootOnFault` 寫 `ec.value() != EBADR || ec.value() != host_unreachable`，永遠成立，所以停掉 `Settings` 時整頁回 500，和註解說的「不算錯誤」相反。2026-12-23 的 `master` 還是這樣，動手前再確認一次（Step 4 發現）。**結果：** 準備好了，在 `upstream/bmcweb`，還沒送出。`master` `f4630db0`（2026-12-24）還是這樣
 - [x] Step 17：`verify-boot.sh` 自己開機的那一段可以改用 `boot-bmc.sh ... --`（Step 1 發現）。**結果：** 改了，也順便改成檢查這個 PR 編的開機計數器
 - [x] Step 9：和 dbus-sensors 比的時候，要先處理兩個已知差異。沒寫 `Hysteresis` 時它用量程的 1%，Step 2 的函式庫用 0；它在不同欄位出錯時，有的跳過、有的停止（Step 2 讀 `Thresholds.cpp` 發現，還沒實測）。**結果：** 都實測了，1% 是 2.55 度。另外有兩種設定會讓它當掉，見 `docs/baseline.md`
 - [x] Step 17：改 `tests/` 裡任何檔案，都會觸發 Step 1 的開機驗收，約 15 分鐘。要把 `step01.yml` 的 `paths` 改成只看自己的檔案（Step 2 發現）。**結果：** 改了。`step15.yml` 也有一樣的問題：加一支新的 `accept-stepNN.sh` 就會開十三台機器，一起改掉。`tests/test_workflows.py` 會檢查
-- [ ] Step 18：可以送上游的題目。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
-- [ ] Step 18：`meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
+- [ ] 可以送上游的題目（Step 18 沒選；2026-12-25 讀過 `master` 的原始碼，還是這樣）。phosphor-logging 的 `tools/elog-gen.py` 和 phosphor-inventory-manager 的 `pimgen.py` 用 `os.walk()` 收集 YAML，沒有排序，所以每台機器編出來的程式碼順序不同，內容就不能重現。先確認上游的 `master` 還是這樣（Step 6 發現）
+- [ ] `meta-phosphor` 的 `os-release.bbappend` 看 `BUILD_REPRODUCIBLE_BINARIES` 決定 `BUILD_ID` 要不要固定，但 Yocto 4.0 起就沒有這個變數了，`851a1c4d56` 裡也沒有別的地方設它，所以 `BUILD_ID` 一定是編譯的時間（Step 6 讀原始碼發現）
 - [x] Step 7：重編前先跑 `devtool status`。還有沒收掉的 recipe 時，編出來的是改過的版本。`build-image.sh` 會擋，自己下 `bitbake` 不會（Step 6 發現）。**結果：** `-L` 也會擋，指令寫在教學頁的 7.4
 - [ ] Step 6 的驗收比開機時間，還是每一次都要在容差裡，偶爾會因為一次特別慢而紅。改成和 Step 7 一樣比中位數（Step 7 發現）
 - [x] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）。**結果：** 只有第一次開機會這樣，同一份 flash 再開就穩定。忽快忽慢的是產生 SSH 金鑰，要靠運氣；固定變慢的主要是 `/etc` 裡第一次才建立的檔案。慢 20 秒的那次還是沒有重現，見 `docs/baseline.md`
@@ -904,19 +921,19 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] `evb-ast2600` 的主機開不起來：`obmcutil poweron` 之後 `obmc-power-start@0` 失敗，因為沒有電源控制。需要主機開著的練習，先照 Step 4 直接改 D-Bus 的狀態（Step 8 實測）
 - [x] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）。**結果：** 改了，見 `docs/baseline.md`。另外加了一條故意讓它問得很慢的測試，改之前一定會紅
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
-- [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
+- [ ] 可以送上游的題目（Step 18 沒選；2026-12-25 讀過 `master` 的原始碼，還是這樣）。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
 - [x] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現） **結果：** 不是被清掉，是被收走。`phosphor-dump-manager` 看到新的 core 就執行 `dreport`，它把 core 放進 `/var/lib/phosphor-debug-collector/dumps/` 的一包 dump，再刪掉原來的。練習改用開機計數器和下面那個真的 crash，沒有用到這個設定
 - [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要四十到七十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
-- [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
+- [ ] 可以送上游的題目（Step 18 沒選；2026-12-25 讀過 `master` 的原始碼，還是這樣）。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
 - [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
 - [ ] 讓開機計數器的名稱不能被搶走。sdbusplus 的 `request_name()` 一定會帶 `SD_BUS_NAME_ALLOW_REPLACEMENT`，也就是准別人取代自己。改成直接呼叫 `sd_bus_request_name()`、不帶那個旗標，後來的就搶不走（Step 11 讀原始碼，還沒試）
 - [ ] 開機計數器卡住（還在，但不回答）時，`Managers/bmc` 要等 25 秒才回答，那是 sd-bus 預設的時限。那一頁的其他欄位也一樣，誰卡住都要等。上游沒有另外設時限（Step 11 實測）
-- [ ] Step 18：可以送上游的題目。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
-- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
+- [ ] 可以送上游的題目（Step 18 沒選；2026-12-25 讀過 `master` 的原始碼，還是這樣）。bmcweb 的 `startMultiFragmentHandle()`（`query_param.hpp`）合併 `Oem` 的子 handler 時只搬 JSON，沒有搬狀態碼和 `If-None-Match`。所以主 handler 的 500 會變成 200，內容裡有 `error`；`Managers/bmc` 也永遠不會回 304，別的頁面會。2026-12-22 的 `master` 還是這樣（Step 11 用單元測試和 BMC 確認）
+- [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；可以請穩定版收下（Step 13 實測和讀原始碼）
 - [x] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）。**結果：** 選後者，只給 `learn-board`：服務啟動前先請 `modprobe` 載入。`rmmod` 之後只重新啟動服務，驅動就會回來。`evb-learn-lm75` 還是靠時間剛好
 - [x] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）。**結果：** 猜錯了，`modprobe` 跑很多次只佔 0.4 秒。以登入提示的服務在 BMC 時鐘上第幾秒啟動來看（各開 12 次的中位數），打開 module 多 1.7 秒，分散在整段開機；載入自己的驅動再多 2.1 秒。拿掉 `80-learn-modprobe.rules`、讓服務自己載入，登入提示快 1.6 到 2 秒，`Ready` 沒有變快，所以沒有拿掉
 - [x] Step 16：不用自己做 crash，`evb-ast2600` 上就有一個真的：`obmcutil poweron` 之後約六秒，`phosphor-host-state-manager` 一定會當掉，因為少了 `phosphor-wait-power-off@.service`。`learn-board` 補上了，要用 `evb-learn` 才看得到（Step 15 發現） **結果：** 看過了，在 `learn-board` 上刪掉那支服務就能重現，不用另外編 `evb-learn`。是 SIGABRT，但 gdb 的 backtrace 裡沒有 `throw` 的那一行：例外往外傳，碰到 sdbusplus 的 `matchCallback` 宣告成 `noexcept`，程式就結束了，丟出來的那幾層已經收掉。從 stack 的殘留還找得到：`host_state_manager.cpp:161`，在 `executeTransition()` 裡。原因要靠 log 補上
-- [ ] Step 18：可以送上游的題目。`phosphor-host-state-manager` 自己決定重試時，systemd 說找不到服務，`executeTransition()` 記下錯誤後又丟出去，沒有人接，整支程式就結束。少一個設定不應該這樣。先確認上游的 `master` 還是這樣（Step 15 實測，`5e57c000`）
+- [ ] 可以送上游的題目（Step 18 沒選；2026-12-25 讀過 `master` 的原始碼，還是這樣）。`phosphor-host-state-manager` 自己決定重試時，systemd 說找不到服務，`executeTransition()` 記下錯誤後又丟出去，沒有人接，整支程式就結束。少一個設定不應該這樣。先確認上游的 `master` 還是這樣（Step 15 實測，`5e57c000`）
 - [ ] `evb-learn` 要不要也補上 `phosphor-wait-power-off@.service`。Step 15 只補了自己的板子，`meta-learn` 沒有動（Step 15 發現）
 - [ ] `step14-build.yml` 有時存不到快取：bitbake 的 hash server 還沒關就開始打包，檔案不見，整份都沒有存，執行頁面還是綠的。`step15-build.yml` 會先等它關，前面幾個 step 的還沒有改（Step 15 發現）
 - [ ] 查載入驅動為什麼要兩秒。猜是 QEMU 要重新翻譯 kernel 的程式，真的板子可能不會（Step 15 量到）
@@ -936,6 +953,9 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 定期跑一次 `scripts/docker-unit-test.sh`，提早知道上游的 sdbusplus 或工具變了。現在要自己記得跑（Step 17 發現）
 - [ ] 每個 PR 的檢查，偶爾會卡在 `apt` 下載套件：40 次 `tests` 裡有兩次花了十分鐘以上，測試本身沒有變慢。工作的時限是 20 分鐘，再慢一點就會紅。可以把套件放進快取，或只給安裝那一步比較長的時限（Step 17 量到）
 - [ ] `scripts/test-bmcweb.sh` 下載 recipe 時沒有重試，GitHub 回一次 503 就整個停下來（Step 17 碰到一次，重跑就好）
+- [ ] 決定要不要把 `upstream/bmcweb` 送出去。要送的話，先跑 `scripts/accept-step18.sh -q`，確定還套得上、沒有人先修好（Step 18 準備好的）
+- [ ] 在真的板子上試一次那個修正。上游的 `TESTING.md` 希望用真的硬體，目前只有 QEMU（Step 18）
+- [ ] `step18-build.yml` 用的快取 2027-01-06 過期、官方 image 2027-03-23 過期。之後要重跑，先跑一次 Step 6 build，換掉編號（Step 18）
 - [ ] 風扇控制：[phosphor-pid-control](https://github.com/openbmc/phosphor-pid-control)，要先確認 QEMU 能不能模擬風扇轉速
 - [ ] MCTP 和 PLDM：[設計文件](https://github.com/openbmc/docs/blob/master/designs/mctp/mctp.md)，要先找到能在 QEMU 裡模擬的對象
 - [ ] 韌體更新：[Code update](https://github.com/openbmc/docs/blob/master/architecture/code-update/code-update.md)

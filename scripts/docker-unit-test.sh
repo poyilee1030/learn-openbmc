@@ -4,7 +4,7 @@
 #
 #   scripts/docker-unit-test.sh 目錄 [REPO]
 #
-#   REPO   要測的 git repo，例如 ~/openbmc-lab/bmcweb。目錄的名稱要和 openbmc 底下的一樣，因為官方的腳本用它找
+#   REPO   要測的 git repo，例如 ~/openbmc-lab/upstream/bmcweb。目錄的名稱要和 openbmc 底下的一樣，因為官方的腳本用它找
 #          要哪些函式庫。測的是最後一個 commit，還沒 commit 的不算。沒給就是這裡的開機計數器
 #
 # 第一次要在 Docker 裡把 OpenBMC 常用的函式庫全部編一遍，約四十分鐘、十幾 GB。同一個星期裡再跑，
@@ -27,10 +27,12 @@ NAME=boot-counter
 SOURCE=
 if [ $# -eq 2 ]; then
     # 要指到 repo 的最上面那一層。給了裡面的目錄，git 會自己往上找，名稱就錯了
-    SOURCE=$(cd "$2" 2> /dev/null && pwd)
+    SOURCE=$(cd "$2" 2> /dev/null && pwd -P) # -P：連結換成真的位置，下面才比得出是不是同一個
     if [ -z "$SOURCE" ] || [ ! -e "$SOURCE/.git" ]; then bad_env "$2 不是 git repo 最上面的那個目錄"; fi
     NAME=$(basename "$SOURCE")
     [ -z "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ] || bad_env "$SOURCE 裡有還沒 commit 的，測不到。先 commit"
+    new=$(git -C "$SOURCE" ls-files --others --exclude-standard | head -n 5)
+    [ -z "$new" ] || echo "這些檔案沒有 git add 過，不會測到："$'\n'"$new" >&2
 fi
 command -v docker > /dev/null || bad_env "找不到 docker"
 said=$(docker info 2>&1) || bad_env "Docker 不能用：$(tail -n 1 <<< "$said")"
@@ -38,7 +40,7 @@ said=$(docker info 2>&1) || bad_env "Docker 不能用：$(tail -n 1 <<< "$said")
 python3 -c 'import sh' 2> /dev/null || bad_env "找不到 Python 的 sh 套件，Ubuntu 用 sudo apt install python3-sh"
 
 mkdir -p "$1" || exit 2
-WORKSPACE=$(cd "$1" && pwd) || exit 2
+WORKSPACE=$(cd "$1" && pwd -P) || exit 2
 SCRIPTS=$WORKSPACE/openbmc-build-scripts
 PACKAGE=$WORKSPACE/$NAME
 MARK=$WORKSPACE/.$NAME-is-a-copy
@@ -55,7 +57,7 @@ fi
 touch "$MARK" && rm -rf "$PACKAGE" && mkdir "$PACKAGE" || exit 2
 if [ -n "$SOURCE" ]; then
     # commit 要原封不動：排版檢查也看最後一個 commit 的訊息
-    (cd "$PACKAGE" && git init -q && git fetch -q "$SOURCE" HEAD && git checkout -q -b master FETCH_HEAD) || exit 2
+    (cd "$PACKAGE" && git init -q && git fetch -q --update-shallow "$SOURCE" HEAD && git checkout -q -b master FETCH_HEAD) || exit 2
     echo "$NAME: $(git -C "$PACKAGE" log -1 --format='%H %s')"
 else
     # 只拿 git 管的檔案，下載回來的 subprojects 不要。.clang-format 在這個 repo 是放在最上面那一層

@@ -4,7 +4,7 @@
 #   scripts/build-bmcweb.sh 目錄 REPO 輸出的檔案
 #
 #   目錄   build-image.sh 編過 Romulus 的那個目錄。編譯器和函式庫都用那裡編好的，所以約十分鐘就好
-#   REPO   bmcweb 的 git repo，例如 ~/openbmc-lab/bmcweb。照現在的檔案編，還沒 commit 的也算
+#   REPO   bmcweb 的 git repo，例如 ~/openbmc-lab/upstream/bmcweb。照現在的檔案編，還沒 commit 的也算
 #
 # 編好的執行檔可以給 scripts/compare-bmcweb.sh。只能放進同一種板子，Romulus 的 CPU 比 AST2600 舊。
 # 不會改到目錄裡的設定檔，下次用 build-image.sh 編 image 時，還是用 openbmc 自己寫的那個版本。

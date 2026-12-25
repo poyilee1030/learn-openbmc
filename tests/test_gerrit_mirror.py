@@ -62,9 +62,9 @@ class GerritMirror(unittest.TestCase):
         meta = self.commit({}, "Update patch set 1\n\nPatch-set: 1\nReviewer: Gerrit User 7 <7@x>", meta)
         self.git("update-ref", f"{short}/meta", meta)
 
-    def run_tool(self, *args):
+    def run_tool(self, *args, **env):
         done = subprocess.run([ROOT / "upstream/gerrit-mirror", "-d", self.dir / "cache", *args], capture_output=True, text=True, timeout=60,
-                              env={**ENV, "OPENBMC_GIT": f"file://{self.dir / 'up'}", "GIT_ALLOW_PROTOCOL": "file"})
+                              env={**ENV, "OPENBMC_GIT": f"file://{self.dir / 'up'}", "GIT_ALLOW_PROTOCOL": "file", **env})
         self.out, self.err = done.stdout, done.stderr
         return done.returncode
 
@@ -75,6 +75,22 @@ class GerritMirror(unittest.TestCase):
         self.assertEqual(self.run_tool("open", "bmcweb", "lib/a.hpp", r"x \|\| y"), 1, self.err)
         self.assertIn("101", self.out)
         self.assertIn("Change 101", self.out)
+
+    def test_colors_in_your_git_settings(self):
+        # 差異的每一行前面多了顏色的代碼，就認不出來，會說成沒有人在改
+        self.change(101, "new", [self.FIXED])
+        self.assertEqual(self.run_tool("open", "bmcweb", "lib/a.hpp", r"x \|\| y", GIT_CONFIG_COUNT="1",
+                                       GIT_CONFIG_KEY_0="color.ui", GIT_CONFIG_VALUE_0="always"), 1, self.out + self.err)
+
+    def test_what_a_reviewer_writes_is_not_the_status(self):
+        self.change(101, "new", [self.FIXED], notes=["Update patch set 1\n\nThe other one says:\nStatus: merged\nSubject: Other\n\nPatch-set: 1"])
+        self.assertEqual(self.run_tool("open", "bmcweb", "lib/a.hpp", r"x \|\| y"), 1, self.out + self.err)
+        self.assertIn("Change 101", self.out)
+
+    def test_cannot_write_is_not_somebody_is_working_on_it(self):
+        # 沒接住的例外，結束碼也是 1
+        (self.dir / "cache").write_text("")
+        self.assertEqual(self.run_tool("open", "bmcweb", "lib/a.hpp", "x"), 2)
 
     def test_merged_and_abandoned_do_not_count(self):
         self.change(101, "merged", [self.FIXED])

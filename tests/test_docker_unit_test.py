@@ -109,6 +109,27 @@ class DockerUnitTest(unittest.TestCase):
         self.assertEqual(self.run_script(self.work, self.work / "bmcweb"), 2)
         self.assertTrue((self.work / "bmcweb/second").exists())
 
+    def test_does_not_delete_it_through_a_link_either(self):
+        source = self.other()
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        (self.dir / "link").symlink_to(self.work)
+        self.assertEqual(self.run_script(self.work, self.dir / "link/bmcweb"), 2)
+        self.assertTrue((self.work / "bmcweb/second").exists())
+
+    def test_shallow_clone(self):
+        # scripts/test-bmcweb.sh 下載的那一份就是，只有最後幾個 commit
+        shallow = self.dir / "shallow/bmcweb"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", f"file://{self.other()}", shallow], check=True)
+        self.assertEqual(self.run_script(self.work, shallow), 0, self.err)
+        self.assertTrue((self.dir / "seen").read_text().startswith("second\nfirst\n.git"))
+
+    def test_says_which_files_git_does_not_know(self):
+        # 忘了 git add 的新測試不會被測到。可是編譯留下的東西也不歸 git 管，所以只提醒，不擋
+        source = self.other()
+        (source / "new_test.cpp").write_text("")
+        self.assertEqual(self.run_script(self.work, source), 0, self.err)
+        self.assertIn("new_test.cpp", self.err)
+
     def test_not_a_repository(self):
         self.assertEqual(self.run_script(self.work, self.dir / "nothing"), 2)
         self.assertFalse((self.dir / "seen").exists())

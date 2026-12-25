@@ -150,6 +150,8 @@ class AcceptStep18(unittest.TestCase):
 
     def test_official_checks_did_not_run(self):
         self.assertEqual(self.accept(FAKE_DOCKER="Fix=2"), 2)
+        self.assertRegex(self.out, "官方的 Docker 流程.*Move it.*✅")  # 前一個跑了好幾個小時，結果不能不見
+        self.assertRegex(self.out, "官方的 Docker 流程.*Fix it.*沒有跑成")
 
     def test_only_the_first_patches(self):
         # GitHub 上一個 commit 一台機器：套前幾個，只測最後那一個

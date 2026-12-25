@@ -91,8 +91,13 @@ scripts/accept-step16.sh qemu-system-arm DIR         # Step 16 驗收，約七�
 scripts/run-tests.sh                                 # 跑 tests/ 的每一支，不含 test_accept_step05.py，約十五分鐘。-n 10 連跑十次，看有沒有不穩定的
 scripts/cross-build.sh                               # 不用 bitbake，編給 AST2600 用的開機計數器，放在 build-bmc/boot-counter，約半分鐘
 BMC_MACHINE=ast2600-evb scripts/verify-boot.sh qemu-system-arm IMAGE build-bmc/boot-counter   # 換上它、重開機、檢查整台，約四分鐘。不給最後一個就檢查 image 裡的
-scripts/docker-unit-test.sh DIR                      # OpenBMC 官方 CI 的單元測試和排版檢查，第一次約四十分鐘
+scripts/docker-unit-test.sh DIR                      # OpenBMC 官方 CI 的單元測試和排版檢查，第一次約四十分鐘。再給一個 git repo 就測它
 scripts/accept-step17.sh PR COMMIT                   # Step 17 驗收：去問 GitHub，故意弄壞的 PR 有沒有紅、同一個 commit 連跑十次有沒有全綠
+upstream/gerrit-mirror open bmcweb FILE REGEX        # 不用帳號，看上游還開著的改動有沒有碰到同一段。comments bmcweb N 看留言
+scripts/build-bmcweb.sh DIR REPO OUT                 # 用 bitbake 只編 Romulus 的 bmcweb，原始碼用 REPO 的，約十分鐘
+scripts/compare-bmcweb.sh qemu-system-arm IMAGE BEFORE AFTER   # 同一台 BMC 輪流換上兩支 bmcweb，停掉 Settings 比 Redfish，約五分鐘
+python3 tests/test_accept_step18.py                  # Step 18 驗收腳本自己的測試，約十秒
+scripts/accept-step18.sh -q DIR                      # Step 18 驗收：準備好的 patch 今天還能不能送，約一分鐘。不給 -q 會跑官方的 Docker 流程
 BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒有 -M 的驗收（Step 1、3、4）換一塊板子
 ```
 
@@ -127,6 +132,9 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - 同一個 use-after-free，每次停的地方可能不同。驗收看 backtrace 裡有沒有寫錯的那一行，不看停在哪一行。
 - 服務自己當掉又好了，`--failed` 看不出來。看 `systemctl show -p NRestarts 服務`。
 - 自己對 `linux-aspeed` 下 `devtool modify` 時要加 `-O`。`:learn-board` 的 patch 不加的話會放在別的分支，拿到的原始碼裡沒有自己的 device tree。
+- `upstream/` 是要送給別人的東西，照上游的規定，不照這裡的。patch 的作者是 `Your Name`，不要替使用者加 `Signed-off-by`，也不要推到 Gerrit。
+- bmcweb 的 patch 要改，就在 bmcweb 的 clone 裡改 commit，再用 `git format-patch -q --zero-commit` 匯出，不要直接改 `.patch`。
+- 換掉 BMC 上的執行檔之後，比 `/proc/PID/exe` 的 SHA-256。`/tmp/bmcweb` 是 bmcweb 自己的目錄，不要用這個名稱。
 - 沒有電源控制的板子，要自己補 `phosphor-wait-power-off@.service`，不然主機開機失敗時，`phosphor-host-state-manager` 會當掉。
 - BMC 到不了 `Ready` 時，先看 `systemctl list-jobs` 裡狀態是 `running` 的。等不到東西的服務不會出現在 `--failed`，也不會有 log。
 - 比溫度時用往下捨去到那一格的值，不要用「差不到一度」。`evb-learn` 是 0.5 度一格。一格多大看晶片設成幾 bit，不能只看型號：kernel 6.18.68 的 lm75 驅動認得 12 bit 的型號，卻沒有把設定寫進晶片，要再寫一次 hwmon 的 `update_interval`（220 是 12 bit）才會變成 0.0625 度。

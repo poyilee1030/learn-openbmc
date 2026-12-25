@@ -52,6 +52,13 @@ row() { # row <檢查> <結果> <0 = 符合>
     TABLE+="| $1 | $2 | $mark |"$'\n'
 }
 
+finish() { # finish <結束碼>
+    echo "| 檢查 | 結果 | 符合 |"
+    echo "| --- | --- | --- |"
+    printf %s "$TABLE"
+    exit "$1"
+}
+
 # 每次都換成今天的 master。patch 只套在這一份，不會動到你自己的 clone
 if [ ! -e "$SOURCE/.git" ]; then
     mkdir -p "$SOURCE" && git init -q "$SOURCE" || exit 2
@@ -142,14 +149,14 @@ elif [ ${#APPLIED[@]} -eq ${#FILES[@]} ]; then
         start=$SECONDS
         "$REPO/scripts/docker-unit-test.sh" "$WORK/docker-ci" "$SOURCE" >&2
         code=$?
-        [ $code -le 1 ] || exit 2
+        if [ $code -gt 1 ]; then # 前面的可能跑了好幾個小時，結果還是要印
+            TABLE+="| 官方的 Docker 流程 | $(git log -1 --format=%s)，沒有跑成 | — |"$'\n'
+            finish 2
+        fi
         row "官方的 Docker 流程" "$(git log -1 --format=%s)，$(((SECONDS - start) / 60)) 分鐘" $code
         cp "$WORK/docker-ci/bmcweb.log" "$WORK/docker-ci/bmcweb-${commit:0:10}.log" 2> /dev/null
     done
     git checkout -q --detach "$MASTER"
 fi
 
-echo "| 檢查 | 結果 | 符合 |"
-echo "| --- | --- | --- |"
-printf %s "$TABLE"
-exit $FAILED
+finish "$FAILED"

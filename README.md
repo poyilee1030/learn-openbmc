@@ -28,7 +28,7 @@
 | 15 移植一個新 machine | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。板子是假想的，U-Boot 還是用評估板的，主機的電源沒有接 |
 | 16 追一個 crash | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。bug 是自己放的，另外看了一個 OpenBMC 裡真的 crash |
 | 17 自動化測試 | 完成。每個 PR 在 GitHub Actions 上跑，還沒在別的電腦上跑過。開機檢查用固定的一份 image，只換掉開機計數器，所以看不到 recipe、kernel 和 device tree 的改動。GitHub 的設定沒有改，紅了還是可以合併 |
-| 18 準備一個上游 patch | 還沒開始 |
+| 18 準備一個上游 patch | 準備好了，沒有送出。修正 bmcweb 停掉 `Settings` 就回 500 的 bug，兩個 commit，在 QEMU 的 Romulus 上比過改之前和改之後，沒有在真的板子上試過。`Signed-off-by` 要自己加 |
 
 ## 開一台 BMC
 
@@ -304,3 +304,28 @@ BMC_MACHINE=ast2600-evb scripts/verify-boot.sh qemu-system-arm \
 sudo apt install python3-sh        # Docker 也要先裝好，而且自己的帳號能用
 scripts/docker-unit-test.sh ~/openbmc-lab/docker-ci
 ```
+
+## 準備送給上游的 patch
+
+[`upstream/bmcweb`](upstream/bmcweb) 有兩個 patch，修正 bmcweb 停掉 `Settings` 時整頁回 500 的 bug。**還沒有簽名，也沒有送出去。**看它們今天還能不能送：
+
+```bash
+scripts/accept-step18.sh -q ~/openbmc-lab/step18      # 約一分鐘。拿掉 -q 會跑官方的 Docker 流程，要好幾個小時
+```
+
+自己編一份 bmcweb，在同一台 BMC 上比改之前和改之後。要先照「自己編 image」編過 Romulus：
+
+```bash
+scripts/build-bmcweb.sh ~/openbmc-lab/build ~/openbmc-lab/upstream/bmcweb ~/openbmc-lab/bmcweb-after
+scripts/compare-bmcweb.sh qemu-system-arm ~/openbmc-lab/build/romulus.static.mtd \
+    ~/openbmc-lab/bmcweb-before ~/openbmc-lab/bmcweb-after
+```
+
+不用帳號，看 OpenBMC 的 Gerrit 上誰正在改同一個檔案、reviewer 說過什麼：
+
+```bash
+upstream/gerrit-mirror open bmcweb redfish-core/lib/systems.hpp getStopBootOnFault
+upstream/gerrit-mirror comments bmcweb 80098
+```
+
+要送出去的話，簽名和推上去的步驟在 [docs/step18.html](docs/step18.html) 的 18.7。

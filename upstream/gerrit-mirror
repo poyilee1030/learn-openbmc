@@ -85,6 +85,7 @@ class Mirror:
             missing = {"Status": "status", "Subject": "subject"}
             while commit and missing:
                 parent, _, body = commits[commit]
+                body = body.strip().split("\n\n")[-1]  # 紀錄在最後一段，前面是人寫的話
                 for footer in list(missing):
                     if value := re.search(rf"^{footer}: (.*)$", body, re.M):
                         entry[missing.pop(footer)] = value[1]
@@ -113,7 +114,7 @@ def find_open(folder, repo, file, pattern):
         if mirror.git("rev-parse", f"refs/last/{number}").strip() not in names:
             continue
         touching.append(number)
-        diff = mirror.git("show", "-m", "--first-parent", "--format=", "--unified=0", f"refs/last/{number}", "--", file)
+        diff = mirror.git("show", "--no-color", "--no-ext-diff", "-m", "--first-parent", "--format=", "--unified=0", f"refs/last/{number}", "--", file)
         if any(re.search(pattern, line[1:]) for line in diff.splitlines() if re.match(r"[-+](?!--|\+\+)", line)):
             hits.append(number)
     print(f"其中改到 {file} 的有 {len(touching)} 個，動到「{pattern}」的有 {len(hits)} 個")
@@ -168,7 +169,7 @@ def main():
                 parser.error(f"REGEX 不對：{error}")
             return find_open(args.d.resolve(), args.repo, args.file, args.pattern)
         return show_comments(args.d.resolve(), args.repo, args.numbers)
-    except Problem as problem:
+    except (Problem, OSError) as problem:  # 結束碼 1 是「有人在改」，不能讓別的錯誤也變成 1
         print(problem, file=sys.stderr)
         return 2
 

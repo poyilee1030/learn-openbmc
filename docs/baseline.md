@@ -1816,3 +1816,69 @@ Step 13 和 14 用的是另外三個 image，和計數器無關，沒有重編�
 | 新的 clang-format 只是多了功能 | 中文註解要不要對齊，18 和 23 說的相反：同一行 70 格，照 byte 數是 81。把註解改短，兩個都同意。猜是 18 用 byte 數，沒有讀它的原始碼 |
 | 官方的流程紅了，就是程式有問題 | 有一次是下載 Ubuntu 的 image 時被擋（`429 Too Many Requests`），一條測試都還沒跑。所以 `docker-unit-test.sh` 把這種算成環境的問題，結束碼 2；每個 PR 的檢查也不放它 |
 | 加一支新的驗收腳本，不會影響別的步驟 | `step15.yml` 的 `paths` 寫 `scripts/accept-step*.sh`，所以開了十三台機器。GitHub 同時只給二十台，後面的都要排隊 |
+
+## Step 18：準備一個上游 patch
+
+### 環境
+
+| 項目 | 值 |
+| --- | --- |
+| 日期 | 2026-12-25 |
+| 機器 | GitHub Actions `ubuntu-24.04` runner，4 核心、16 GB 記憶體 |
+| 上游的 `master` | bmcweb `f4630db0`，2026-12-24 |
+| 準備送的 | [`upstream/bmcweb`](../upstream/bmcweb) 的兩個 patch |
+| 比對用的 BMC | 官方的 Romulus image（`851a1c4d56`），bmcweb 換成自己編的 |
+| QEMU | 官方 CI 最新的那一支、Ubuntu 套件的 8.2.2 |
+| 官方的 Docker 流程 | `openbmc-build-scripts` 的 `0fe3d07ff1` |
+
+### 驗收
+
+`scripts/accept-step18.sh`，官方的流程一個 commit 用一台機器：
+
+〔BASEDOCKER〕
+
+- **「格式檢查和單元測試全過」怎麼算：** ROADMAP 沒有寫清楚，是這一步定的。兩個 commit 各自跑一次官方的流程，都要過。
+- **`Signed-off-by` 不算在內。** 它要本人加，驗收會寫 ⏳，不會說過了。
+
+### 單元測試
+
+`system_test`，開 ASan 和 UBSan（[這一次](https://github.com/poyilee1030/learn-openbmc/actions/runs/51728825372)）：
+
+| | 25 個測試 |
+| --- | --- |
+| 只有測試，還沒改條件 | 2 個紅：`PropertyNotFound`、`ServiceNotAvailable` |
+| 改了之後 | 全綠 |
+
+### 在 BMC 上，改之前和改之後
+
+[兩種 QEMU](https://github.com/poyilee1030/learn-openbmc/actions/runs/51731524624) 各一次，`GET /redfish/v1/Systems/system`，結果相同：
+
+| `Settings` | 改之前 | 改之後 |
+| --- | --- | --- |
+| 開著 | 200 | 200，一個字都沒有差 |
+| 停掉 | **500** | **200**，少了 12 個來自 `Settings` 的欄位，別的沒有變 |
+| 再啟動 | 200，和停掉之前一樣 | 同左 |
+| 卡住不回答（`SIGSTOP`） | 500 | 500 |
+
+[Redfish Service Validator](https://github.com/DMTF/Redfish-Service-Validator) 只看這一頁：
+
+| `Settings` | 改之前 | 改之後 |
+| --- | --- | --- |
+| 開著 | 通過 52，失敗 0 | 通過 52，失敗 0 |
+| 停掉 | 失敗 1，整頁讀不到 | 通過 42，失敗 0 |
+
+都是 QEMU，沒有在真的板子上試過。
+
+### 編 bmcweb
+
+用 `externalsrc` 只編這一個 recipe，沿用 Step 6 的快取。兩次分開的執行，編出來的 SHA-256 相同：改之前 `9de1ef22dbee`，改之後 `6ad338181caa`。
+
+### 有沒有別人在改
+
+`upstream/gerrit-mirror open`：GitHub 的鏡像最新到 2026-12-24 19:42 UTC，4161 個改動裡有 392 個還開著，18 個碰到 `systems.hpp`，沒有一個碰到這一段。最近合併的 600 個 commit 都在鏡像裡，所以它沒有漏。
+
+### 踩過的坑
+
+- **第一次比對測到的是舊的那一支。** 執行檔放在 `/tmp/bmcweb`，那是 bmcweb 自己的目錄，`mount --bind` 失敗，服務還是照常啟動。比 `/proc/PID/exe` 的 SHA-256 才發現。
+- **`git am --abort` 也要有名稱和信箱。** 沒有設定 `user.name` 的機器上，套到一半會收不掉。
+- **bmcweb 開著 `-Wlogical-op`，還是抓不到這個 bug。** 用小程式試（GCC 13.3）：單純的變數配兩個巨集才會警告，`ec.value()` 是函式呼叫就不會。clang-tidy 18 的 `misc-redundant-expression` 兩種都沒有說話。
