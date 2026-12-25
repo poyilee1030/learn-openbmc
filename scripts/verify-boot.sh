@@ -77,7 +77,7 @@ install_and_reboot() { # 換上這次編的。讓整台重開機，因為只重�
     id=$(bmc cat /proc/sys/kernel/random/boot_id)
     bmc reboot > /dev/null 2>&1 # 連線會斷，結束碼沒有意義
     try 80 rebooted "$id" && return 0
-    row "重開機" "四分鐘後還沒有到 Ready" 1
+    row "重開機" "一直沒有到 Ready" 1
     return 1
 }
 
