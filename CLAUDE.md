@@ -33,7 +33,7 @@ tools/redfish-trace -v                               # 比對追蹤表。給一�
 scripts/accept-step04.sh qemu-system-arm IMAGE       # Step 4 驗收，約四分鐘
 meson setup build-counter boot-counter && meson test -C build-counter boot-counter   # Step 5 的服務
 scripts/accept-step05.sh                             # Step 5 驗收，約一分鐘。給一個目錄就留著編譯結果，下次約十秒
-python3 tests/test_accept_step05.py                  # 它自己的測試，約五分鐘
+python3 tests/test_accept_step05.py                  # 它自己的測試，約十分鐘
 python3 tests/test_build_image.py                    # Step 6 的編譯腳本，用假的 bitbake，約半分鐘
 python3 tests/test_image_diff.py                     # 比對 image 的工具，要先裝 squashfs-tools
 python3 tests/test_accept_step06.py                  # Step 6 驗收腳本自己的測試，約十秒
@@ -83,6 +83,11 @@ scripts/build-image.sh -B DIR                        # 自己的 machine learn-b
 python3 tests/test_learn_board.py                    # Step 15 的 layer：名稱、範本、device tree，不用 bitbake，不到一秒
 python3 tests/test_accept_step15.py                  # Step 15 驗收腳本自己的測試，約十秒
 scripts/accept-step15.sh -s 15 qemu-system-arm DIR   # 只看 learn-board 自己的，約三分鐘。不給 -s 會把前面每一步的驗收都跑一次，要一個半到兩個小時
+scripts/build-image.sh -g -B DIR                     # -g 多留一份 DIR/learn-board.debug.tar.zst。接著加 -D crash 是有 bug 的那一個
+tools/crash-trace -d DEBUG.tar.zst                   # 開著的 BMC 最後一次當掉在哪一行。也可以給 dump 或 core，-i 開 gdb
+python3 tests/test_crash_trace.py                    # Step 16 的工具，用這台電腦的 g++ 和 gdb，約半分鐘
+python3 tests/test_accept_step16.py                  # Step 16 驗收腳本自己的測試，約半分鐘
+scripts/accept-step16.sh qemu-system-arm DIR         # Step 16 驗收，約七分鐘
 BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒有 -M 的驗收（Step 1、3、4）換一塊板子
 ```
 
@@ -110,6 +115,11 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - 只有 `learn-board` 才有的東西放 `meta-learn-board`，每一行都要加 `:learn-board`。`meta-learn` 裡寫給 `:evb-ast2600` 的它也會套用，因為 `MACHINEOVERRIDES` 裡有那個名稱。
 - 改了 `meta-learn-board/`，要先重跑 `step15-build.yml`，再把 `step15.yml` 裡兩處的執行編號換掉，不然驗收到的是舊的 image。
 - 新的驗收腳本不要寫死 Romulus。QEMU 的 machine 看 `BMC_MACHINE`，機殼的名稱、韌體歸誰管都用問的，做法見 `accept-step04.sh`。
+- 改了 `boot-counter/`，也要重跑 `step16-build.yml`，再換掉 `step16.yml` 裡兩處的執行編號。`image/learn-board-crash.patch` 套不上去的話要重做，`tests/test_accept_step05.py` 會抓。
+- 事件迴圈的 callback 不抓 `this`，除非它約的 timer 和物件一起消失。用 `weak_ptr`，見 `boot-counter/src/counter.cpp`。這種 bug 不一定會當掉，要開 ASan 測。
+- 在 `sdbusplus::Timer` 的 callback 裡再 `start()` 它，新約的會不見：callback 回去之後它會停掉只有一次的 timer。要用 `start(wait, true)` 再自己 `stop()`，見 `boot-counter/src/event_loop.hpp`。
+- BMC 上的 core 約半分鐘內會被收進 `/var/lib/phosphor-debug-collector/dumps/`，`coredumpctl` 說 `missing` 是正常的。看 core 一定要用同一次編的除錯資訊，`tools/crash-trace` 會比 build ID。
+- 同一個 use-after-free，每次停的地方可能不同。驗收看 backtrace 裡有沒有寫錯的那一行，不看停在哪一行。
 - 服務自己當掉又好了，`--failed` 看不出來。看 `systemctl show -p NRestarts 服務`。
 - 自己對 `linux-aspeed` 下 `devtool modify` 時要加 `-O`。`:learn-board` 的 patch 不加的話會放在別的分支，拿到的原始碼裡沒有自己的 device tree。
 - 沒有電源控制的板子，要自己補 `phosphor-wait-power-off@.service`，不然主機開機失敗時，`phosphor-host-state-manager` 會當掉。
@@ -130,7 +140,7 @@ BMC_MACHINE=ast2600-evb scripts/accept-step03.sh qemu-system-arm IMAGE   # 沒�
 - FRU 的欄位不能只有一個字：長度 1 的 ASCII 和「沒有欄位了」是同一個 byte。
 - 要知道「感測器沒有出現」，先等 D-Bus 上是新的 FRU，再多等 30 秒。BMC 還沒看完時，看起來也像沒有。
 - 腳本裡接中文符號不要用 `paste -sd'、'`，它一次只拿一個 byte。
-- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml` 到 `step15-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
+- `.github/workflows/build-image.yml` 一改就會開始編好幾個小時的 image，不要順手改。`step06-build.yml` 到 `step11-build.yml`，還有 `step13-build.yml` 到 `step16-build.yml`，在 `main` 以外的分支上也是，在 `main` 上只能手動觸發。
 - 改 bmcweb 的 patch：在 `scripts/test-bmcweb.sh` 的目錄裡改，再跑一次測試，它不會蓋掉你改的。過了就 `git commit --amend`，用 `git format-patch -1` 換掉 `meta-learn` 裡的那一份。要留著 `Upstream-Status:` 那一行。
 - Redfish 自訂的欄位放在 `Oem.poyilee1030_github_io`，不碰 `Oem.OpenBmc`。名稱、`@odata.type`、JSON schema 和 CSDL 要一起改，`tests/test_meta_learn.py` 會比。
 - bmcweb 的 callback 一律把 `asyncResp` 複製進去（`std::bind_front` 或 `[asyncResp]`），不能寫 `[&asyncResp]`：編得過，沒有警告，D-Bus 回答時才當掉。

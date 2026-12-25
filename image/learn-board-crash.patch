@@ -1,0 +1,53 @@
+把 Step 16 修好的 bug 放回去：等著再存檔的那個物件用 unique_ptr 管，callback 抓的是 this。
+Reset 存成之後物件就刪掉了，十秒後時間到，callback 照樣跑，用到的是已經還回去的記憶體。
+scripts/build-image.sh -B -D crash 會用到，見 docs/step16.html。
+
+diff --git a/src/counter.cpp b/src/counter.cpp
+--- a/src/counter.cpp
++++ b/src/counter.cpp
+@@ -14,22 +14,14 @@ namespace bootcounter
+ 
+ // 次數沒有存成時，過一陣子再試，直到存成為止。
+ // Counter 不需要它了就會丟掉它，那時可能還有一次在等
+-class Counter::Retry : public std::enable_shared_from_this<Retry>
++class Counter::Retry
+ {
+   public:
+     explicit Retry(Counter& owner) : counter(owner) {}
+ 
+     void schedule()
+     {
+-        // 輪到它的時候，這個物件可能已經不在了，所以不能抓 this。
+-        // weak_ptr 不會留住物件，但問得到它還在不在。還在的話，
+-        // lock() 給的 self 會留住它，做完 run() 才放手
+-        counter.later(wait, [weak = weak_from_this()] {
+-            if (const auto self = weak.lock())
+-            {
+-                self->run();
+-            }
+-        });
++        counter.later(wait, [this] { run(); });
+     }
+ 
+   private:
+@@ -79,7 +71,7 @@ Counter::Counter(StateFile stateFile, const std::string& bootId,
+     catch (const std::system_error& error)
+     {
+         std::cerr << "次數沒有存成，過一陣子再試：" << error.what() << '\n';
+-        retry = std::make_shared<Retry>(*this);
++        retry = std::make_unique<Retry>(*this);
+         retry->schedule();
+     }
+ }
+diff --git a/src/counter.hpp b/src/counter.hpp
+--- a/src/counter.hpp
++++ b/src/counter.hpp
+@@ -51,7 +51,7 @@ class Counter
+     State state;
+     bool damaged = false;         // 看不懂的舊檔案還在原來的位置
+     Later later;
+-    std::shared_ptr<Retry> retry; // 次數還沒存成時才有
++    std::unique_ptr<Retry> retry; // 次數還沒存成時才有
+ };
+ 
+ } // namespace bootcounter

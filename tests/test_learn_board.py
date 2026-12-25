@@ -142,8 +142,9 @@ class Variants(unittest.TestCase):
         patch, = (KERNEL / "linux-aspeed").glob("*.patch")
         (path, text), = added_files(patch).items()
         there = 'compatible = "poyilee1030,learn-lm75";'
+        # crash 改的是開機計數器，由 tests/test_accept_step05.py 檢查
         self.assertEqual({p.name for p in (ROOT / "image").glob("learn-board-*.patch")},
-                         {f"learn-board-{name}.patch" for name in self.WANTED})
+                         {f"learn-board-{name}.patch" for name in (*self.WANTED, "crash")})
         for name, wanted in self.WANTED.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
                 dts = Path(directory) / path

@@ -7,18 +7,24 @@
 // 結束碼：1 = 讀不到檔案，或連不上 D-Bus；2 = 用法不對。正常時不會自己結束
 
 #include "counter.hpp"
+#include "event_loop.hpp"
+
+#include <systemd/sd-event.h>
 
 #include <io/github/poyilee1030/BootCounter/error.hpp>
 #include <io/github/poyilee1030/BootCounter/server.hpp>
 #include <sdbusplus/bus.hpp>
 #include <sdbusplus/server.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -51,7 +57,7 @@ class Service : public Generated
         catch (const std::exception& error)
         {
             // 只有 YAML 列出的錯誤會變成 D-Bus 的錯誤回給對方。
-            // 別的例外會一路傳到 process_loop()，整個服務就結束了
+            // 別的例外會一路傳到 main()，整個服務就結束了
             using sdbusplus::error::io::github::poyilee1030::boot_counter::
                 SaveFailed;
             std::cerr << "Reset 沒有存成：" << error.what() << '\n';
@@ -88,10 +94,13 @@ int main(int argc, char* argv[])
 
     try
     {
+        bootcounter::EventLoop loop;
         bootcounter::Counter counter(
             bootcounter::StateFile(argv[1]),
-            readBootId(
-                argc == 3 ? argv[2] : "/proc/sys/kernel/random/boot_id"));
+            readBootId(argc == 3 ? argv[2] : "/proc/sys/kernel/random/boot_id"),
+            [&loop](std::chrono::seconds wait, std::function<void()> todo) {
+                loop.later(wait, std::move(todo));
+            });
 
         // 連到哪一條 bus 看環境：登入的使用者是 session bus，
         // 系統服務是 system bus。DBUS_STARTER_BUS_TYPE 可以指定
@@ -102,7 +111,14 @@ int main(int argc, char* argv[])
 
         // 名稱最後才登記。別人看到這個名稱時，物件和次數都已經準備好了
         bus.request_name(Service::default_service);
-        bus.process_loop();
+        bus.attach_event(loop.get(), SD_EVENT_PRIORITY_NORMAL);
+        while (true)
+        {
+            loop.once();
+            // sdbusplus 把 method 丟出的例外先留著，叫這個才會丟出來。
+            // 和 D-Bus 斷線了，也是它會說
+            bus.process_discard();
+        }
     }
     catch (const std::exception& error)
     {

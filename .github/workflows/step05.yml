@@ -9,6 +9,7 @@ on:
       - .github/workflows/step05.yml
       - .clang-format
       - boot-counter/**
+      - image/learn-board-crash.patch
       - scripts/accept-step05.sh
       - tests/test_accept_step05.py
 

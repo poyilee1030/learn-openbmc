@@ -244,6 +244,40 @@ save_order() { # 用 strace 看真正發生的順序：寫暫存檔、fsync、�
     row "存檔的順序" "${order:-沒有看到}" $code
 }
 
+saved_later() { # 沒存成的，十秒後會再試一次。要真的等，所以兩種情況同時開始
+    local one=$DIR/later work=$DIR/cancelled first a code i
+    mkdir -p "$one/count.tmp" "$work/count.tmp"
+    # 一支什麼都不做，等它自己補存。後來的那支會把 D-Bus 上的名稱搶過去，不過這裡只看它的次數檔
+    start "$one/count" boot-a
+    first=$SERVER
+    # 另一支在等的時候呼叫 Reset，而且存成了。約好的時間到了，不能當掉，也不能把舊的次數寫回去（Step 16）
+    echo boot-b > "$DIR/boot_id"
+    "$BIN" "$work/count" "$DIR/boot_id" 2> "$DIR/stderr2" & # 第一支還在寫 stderr
+    SERVER=$!
+    for ((i = 0; i < 100; i++)); do [ "$(bus status $NAME 2> /dev/null | sed -n 's/^PID=//p')" = $SERVER ] && break; sleep 0.1; done
+    rmdir "$one/count.tmp" "$work/count.tmp"
+    reset > /dev/null
+    code=$?
+    for ((i = 0; i < 130; i++)); do
+        kill -0 $SERVER 2> /dev/null || break
+        sleep 0.1
+    done
+    a=$(cat "$one/count" 2>&1)
+    [ "$a" = "1 boot-a" ]
+    row "無法寫入，之後又可以了" "自己補存，次數檔是 ${a% *}" $?
+    a=$(count)
+    if ! kill -0 $SERVER 2> /dev/null; then
+        cat "$DIR/stderr2" >&2
+        row "等著再存的時候呼叫 Reset" "服務在第 $((i / 10)) 秒結束了" 1
+    else
+        [ $code -eq 0 ] && [ "$a" = "t 0" ] && [ "$(cat "$work/count")" = "0 boot-b" ]
+        row "等著再存的時候呼叫 Reset" "十三秒後服務還在，Count 是 ${a#t }，次數檔也是" $?
+    fi
+    kill -9 "$first" 2> /dev/null
+    wait "$first" 2> /dev/null
+    stop
+}
+
 if [ "${1:-}" = --on-the-bus ]; then
     DIR=$2
     # 沒有這行，不是在桌面登入的環境會連到 system bus。
@@ -257,6 +291,7 @@ if [ "${1:-}" = --on-the-bus ]; then
     failed_fsync
     BIN=$4/boot-counter
     on_the_bus "ASan 和 UBSan："
+    saved_later
     exit 0
 fi
 
@@ -307,7 +342,8 @@ build() { # build <子目錄> <meson setup 的選項...>，編譯的輸出印在
 
 unit_tests() { # unit_tests <列的名稱> <子目錄>
     local code passed
-    "$BUILD/$2/boot-counter-test" > "$DIR/log" 2>&1
+    # 測試自己會清掉暫存目錄，但當掉的話來不及，所以放在 $DIR 裡，一起清
+    TMPDIR=$DIR "$BUILD/$2/boot-counter-test" > "$DIR/log" 2>&1 && "$BUILD/$2/event-loop-test" >> "$DIR/log" 2>&1
     code=$?
     passed=$(grep -c '^\[ *OK \]' "$DIR/log")
     [ $code -eq 0 ] && [ "$passed" -gt 0 ]

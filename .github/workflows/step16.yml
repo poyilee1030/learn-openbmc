@@ -1,0 +1,77 @@
+name: Step 16
+
+# 工具和腳本自己的檢查，約一分鐘；驗收用 Step 16 build 編好的 image 開機，讓開機計數器真的當掉，約十分鐘。
+# 這裡不編 image。只在手動觸發，或相關檔案改動時才跑。在 main 上只有手動觸發才開機。
+# bug 放回去之後，計數器的測試會不會紅，由 step05.yml 檢查。
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 有 learn-board-crash 的那一次執行，網址最後的數字
+        default: "51689041467"
+  push:
+    paths:
+      - .github/workflows/step16.yml
+      # 改了 boot-counter，要先跑 Step 16 build，再把兩處的編號換掉。不然驗收到的還是舊的 image
+      - boot-counter/**
+      - image/learn-board-crash.patch
+      - tools/crash-trace
+      - scripts/boot-bmc.sh
+      - scripts/accept-step16.sh
+      - tests/test_crash_trace.py
+      - tests/test_accept_step16.py
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/accept-step16.sh
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ gdb gdb-multiarch zstd sshpass > /dev/null
+      - run: python3 tests/test_crash_trace.py
+      - run: python3 tests/test_accept_step16.py
+
+  accept:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # 要拿別次執行的 artifact
+    strategy:
+      fail-fast: false
+      matrix:
+        qemu: [jenkins, ubuntu]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass qemu-system-arm libfdt1 gdb-multiarch zstd > /dev/null
+          wget -nv https://jenkins.openbmc.org/job/latest-qemu-x86/lastSuccessfulBuild/artifact/qemu/build/qemu-system-arm
+          chmod u+x qemu-system-arm
+      - uses: actions/download-artifact@v4
+        with:
+          name: learn-board
+          # 過期之後到 Step 16 build 再編一次，手動觸發時填那次的編號
+          run-id: ${{ inputs.run || '51689041467' }}
+          github-token: ${{ github.token }}
+          path: images
+      - name: Accept
+        run: |
+          if [ "${{ matrix.qemu }}" = jenkins ]; then Q=./qemu-system-arm; else Q=/usr/bin/qemu-system-arm; fi
+          set -o pipefail
+          scripts/accept-step16.sh "$Q" images | tee -a "$GITHUB_STEP_SUMMARY"

@@ -66,11 +66,16 @@ DTS=arch/arm/boot/dts/aspeed/aspeed-
 [ "$machine" = learn-board ] && DTS+=bmc-learn-board.dts || DTS+=ast2600-evb.dts
 out=tmp/deploy/images/$machine
 mkdir -p $out
-inputs=$(cat ../../version workspace/sources/*/main.cpp workspace/sources/*/$DTS 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
+inputs=$(cat ../../version workspace/sources/*/main.cpp workspace/sources/*/src/counter.cpp workspace/sources/*/$DTS 2> /dev/null; grep -o '/[^ "]*/meta-learn' conf/bblayers.conf)
 # 和真的一樣：材料沒變就什麼都不做，不會去看上次的 image 還在不在
 if [ "$FAKE_BITBAKE" = ok ] && [ "$inputs" != "$(cat tmp/stamp 2> /dev/null)" ]; then
     echo "$inputs" > $out/obmc-phosphor-image-$machine.static.mtd
     echo "$inputs" > tmp/stamp
+fi
+# 附除錯資訊的那一份，有要求才有。真的 bitbake 也是放一個連結，名稱固定
+if [ "$FAKE_BITBAKE" = ok ] && grep -q '^IMAGE_GEN_DEBUGFS = "1"$' conf/auto.conf; then
+    echo "symbols of $inputs" > $out/real
+    [ "$FAKE_SYMBOLS" = none ] || ln -sf real $out/obmc-phosphor-image-$machine-dbg.tar.zst
 fi
 exit 0
 """
@@ -98,6 +103,8 @@ case $1 in
                 git apply --include='*.dts' "$OLDPWD"/../../meta-learn-openbmc/meta-learn-board/recipes-kernel/linux/linux-aspeed/*.patch || exit 1
             printf '\n&i2c8 {\n\tstatus = "okay";\n\n\tlm75@4d {\n\t\tcompatible = "national,lm75";\n%s' \
                 $'\t\treg = <0x4d>;\n\t};\n};\n\n&i2c9 {\n' > arch/arm/boot/dts/aspeed/aspeed-ast2600-evb.dts
+        elif [ "$2" = boot-counter ]; then
+            cp -r "$FAKE_COUNTER" src
         else
             printf 'one\ntwo\nthree\n' > main.cpp
         fi ;;
@@ -163,7 +170,7 @@ class BuildImage(unittest.TestCase):
         (self.upstream / "version").write_text("newer\n")
         git(self.upstream, "commit", "-qam", "newer")
         self.work = self.dir / "work"
-        self.env = dict(os.environ, FAKE_DIR=str(self.dir), FAKE_BITBAKE="ok",
+        self.env = dict(os.environ, FAKE_DIR=str(self.dir), FAKE_COUNTER=str(ROOT / "boot-counter/src"), FAKE_BITBAKE="ok",
                         OPENBMC_URL=f"file://{self.upstream}")  # 只給路徑的話，git 會不理 --depth
         self.env.pop("ZSH_NAME", None)
 
@@ -493,9 +500,45 @@ class BuildImage(unittest.TestCase):
     def test_board_device_tree_that_is_not_there(self):
         # 兩塊板子可以選的不一樣，要說對的那一份
         self.assertEqual(self.run_script("-B", "-D", "learn-lm75", self.work), 2)
-        self.assertIn("可以選的有：lm75 no-lm75 tmp105\n", self.err)
+        self.assertIn("可以選的有：crash lm75 no-lm75 tmp105\n", self.err)
         self.assertEqual(self.run_script("-D", "lm75", self.work), 2)
         self.assertIn("可以選的有：learn-lm75 no-lm75 tmp105\n", self.err)
+
+    def test_board_with_the_crash(self):
+        # 改的是開機計數器，不是 kernel。編完一樣要收掉
+        self.assertEqual(self.run_script("-B", "-D", "crash", self.work), 0, self.err)
+        image = (self.work / "learn-board-crash.static.mtd").read_text()
+        self.assertIn("[this] { run(); }", image)
+        self.assertNotIn("weak_from_this", image)
+        self.assertEqual(self.log("devtool.args").splitlines(), ["modify -O boot-counter", "reset -r boot-counter"])
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        self.assertNotIn("run();", (self.work / "learn-board.static.mtd").read_text())
+        self.assertEqual(self.run_script("-D", "crash", self.work), 2)  # 只有自己的板子有
+
+    def test_debug_information(self):
+        # 執行檔和除錯資訊要是同一次編的。-g 可以和別的一起用，放哪裡都可以
+        for args, name in ((["-g", "-B"], "learn-board"), (["-B", "-g", "-D", "crash"], "learn-board-crash"), (["-g"], "romulus")):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_script(*args, self.work), 0, self.err)
+                image = (self.work / f"{name}.static.mtd").read_text()
+                symbols = self.work / f"{name}.debug.tar.zst"
+                self.assertEqual(symbols.read_text(), f"symbols of {image}")
+                self.assertFalse(symbols.is_symlink())
+                self.assertIn(str(symbols), self.field("除錯資訊"))
+                self.assertIn('IMAGE_CLASSES += "image-combined-dbg"', self.log("auto.conf"))
+
+    def test_image_without_its_debug_information_is_not_kept(self):
+        self.assertEqual(self.run_script("-g", "-B", self.work, FAKE_SYMBOLS="none"), 1)
+        self.assertIn("除錯資訊", self.err)
+        self.assertEqual([path.name for path in self.work.glob("learn-board.*") if path.suffix != ".log"], [])
+
+    def test_debug_information_of_an_older_image_does_not_stay(self):
+        # 留著的話，gdb 會拿舊的行號來對新的執行檔
+        self.assertEqual(self.run_script("-g", "-B", self.work), 0, self.err)
+        self.assertEqual(self.run_script("-B", self.work), 0, self.err)
+        self.assertFalse((self.work / "learn-board.debug.tar.zst").exists())
+        self.assertNotIn("DEBUGFS", self.log("auto.conf"))
+        self.assertNotIn("除錯資訊", self.out)
 
     def test_devtool_fails(self):
         self.assertEqual(self.run_script("-H", self.work, FAKE_MODIFY="fail"), 1)

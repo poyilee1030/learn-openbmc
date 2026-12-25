@@ -26,7 +26,8 @@
 | 13 改 device tree | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。改的是別人的評估板，自己的板子在 Step 15 |
 | 14 I2C 溫度感測器驅動 | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。晶片是 QEMU 模擬的，沒有在真的 LM75 上試過 |
 | 15 移植一個新 machine | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。板子是假想的，U-Boot 還是用評估板的，主機的電源沒有接 |
-| 16 到 18 | 還沒開始 |
+| 16 追一個 crash | 完成。在 GitHub Actions 上編譯，用兩種 QEMU 驗收，還沒在別的電腦上跑過。bug 是自己放的，另外看了一個 OpenBMC 裡真的 crash |
+| 17 到 18 | 還沒開始 |
 
 ## 開一台 BMC
 
@@ -258,3 +259,20 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build   # 是不是
 ```
 
 不用腳本、照 OpenBMC 的老方法編，寫在 [`meta-learn-board/README.md`](meta-learn-board/README.md)。真的板子還要做哪些事，見[移植筆記](docs/porting.md)。
+
+## 找出當掉的是哪一行
+
+BMC 上的程式當掉時，會留下 core dump。`-g` 在編 image 時另外留一份除錯資訊，`crash-trace` 從開著的 BMC 拿回最後一次當掉的，核對是同一次編的，再請 gdb 指出檔案和行號。`-D crash` 是故意有 bug 的那一個，拿來練習。不想自己編，就從 [Actions 的 Step 16 build](https://github.com/poyilee1030/learn-openbmc/actions/workflows/step16-build.yml) 下載 `learn-board`：
+
+```bash
+sudo apt install qemu-system-arm sshpass gdb-multiarch zstd
+scripts/build-image.sh -g -B ~/openbmc-lab/build
+scripts/build-image.sh -g -B -D crash ~/openbmc-lab/build
+scripts/accept-step16.sh qemu-system-arm ~/openbmc-lab/build     # 讓它真的當掉，看指到的對不對，約七分鐘
+```
+
+BMC 開著的時候，任何一支程式當掉都可以看：
+
+```bash
+tools/crash-trace -d ~/openbmc-lab/build/learn-board.debug.tar.zst        # 加 -i 會開一個設定好的 gdb
+```

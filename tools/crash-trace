@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""從 BMC 的 core dump 找出程式當在哪一個檔案、哪一行。
+
+    tools/crash-trace -d learn-board.debug.tar.zst            從開著的 BMC 拿最後一次當掉的
+    tools/crash-trace -d learn-board.debug.tar.zst DUMP       看手上的。可以是 obmcdump_*.tar.xz，或裡面的 core
+    tools/crash-trace -i -d learn-board.debug.tar.zst DUMP    不印結果，開一個設定好的 gdb
+
+-d 是 scripts/build-image.sh -g 留下的除錯資訊，第一次會解開在旁邊，約需要 1 GB。解開的目錄也可以直接給。
+它要和 BMC 上的 image 是同一次編的。不是的話，gdb 照樣印得出檔名和行號，只是不對，所以會先比 build ID。
+AST2600 的 kernel 設定不把 build ID 放進 core，所以從 BMC 拿的時候，改看 BMC 上的執行檔。看手上的 dump 時沒辦法核對，會說一聲。
+從 BMC 拿的 dump 會留一份在 -d 的旁邊。剛當掉的話 BMC 還在收，約要半分鐘，最多等 -w 秒，預設 90。
+
+要先裝 gdb-multiarch、zstd，從 BMC 拿的話還有 sshpass。環境變數 GDB 可以換一個 gdb，BMC_PASSWORD 是 root 的密碼。
+
+結束碼：0 = 找到了，1 = 有 core，但看不出是自己的程式的哪一行，2 = 用法或環境有問題，或沒有 core
+"""
+import argparse
+import itertools
+import json
+import lzma
+import os
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+# 當掉時，systemd-coredump 先把 core 放在 CORES。phosphor-debug-collector 看到了，就把它搬進 DUMPS 底下的一份 dump
+CORES = "/var/lib/systemd/coredump"
+DUMPS = "/var/lib/phosphor-debug-collector/dumps"
+
+# core 是一個 ELF 檔案。NOTE 那幾段記著當掉時的狀況，編號來自 elf.h
+PT_LOAD, PT_NOTE = 1, 4
+NT_PRSTATUS, NT_AUXV, NT_GNU_BUILD_ID = 1, 6, 3
+NT_FILE, NT_SIGINFO = 0x46494C45, 0x53494749
+AT_ENTRY = 9  # 程式從哪個位址開始跑
+
+
+class Problem(Exception):
+    """做不下去的原因，直接印給人看"""
+
+
+class Elf:
+    """只讀得到 crash-trace 用到的部分。BMC 是 32 位元，電腦是 64 位元，兩種都看得懂"""
+
+    def __init__(self, read):
+        # read(位置, 長度)：執行檔從檔案讀，core 裡的執行檔從當時的記憶體讀
+        self.read = read
+        head = read(0, 64)
+        if head[:4] != b"\x7fELF" or head[5] != 1:
+            raise Problem("不是 ELF 檔案")
+        self.wide = head[4] == 2
+        self.word = "Q" if self.wide else "I"
+        offset, = struct.unpack_from("<Q" if self.wide else "<I", head, 32 if self.wide else 28)
+        size, count = struct.unpack_from("<HH", head, 54 if self.wide else 42)
+        self.segments = []
+        for number in range(count):
+            entry = read(offset + number * size, size)
+            if self.wide:
+                kind, _, where, address, _, length = struct.unpack_from("<IIQQQQ", entry)
+            else:
+                kind, where, address, _, length = struct.unpack_from("<IIIII", entry)
+            self.segments.append((kind, where, address, length))
+
+    def notes(self, start=None):
+        """每一則 (編號, 內容)。start 是在記憶體裡的起點，沒給就是在檔案裡"""
+        for kind, where, address, length in self.segments:
+            if kind != PT_NOTE:
+                continue
+            data = self.read(where if start is None else start + address, length)
+            at = 0
+            while at + 12 <= len(data):
+                name, size, number = struct.unpack_from("<III", data, at)
+                body = at + 12 + (name + 3 & ~3)  # 名稱和內容都補到 4 的倍數
+                yield number, data[body:body + size]
+                at = body + (size + 3 & ~3)
+
+    def build_id(self, start=None):
+        return next((data.hex() for number, data in self.notes(start) if number == NT_GNU_BUILD_ID), None)
+
+
+class Core:
+    def __init__(self, path):
+        self.file = open(path, "rb")
+        self.elf = Elf(self.at)
+        notes = {}
+        for number, data in self.elf.notes():
+            notes.setdefault(number, data)  # 每個 thread 都有一則，第一個是當掉的
+        if NT_FILE not in notes or NT_AUXV not in notes:
+            raise Problem("不是 core，或內容不完整")
+        word = struct.calcsize(self.elf.word)
+        # 當時每個檔案對應到記憶體的哪一段：先是個數和一頁多大，再來是（起點、終點、檔案的第幾頁），最後是名稱
+        table = notes[NT_FILE]
+        count, _ = struct.unpack_from(f"<2{self.elf.word}", table)
+        names = table[(2 + 3 * count) * word:].split(b"\0")
+        maps = [(*struct.unpack_from(f"<3{self.elf.word}", table, (2 + 3 * n) * word), names[n].decode(errors="replace"))
+                for n in range(count)]
+        entry = next((value for key, value in struct.iter_unpack(f"<2{self.elf.word}", notes[NT_AUXV]) if key == AT_ENTRY), 0)
+        self.program = next((name for start, end, _, name in maps if start <= entry < end), None)
+        if self.program is None:
+            raise Problem("看不出是哪一支程式的 core")
+        start = min(start for start, _, _, name in maps if name == self.program)
+        self.program = "/" + self.program.lstrip("/")
+        try:
+            # kernel 可以把每個執行檔的第一頁也放進 core，build ID 就在裡面。
+            # 有沒有放看 CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS，OpenBMC 的 AST2600 是關的
+            self.build_id = Elf(lambda where, size: self.memory(start + where, size)).build_id(0)
+        except Problem:
+            self.build_id = None
+        self.signal, = struct.unpack_from("<h", notes[NT_PRSTATUS], 12)
+        info = notes.get(NT_SIGINFO)
+        self.address = struct.unpack_from(f"<{self.elf.word}", info, 16 if self.elf.wide else 12)[0] if info else None
+
+    def at(self, where, size):
+        self.file.seek(where)
+        data = self.file.read(size)
+        if len(data) < size:
+            raise Problem("檔案不完整")
+        return data
+
+    def memory(self, address, size):
+        for kind, where, start, length in self.elf.segments:
+            if kind == PT_LOAD and start <= address and address + size <= start + length:
+                return self.at(where + address - start, size)
+        raise Problem("那一段記憶體不在 core 裡")
+
+
+def run(*args, **options):
+    try:
+        return subprocess.run(args, check=True, **options)
+    except FileNotFoundError:
+        raise Problem(f"找不到 {args[0]}，要裝哪些套件見 tools/crash-trace -h") from None
+    except subprocess.CalledProcessError as error:
+        raise Problem(f"{args[0]} 失敗了，結束碼 {error.returncode}") from None
+
+
+def build_id_of(program):
+    """執行檔的 build ID，program 是整個檔案的內容"""
+    try:
+        return Elf(lambda where, size: program[where:where + size]).build_id()
+    except (Problem, struct.error):
+        return None
+
+
+def debug_directory(path):
+    if path.is_dir():
+        return path.resolve()
+    if not path.is_file() or not path.name.endswith(".tar.zst"):
+        raise Problem(f"-d 要給 .debug.tar.zst，或解開的目錄：{path}")
+    where = path.resolve().with_name(path.name.removesuffix(".tar.zst"))
+    # 記下是從哪一份解開的。只看新舊的話，換成一份比較早編的就不會重解
+    stamp, state = ".crash-trace", f"{path.stat().st_size} {path.stat().st_mtime_ns}"
+    if (where / stamp).is_file() and (where / stamp).read_text() == state:
+        return where
+    print(f"第一次用，解開到 {where}", file=sys.stderr)
+    shutil.rmtree(where, ignore_errors=True)
+    part = where.with_name(where.name + ".part")  # 解到一半的不能被當成好的
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir()
+    # /dev 底下是裝置，不是 root 建不出來，gdb 也用不到
+    run("tar", "--zstd", "-xf", str(path), "-C", str(part), "--exclude=./dev", "--no-same-permissions")
+    (part / stamp).write_text(state)
+    part.rename(where)
+    return where
+
+
+def bmc(command):
+    """在 BMC 上執行，回傳它印的。指令自己失敗不算錯，看印了什麼就知道"""
+    # 選項的理由見 scripts/boot-bmc.sh
+    args = ["sshpass", "-p", os.environ.get("BMC_PASSWORD", "0penBmc"), "ssh", "-F", "/dev/null", "-p", "2222",
+            "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+            "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=20", "root@127.0.0.1", f"{command}; exit 0"]
+    try:
+        done = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=100)
+    except subprocess.TimeoutExpired:
+        raise Problem("BMC 接了連線，卻一直沒有回答") from None
+    except FileNotFoundError:
+        raise Problem("找不到 sshpass，Ubuntu 用 sudo apt install openssh-client sshpass") from None
+    if done.returncode == 5:  # sshpass 的意思是密碼不對，它自己不會說
+        raise Problem("BMC 的密碼不對，用環境變數 BMC_PASSWORD 給")
+    if done.returncode != 0:
+        raise Problem(f"連不上 BMC：{done.stderr.decode(errors='replace').strip()}")
+    return done.stdout
+
+
+def core_in(path):
+    """dump 裡的 core 叫什麼。沒有是空字串，壞掉或還沒寫完是 None"""
+    try:
+        with tarfile.open(path) as tar:
+            return next((name for name in tar.getnames() if Path(name).name.startswith("core.")), "")
+    except (tarfile.TarError, EOFError, OSError, lzma.LZMAError):
+        return None
+
+
+def last_crash(keep, wait):
+    """從 BMC 拿最後一次當掉的，留在 keep"""
+    until = time.monotonic() + wait
+    # 還在收的話，journal 裡最後一筆是上一次的
+    while bmc("systemctl list-units --plain --no-legend 'systemd-coredump@*'").strip() and time.monotonic() < until:
+        time.sleep(1)
+    # systemd-coredump 每收到一個，就在 journal 記下檔名，用這個編號找得到（coredumpctl 也是這樣做的）。重開機之後就沒有了
+    said = bmc("journalctl -q -n 1 -o json --output-fields=COREDUMP_FILENAME,COREDUMP_EXE MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1").strip()
+    entry = json.loads(said) if said else {}
+    wanted = Path(entry.get("COREDUMP_FILENAME", "")).name
+    if entry and not wanted:
+        # 最常見的原因是放不下：core 會先不壓縮寫進 flash，那裡只有二十幾 MB
+        why = bmc("journalctl -q -o cat -t systemd-coredump | grep 'Cannot store' | tail -n 1").decode(errors="replace").strip()
+        raise Problem(f"最後當掉的是 {entry.get('COREDUMP_EXE', '不知道哪一支')}，但 BMC 沒有存到它的 core" + (f"：{why}" if why else ""))
+    if not wanted:
+        until = 0
+    seen = set()
+    while True:
+        for path in bmc(f"ls -t {DUMPS}/*/obmcdump_* 2> /dev/null").decode().split():
+            if path in seen:
+                continue
+            # 先用別的名稱：不是要找的那一份就刪掉，以前留下來的不能動
+            part = keep / (Path(path).name + ".part")
+            part.write_bytes(bmc(f"cat {shlex.quote(path)}"))
+            name = core_in(part)
+            if name and (not wanted or Path(name).name == wanted):
+                return part.rename(keep / Path(path).name)
+            part.unlink()
+            if name is not None:
+                seen.add(path)
+        if time.monotonic() >= until:
+            break
+        time.sleep(3)
+    if not wanted:
+        raise Problem("BMC 上沒有 core。只有當掉才會留下，正常結束的不會。剛剛才當掉的話，等十幾秒再試一次")
+    # dump 有大小限制，core 太大的話放不進去，會留在原來的地方
+    data = bmc(f"cat {CORES}/{shlex.quote(wanted)} 2> /dev/null")
+    if not data:
+        raise Problem(f"等了 {wait} 秒，BMC 還沒收好 {wanted}，過一會再試")
+    (keep / wanted).write_bytes(data)
+    return keep / wanted
+
+
+def plain_core(path, directory):
+    """拿出 core，解開 zstd。回傳能直接給 gdb 的檔案"""
+    if not path.is_file():
+        raise Problem(f"找不到 {path}")
+    if tarfile.is_tarfile(path):
+        name = core_in(path)
+        if not name:
+            raise Problem(f"{path} 裡沒有 core" if name == "" else f"{path} 不完整")
+        inside = directory / "inside"
+        with tarfile.open(path) as tar, open(inside, "wb") as out:
+            shutil.copyfileobj(tar.extractfile(name), out)
+        path = inside
+    with open(path, "rb") as file:
+        packed = file.read(4) == b"\x28\xb5\x2f\xfd"  # zstd 的檔頭
+    if packed:
+        run("zstd", "-q", "-d", str(path), "-o", str(directory / "core"))
+        path = directory / "core"
+    return path
+
+
+# 在 gdb 裡執行的那一段。自己的程式：在執行檔裡，不在函式庫裡，而且不是從系統的標頭檔展開進來的
+FRAMES = """
+import gdb, json
+def ours(symtab):
+    # 自己的標頭檔也可能放在 include/，所以只排除系統的
+    return symtab is not None and not any(part in symtab.fullname() for part in ("/usr/include/", "/usr/lib/"))
+frame, rows, unwound, stopped, top = gdb.newest_frame(), [], False, False, None
+while frame is not None:
+    stopped = stopped or frame.name() == "__cxa_call_terminate"
+    sal, near = frame.find_sal(), False
+    if gdb.solib_name(frame.pc()) is None and frame.function() is not None:
+        # 最佳化之後，自己的函式可能剛好停在標準函式庫的程式碼上。往前找最近的一行自己的
+        block = frame.block()
+        while block.function is None:
+            block = block.superblock
+        pc = frame.pc() - 1
+        standard = frame.type() == gdb.INLINE_FRAME or (frame.name() or "").startswith("std::")
+        while not ours(sal.symtab) and not standard and block.start <= pc:
+            sal, near = gdb.find_pc_line(pc), True
+            pc = min(pc, sal.pc or pc) - 1
+        if ours(sal.symtab):
+            rows.append([sal.symtab.filename, sal.symtab.fullname(), sal.line, frame.name() or "?", near])
+    if frame.name() and frame.name().startswith("_Unwind_"):
+        unwound = True
+    elif unwound and top is None:
+        top = int(frame.read_register("sp"))
+    try:
+        frame = frame.older()
+    except gdb.error:
+        break
+print("FRAMES " + json.dumps(rows))
+
+# 例外往外傳時收掉的那幾層，它們的回傳位址可能還留在 stack 上，從用到的最低處往上找。
+# 早就結束的函式也會留下位址，所以只是線索
+left, word = [], gdb.lookup_type("long").sizeof
+low = int(gdb.newest_frame().read_register("sp")) - 0x2000
+for at in range(low, top or low, word) if stopped else ():
+    try:
+        pc = int.from_bytes(bytes(gdb.selected_inferior().read_memory(at, word)), "little") - 1
+        block = gdb.block_for_pc(pc) if pc > 0 and gdb.solib_name(pc) is None else None
+    except (gdb.error, OverflowError):
+        continue
+    while block is not None and block.function is None:
+        block = block.superblock
+    sal = gdb.find_pc_line(pc) if block is not None else None
+    if sal is not None and ours(sal.symtab) and [sal.symtab.fullname(), sal.line] not in [live[1:3] for live in rows]:
+        row = [sal.symtab.filename, sal.symtab.fullname(), sal.line, block.function.print_name, False]
+        if row in left:
+            left.remove(row)
+        left.append(row)
+print("LEFT " + json.dumps(left))
+"""
+
+
+def gdb_command(root, program, core):
+    gdb = os.environ.get("GDB", "gdb-multiarch")
+    if shutil.which(gdb) is None:
+        raise Problem(f"找不到 {gdb}，Ubuntu 用 sudo apt install gdb-multiarch")
+    return [gdb, "-nx", "-q",
+            # 函式庫也從 BMC 的那一份拿，不要拿這台電腦的
+            "-iex", f"set sysroot {root}",
+            # 編的時候把原始碼的位置改寫成 /usr/src/debug，這裡再指到真的在哪裡
+            "-iex", f"set substitute-path /usr/src/debug {root}/usr/src/debug",
+            "-iex", "set debuginfod enabled off", "-iex", "set width 0", "-iex", "set print thread-events off",
+            str(program), str(core)]
+
+
+def source_of(root, name, full):
+    """除錯資訊裡的檔名，對到解開的哪一個檔案。每個套件一個目錄，好幾個都有 src/main.cpp，所以不能只比檔名"""
+    if Path(full).is_file():
+        return Path(os.path.normpath(full))
+    # 編的時候給的是相對路徑的話，full 會多出或少掉幾層。留在同一個套件裡，從後面往前比
+    sources = root / "usr/src/debug"
+    package = full.removeprefix(f"{sources}/").split("/")[0]
+    parts = [part for part in Path(name).parts if part not in ("/", "..", ".")]
+    for length in range(len(parts), 0, -1):
+        found = list((sources / package).glob("*/" + "/".join(parts[-length:]))) if package else []
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def show(root, frames):
+    """每一層的檔案、行號和那一行的內容"""
+    # inline 的函式也各算一層，同一行就會連續出現好幾次。留最外面的那個名稱，但剛好在那一行的比附近的好
+    for _, same in itertools.groupby(frames, lambda frame: frame[1:3]):
+        place, full, line, function, near = min(reversed(list(same)), key=lambda frame: frame[4])
+        source = source_of(root, place, full)
+        shown = "/".join(source.relative_to(root / "usr/src/debug").parts[2:]) if source else place
+        print(f"  {shown}:{line}  {function}" + ("（附近）" if near else ""))
+        if source:
+            text = source.read_text(errors="replace").splitlines()
+            if 0 < line <= len(text):
+                print(f"      {text[line - 1].strip()}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-d", required=True, type=Path, metavar="除錯資訊", dest="debug")
+    parser.add_argument("-i", action="store_true", help="開一個設定好的 gdb", dest="interactive")
+    parser.add_argument("-w", type=int, default=90, metavar="秒", dest="wait")
+    parser.add_argument("dump", nargs="?", type=Path)
+    args = parser.parse_args()
+    root = debug_directory(args.debug)
+    dump = args.dump or last_crash(root.parent, args.wait)
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = plain_core(dump, Path(directory))
+        core = Core(path)
+        program = root / core.program.lstrip("/")
+        if not program.is_file():
+            raise Problem(f"除錯資訊裡沒有 {core.program}，它不是這個 image 的")
+        wanted = build_id_of(program.read_bytes())
+        found = core.build_id
+        if found is None and not args.dump:
+            found = build_id_of(bmc(f"cat {shlex.quote(core.program)}"))
+        if found is not None and found != wanted:
+            raise Problem(f"build ID 不同，除錯資訊和 BMC 上的 {core.program} 不是同一次編的，印出來的行號會是錯的\n"
+                          f"  當掉的    {found}\n  除錯資訊  {wanted or '沒有'}")
+        name = signal.Signals(core.signal).name if core.signal in list(signal.Signals) else f"signal {core.signal}"
+        print(f"core：{dump}")
+        print(f"程式：{core.program}，" + (f"build ID {found[:12]}，和除錯資訊相同" if found else
+                                           "core 裡沒有 build ID，請自己確認除錯資訊是同一次編的，不然行號是錯的"))
+        # 只有這兩種訊號的位址，才是程式想碰的那個位址
+        print(f"原因：{name}" + (f"，想碰的位址是 {core.address:#x}" if name in ("SIGSEGV", "SIGBUS") and core.address is not None else ""),
+              flush=True)
+
+        command = gdb_command(root, program, path)
+        if args.interactive:
+            # Ctrl+C 是給 gdb 的，這裡不理。先不理再開 gdb，中間才沒有空檔
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            return subprocess.run(command, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)).returncode
+        said = subprocess.run([*command, "-batch", "-ex", "echo BACKTRACE\\n", "-ex", "bt", "-ex", f"python exec({FRAMES!r})"],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+    lines = said.stdout.partition("BACKTRACE\n")[2].splitlines()  # 前面是 gdb 載入 core 時說的
+    if not any(line.startswith("LEFT ") for line in lines):
+        raise Problem("gdb 沒有做完，它說：\n" + "\n".join(said.stderr.strip().splitlines()[-5:]))
+    print("\ngdb 的 backtrace：")
+    print("\n".join(line for line in lines if line.startswith("#")))
+    frames, left = (json.loads(next((line[len(key):] for line in lines if line.startswith(key)), "[]")) for key in ("FRAMES ", "LEFT "))
+    if any("__cxa_call_terminate" in line for line in lines):
+        print("\n例外往外傳的時候碰到 noexcept 才結束的，中間經過的那幾層已經收掉了，"
+              "所以上面看不到是誰丟的。\n先看 log：journalctl 裡 terminate called 前後幾行，會說是什麼例外")
+        if left:
+            print("\nstack 上還沒被蓋掉的，可能是當時經過的地方，從裡到外：")
+            show(root, left)
+    if not frames:
+        print(f"沒有行號：backtrace 裡沒有一層是 {core.program} 自己的原始碼。除錯資訊不完整，或那幾層已經不在了", file=sys.stderr)
+        return 1
+    print("\n自己的程式，從當掉的地方往回：")
+    show(root, frames)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/accept-step05.sh 的測試：把服務故意改壞，驗收要抓得到。
 
-每一次都在複本上真的編譯、真的放到 D-Bus 上，全部約五分鐘。需要的套件和驗收腳本相同。
+每一次都在複本上真的編譯、真的放到 D-Bus 上，全部約十分鐘。需要的套件和驗收腳本相同。
 在 repo 根目錄執行：python3 tests/test_accept_step05.py
 """
 import os
@@ -41,7 +41,7 @@ class AcceptStep05(unittest.TestCase):
         file.write_text(text.replace(old, new))
 
     def start(self, *args, **env):
-        return subprocess.Popen([self.dir / "scripts/accept-step05.sh", *args], cwd="/", text=True,
+        return subprocess.Popen([self.dir / "scripts/accept-step05.sh", *args], cwd="/", text=True, errors="replace",
                                 env=dict(os.environ, TMPDIR=str(self.tmp), **env),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 
@@ -64,7 +64,7 @@ class AcceptStep05(unittest.TestCase):
     def test_all_good(self):
         self.assertEqual(self.run_script(), 0, self.out + self.err)
         self.assertEqual(self.failed(), [])
-        self.assertEqual(self.out.count("✅"), 25)
+        self.assertEqual(self.out.count("✅"), 27)
 
     def test_no_cleared_signal(self):
         self.change(MAIN, "cleared(previous);", "static_cast<void>(previous);")
@@ -96,6 +96,28 @@ class AcceptStep05(unittest.TestCase):
         self.assertEqual(self.run_script(), 1)
         self.assertIn("單元測試", self.failed())
         self.assertIn("第一次啟動、kill -9 後重啟、重開機兩次", self.failed())
+
+    def test_the_crash_of_step_16(self):
+        # Step 16 放回去的 bug。patch 套不上去的話，這裡也會說
+        for name in ("counter.cpp", "counter.hpp"):
+            file = self.dir / "boot-counter/src" / name
+            self.addCleanup(file.write_text, file.read_text())
+        subprocess.run(["git", "apply", ROOT / "image/learn-board-crash.patch"], cwd=self.dir / "boot-counter", check=True)
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試", "等著再存的時候呼叫 Reset"])
+        self.assertIn("服務在第 ", self.out)
+        self.assertIn("heap-use-after-free", self.err)
+
+    def test_tries_only_once_more(self):
+        # 用只有一次的 timer 的話，再約的那一次會不見：callback 回去之後，sdbusplus 會把 timer 停掉
+        self.change("boot-counter/src/event_loop.hpp", "timer.start(wait, true);", "timer.start(wait);")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試"])
+
+    def test_never_tries_again(self):
+        self.change(COUNTER, "        retry->schedule();\n", "")
+        self.assertEqual(self.run_script(), 1)
+        self.assertEqual(self.failed(), ["單元測試", "無法寫入，之後又可以了"])
 
     def test_no_fsync(self):
         # 單元測試抓不到，因為 kernel 還活著，資料還在它手上

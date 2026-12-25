@@ -32,6 +32,18 @@ endif
 # 沒有就照 subprojects/sdbusplus.wrap 下載回來一起編
 sdbusplus = dependency('sdbusplus')
 
+if get_option('tests').allowed()
+    test(
+        'event-loop',
+        executable(
+            'event-loop-test',
+            'tests/event_loop_test.cpp',
+            dependencies: [dependency('gtest', main: true), sdbusplus],
+            include_directories: include_directories('src'),
+        ),
+    )
+endif
+
 # 產生程式碼的工具。sdbusplus 是下載回來的話，用它附的那一份
 sdbuspp = find_program('sdbus++', native: true)
 sdbuspp_gen = find_program('sdbus++-gen-meson', native: true)

@@ -657,14 +657,14 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 **內容**
 
-- [ ] 在開機計數器放一個 use-after-free，像 Step 2 提到的 lambda capture 問題
-- [ ] 取得 core dump，用 cross gdb 看 backtrace
-- [ ] 修好後補上抓得到這個 bug 的測試
+- [x] 在開機計數器放一個 use-after-free，像 Step 2 提到的 lambda capture 問題
+- [x] 取得 core dump，用 cross gdb 看 backtrace
+- [x] 修好後補上抓得到這個 bug 的測試
 
 **驗收標準**
 
-- [ ] 量測端是 gdb：backtrace 指到正確的檔案和行號
-- [ ] 新測試在修正前失敗、修正後通過
+- [x] 量測端是 gdb：backtrace 指到正確的檔案和行號
+- [x] 新測試在修正前失敗、修正後通過
 
 ---
 
@@ -760,7 +760,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 
 使用的 image：Romulus `3.2.0-dev-396-g8be19ee475`，kernel 6.18.68，SHA-256 `f5a751da520ac2eefe4e7c5a739e0f523722b8d5c1961a8d6bffe350ed53aae4`。
 
-**還沒實測：** Step 16 的練習、Gerrit 頁面，以及上表沒列到的指令。
+**還沒實測：** Gerrit 頁面，以及上表沒列到的指令。
 
 ## 文件和現況不一樣的地方
 
@@ -773,6 +773,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | [Add a New System](https://github.com/openbmc/docs/blob/master/development/add-new-system.md) 用 `_prepend_` 語法和 4.13 kernel | 語法是 `:prepend:`，kernel 是 [6.18](https://github.com/openbmc/openbmc/blob/master/meta-aspeed/recipes-kernel/linux/linux-aspeed_git.bb) |
 | [Local CI build](https://github.com/openbmc/docs/blob/master/testing/local-ci-build.md) 只提到要裝 Docker | 還需要 Python 的 `sh` 套件 |
 | [sdbusplus README](https://github.com/openbmc/sdbusplus/blob/master/README.md) 列了 Ubuntu 要裝的套件 | 還要 `python3-jsonschema`，少了它 `sdbus++` 會停在 `No module named 'jsonschema'`（2026-12-23 實測） |
+| [cheatsheet](https://github.com/openbmc/docs/blob/master/cheatsheet.md) 說 core dump 預設關閉，要自己改 `core_pattern` | `851a1c4d56` 的 `evb-ast2600` 預設就會留，由 `systemd-coredump` 收，再放進 dump（2026-12-25 實測） |
 
 ## 決策記錄
 
@@ -848,6 +849,13 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 | 2026-12-25 | 「前面所有 step」不包括 Step 2、5、6 | Step 2 和 5 只用到電腦，Step 6 是拿 Romulus 和官方的比，都和 machine 無關。ROADMAP 沒有寫清楚，是這一步定的 |
 | 2026-12-25 | Step 3 和 4 的驗收，剛到 `Ready` 問不到時會等，兩邊說的不同不等 | 用 entity-manager 的板子，機殼要先認出來才有，本來就會晚幾秒。值不同代表真的有錯，等了會把它蓋過去 |
 | 2026-12-25 | 「從乾淨的 clone」沿用編好的快取 | 完全從零開始，GitHub 的機器一次編不完。快取照內容比對，不會把錯的拿來用 |
+| 2026-12-25 | 計數器多了「存不進去時，過一陣子再試」，crash 放在這裡 | 原本的計數器沒有「等一陣子才執行」的 callback，放不出 lambda 抓錯東西的 bug。這也是 Step 5 留下的缺口：寫不進去時只說一聲，沒有人會再試 |
+| 2026-12-25 | bug 只在 `image/learn-board-crash.patch`，用 `-D crash` 才套 | 留在程式裡用 `#ifdef` 切換的話，有機會被編進正式的 image。patch 套不上去會停下來 |
+| 2026-12-25 | 「指到正確的檔案和行號」定為：寫錯的那一行（`src/counter.cpp` 的 `[this] { run(); }`）一定要在 gdb 的 backtrace 裡 | ROADMAP 沒有寫是哪一行。原本還要求最上面那一層也要對，實測後拿掉：同一個 bug 17 次停在五個不同的地方，只有這一行每次都在。行號從套了 patch 的原始碼找，不寫死 |
+| 2026-12-25 | core 裡沒有 build ID 時，比 BMC 上的執行檔。只有 dump 時照樣看，但會說沒有核對 | OpenBMC 給 AST2600 的 kernel 設定不把它放進 core。改設定要重編 kernel，列在後續清單 |
+| 2026-12-25 | cross gdb 用 Ubuntu 的 `gdb-multiarch`，不編 SDK 的 | 一個 `apt install` 就有，看得懂 ARM 的 core。SDK 要另外編，沒有試 |
+| 2026-12-25 | 除錯資訊留在電腦，不放進 image；用工具核對 build ID，不同就不給行號 | flash 放不下。沒有核對的話，gdb 會印出看起來正常、其實是錯的行號 |
+| 2026-12-25 | 真的 crash 在 `learn-board` 上重現，拿掉 Step 15 補的那支服務，不另外編 `evb-learn` | 原因一樣，少編一個 image。同一份除錯資訊就能看別人的程式 |
 
 ## 後續清單
 
@@ -874,7 +882,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [x] Step 12：登入提示很穩，Ready 每次卻可以差十幾秒，有一次慢了 20 秒，沒有重現。拆時間時看是哪一支服務在等（Step 7 量到，原因沒查）。**結果：** 只有第一次開機會這樣，同一份 flash 再開就穩定。忽快忽慢的是產生 SSH 金鑰，要靠運氣；固定變慢的主要是 `/etc` 裡第一次才建立的檔案。慢 20 秒的那次還是沒有重現，見 `docs/baseline.md`
 - [ ] 選一個授權，放 `LICENSE` 檔案。Step 14 的 `learn-lm75/` 已經是 GPL-2.0-only，因為 kernel 要求，其他部分還沒有決定。沒有的話，別人不能用這裡的程式，recipe 也只能寫 `LICENSE = "CLOSED"`，bitbake 會警告它快要淘汰了（Step 7 發現）
 - [x] Step 11：bmcweb 讀到的次數可能是別人給的，因為名稱會被搶走，而 Romulus 的 D-Bus 設定准任何人登記。加欄位時想清楚要不要管這件事（Step 7 發現）。**結果：** bmcweb 這邊不管。實測過，被搶走時 Redfish 會說別人給的數字，沒有任何警告
-- [ ] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測）
+- [x] Step 16：服務連續當掉時，30 秒內第三次啟動會被 systemd 拒絕，要 `systemctl reset-failed` 才能再啟動。做 crash 練習時會碰到（Step 7 實測） **結果：** 驗收和教學頁的 16.7 都會做一次。當掉後 systemd 自己拉起來的那次也算在內
 - [ ] 真的更新一次韌體，看 `/var/lib/boot-counter` 會不會照 `obmc-init.sh` 的名單被清掉。目前只讀過原始碼（Step 7 發現）
 - [x] Step 10：在 BMC 上改了 JSON，要先停掉 entity-manager、刪掉 `/var/configuration/system.json` 才會生效。停掉它時 hwmontempsensor 也會停，要一起啟動（Step 8 實測）。**結果：** 改 JSON 還是要這樣做。換 EEPROM 的內容則不用，entity-manager 每次都會重新比
 - [x] Step 9：每 40 次改溫度，常有一次 Redfish 要 3 到 6 秒才看得到，那時 sysfs 沒有變慢。寫警告的測試時逾時不要抓太緊，也順便查是哪一支服務慢（Step 8 發現）。**結果：** 不是這條路上的服務。`systemd-hostnamed` 和 `systemd-timedated` 閒置後自己結束，那幾秒整台 BMC 都很忙。只在 `Ready` 之後的頭一分鐘發生
@@ -883,7 +891,7 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] Step 17：`test_accept_step03.py` 的 `test_timeline_has_one_line_per_change` 靠時間差，GitHub 的機器忙的時候會少一行而紅，和改了什麼無關。做自動化之前先改掉（Step 8 時碰到一次）
 - [ ] 把 `ThresholdAsserted` 存成 Redfish 的事件紀錄，例如加上 [phosphor-sel-logger](https://github.com/openbmc/phosphor-sel-logger)。現在沒有人聽，警告過去就查不到了（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。dbus-sensors 碰到同一個警告設兩次，或 `Value` 是文字，整支服務會當掉，其他感測器也跟著不見。先確認上游的 `master` 還是這樣（Step 9 實測，`9cbe163`）
-- [ ] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現）
+- [x] Step 16：hwmontempsensor 有一個一定會當掉的設定（同一個警告設兩次），可以拿來練習看 core dump。BMC 上已經有 `coredumpctl`，但檔案在十幾秒後就被清掉了，要先弄清楚原因（Step 9 發現） **結果：** 不是被清掉，是被收走。`phosphor-dump-manager` 看到新的 core 就執行 `dreport`，它把 core 放進 `/var/lib/phosphor-debug-collector/dumps/` 的一包 dump，再刪掉原來的。練習改用開機計數器和下面那個真的 crash，沒有用到這個設定
 - [ ] Actions 的快取只有同一個分支和 `main` 看得到，所以每個 step 的分支第一次編 `evb-ast2600` 都要四十到七十分鐘。在 `main` 上手動跑一次最新的 build，之後的分支就接得到（Step 9 發現）
 - [ ] Step 18：可以送上游的題目。fru-device 的 `WriteFru` 只檢查每一區，不檢查開頭的 checksum，所以會寫進一份它自己讀不到的 FRU。先確認上游的 `master` 還是這樣（Step 10 實測，entity-manager `bf230e1`）
 - [ ] 讓 Redfish 顯示廠牌、型號、料號和序號：在 entity-manager 的 JSON 加上 `xyz.openbmc_project.Inventory.Decorator.Asset`，值用 `$BOARD_MANUFACTURER` 這種寫法從 FRU 帶過來。現在 `Chassis/QEMU_Board` 沒有這些欄位（Step 10 發現）
@@ -893,11 +901,16 @@ scripts/accept-step15.sh -s 15 qemu-system-arm ~/openbmc-lab/build
 - [ ] 把 lm75 驅動的修正 `05aaac8746c5` 拿進來。kernel 6.18.68 的 `lm75_write_config()` 忘了把要設成 1 的 bit 放進 mask，所以 TMP105、TMP75 這類型號一直停在 9 bit。上游 2026 年 5 月修好了，6.18 的穩定版（看到 6.18.71）和 OpenBMC 的 `dev-6.18` 都還沒有。Step 14 沒有碰到它，因為兩邊都只用 9 bit；Step 18 可以請穩定版收下（Step 13 實測和讀原始碼）
 - [x] Step 15：讓讀溫度的服務保證等得到驅動。module 是 udev 在背景載入的，`hwmontempsensor` 啟動時只找一次，沒找到就要重新啟動它才看得到。QEMU 上 16 次都是驅動先到，早 13 到 25 秒，但這是時間剛好夠。可以把驅動編進 kernel，順序就固定了，或讓服務等驅動（Step 14 量到）。**結果：** 選後者，只給 `learn-board`：服務啟動前先請 `modprobe` 載入。`rmmod` 之後只重新啟動服務，驅動就會回來。`evb-learn-lm75` 還是靠時間剛好
 - [x] Step 15：打開 module 之後，登入提示晚了 2 秒，再用自己的驅動，總共晚 3 到 5 秒。猜是 udev 為每個 I2C 裝置跑一次 `modprobe`，沒有查。可以先拿掉 `80-learn-modprobe.rules` 再量一次（Step 14 量到）。**結果：** 猜錯了，`modprobe` 跑很多次只佔 0.4 秒。以登入提示的服務在 BMC 時鐘上第幾秒啟動來看（各開 12 次的中位數），打開 module 多 1.7 秒，分散在整段開機；載入自己的驅動再多 2.1 秒。拿掉 `80-learn-modprobe.rules`、讓服務自己載入，登入提示快 1.6 到 2 秒，`Ready` 沒有變快，所以沒有拿掉
-- [ ] Step 16：不用自己做 crash，`evb-ast2600` 上就有一個真的：`obmcutil poweron` 之後約六秒，`phosphor-host-state-manager` 一定會當掉，因為少了 `phosphor-wait-power-off@.service`。`learn-board` 補上了，要用 `evb-learn` 才看得到（Step 15 發現）
+- [x] Step 16：不用自己做 crash，`evb-ast2600` 上就有一個真的：`obmcutil poweron` 之後約六秒，`phosphor-host-state-manager` 一定會當掉，因為少了 `phosphor-wait-power-off@.service`。`learn-board` 補上了，要用 `evb-learn` 才看得到（Step 15 發現） **結果：** 看過了，在 `learn-board` 上刪掉那支服務就能重現，不用另外編 `evb-learn`。是 SIGABRT，但 gdb 的 backtrace 裡沒有 `throw` 的那一行：例外往外傳，碰到 sdbusplus 的 `matchCallback` 宣告成 `noexcept`，程式就結束了，丟出來的那幾層已經收掉。從 stack 的殘留還找得到：`host_state_manager.cpp:161`，在 `executeTransition()` 裡。原因要靠 log 補上
 - [ ] Step 18：可以送上游的題目。`phosphor-host-state-manager` 自己決定重試時，systemd 說找不到服務，`executeTransition()` 記下錯誤後又丟出去，沒有人接，整支程式就結束。少一個設定不應該這樣。先確認上游的 `master` 還是這樣（Step 15 實測，`5e57c000`）
 - [ ] `evb-learn` 要不要也補上 `phosphor-wait-power-off@.service`。Step 15 只補了自己的板子，`meta-learn` 沒有動（Step 15 發現）
 - [ ] `step14-build.yml` 有時存不到快取：bitbake 的 hash server 還沒關就開始打包，檔案不見，整份都沒有存，執行頁面還是綠的。`step15-build.yml` 會先等它關，前面幾個 step 的還沒有改（Step 15 發現）
 - [ ] 查載入驅動為什麼要兩秒。猜是 QEMU 要重新翻譯 kernel 的程式，真的板子可能不會（Step 15 量到）
+- [ ] 讓 Redfish 拿得到 dump：打開 bmcweb 的 `redfish-dump-log`，再確認 `LogServices/Dump` 的內容。現在回 404，要用 SSH 拿（Step 16 發現）
+- [ ] 讓 core 帶著 build ID：在 kernel 設定打開 `CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS`，看 core 會變大多少。OpenBMC 給 AST2600 的設定是關的，所以只拿到一包 dump 時，沒辦法確認除錯資訊對不對（Step 16 發現）
+- [ ] 當掉又自己好的服務沒有人通知。看能不能把它變成 Redfish 的事件紀錄（Step 16 發現）
+- [ ] 大的 core 存不到：`systemd-coredump` 先不壓縮寫進 22 MB 的可寫區，放不下就整個沒有（48 次有 4 次）。可以試把 `/var/lib/systemd/coredump` 放到記憶體，那樣它會邊收邊壓。另外，壓縮後放不進 200 KB 的 dump 時會怎樣，只讀過原始碼（Step 16 發現）
+- [ ] Step 7 的「Reset 之後馬上斷電」偶爾會紅，是量的方法有問題，不是計數器。QEMU 告訴 BMC 寫好了的時候，還沒真的寫進電腦上的檔案（`hw/block/m25p80.c` 用 `blk_aio_pwritev`），這時砍掉 QEMU，那幾筆就不見了。[量過](https://github.com/poyilee1030/learn-openbmc/actions/runs/51695705350)：平常 `Reset` 回來時約 10 筆幾乎都寫好了；硬碟忙的時候 25 次都沒寫完，只有 3 到 8 筆。可以改成等寫入的筆數不再增加才斷電，但要想好怎麼還抓得到「沒有 `fsync`」（Step 16 發現）
 - [ ] `learn-board` 每次開機的 MAC 位址都不同。真的板子要從 EEPROM 或 U-Boot 的設定帶進來（Step 15 發現）
 - [ ] `tools/image-diff` 只看得懂 Romulus 的 image，`evb-ast2600` 的要另外拆（Step 13 發現）
 - [ ] 找出第一次開機時，`/etc` 裡是哪一個檔案讓 `Ready` 晚了 3 到 14 秒。已經知道不是 `machine-id` 和 `.updated`，可以從 `group`、`shadow` 這幾個帳號的檔案開始，一次刪一個（Step 12 只分到「`/etc` 裡金鑰以外的檔案」）
