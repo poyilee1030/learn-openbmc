@@ -2,10 +2,11 @@
 # Step 18 的驗收：準備送給 bmcweb 的 patch，今天還能不能送。只看，什麼都不會送出去。
 # 結果是 Markdown 表格，印在 stdout。
 #
-#   scripts/accept-step18.sh [-q] [-p PATCH的目錄] 目錄
+#   scripts/accept-step18.sh [-q] [-n 幾個] [-p PATCH的目錄] 目錄
 #
 #   目錄   放上游的原始碼和官方的腳本。留著的話，下次比較快
 #   -q     不跑官方的 Docker 流程，約一分鐘。跑的話，每一個 commit 都會單獨測，第一次要好幾個小時
+#   -n     只套前幾個 patch，Docker 流程也只測最後那一個。分給好幾台機器一起跑時用
 #   -p     預設是這個 repo 的 upstream/bmcweb。自己簽過名、重新匯出的放在別的目錄時用
 #
 # Signed-off-by 是你的保證，別人不能代簽，所以還沒簽不算沒過，表格裡會寫 ⏳。
@@ -20,9 +21,11 @@ bad_env() { echo "$*" >&2; exit 2; }
 REPO=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 PATCHES=$REPO/upstream/bmcweb
 QUICK=
-while getopts qp: opt; do
+FIRST=
+while getopts qn:p: opt; do
     case $opt in
         q) QUICK=1 ;;
+        n) FIRST=$OPTARG ;;
         p) PATCHES=$OPTARG ;;
         *) usage ;;
     esac
@@ -32,6 +35,10 @@ shift $((OPTIND - 1))
 PATCHES=$(cd "$PATCHES" 2> /dev/null && pwd) || bad_env "沒有這個目錄：$PATCHES"
 FILES=("$PATCHES"/*.patch)
 [ -e "${FILES[0]}" ] || bad_env "$PATCHES 裡沒有 .patch"
+if [ -n "$FIRST" ]; then
+    [[ $FIRST =~ ^[1-9]$ && $FIRST -le ${#FILES[@]} ]] || bad_env "-n 要給 1 到 ${#FILES[@]}：$FIRST"
+    FILES=("${FILES[@]:0:FIRST}")
+fi
 
 mkdir -p "$1" || exit 2
 WORK=$(cd "$1" && pwd) || exit 2
@@ -119,7 +126,7 @@ else
 fi
 
 # 還在審查、還沒合併的改動裡，有沒有人已經在改同一段
-said=$("$REPO/tools/gerrit-mirror" -d "$WORK/gerrit" open bmcweb $FILE 'getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|')
+said=$("$REPO/upstream/gerrit-mirror" -d "$WORK/gerrit" open bmcweb $FILE 'getStopBootOnFault|QuiesceOnHwError|\) != EBADR \|\|')
 code=$?
 [ $code -le 1 ] || exit 2
 echo "$said" >&2
@@ -129,6 +136,7 @@ row "沒有別人在改同一段" "$(head -n 1 <<< "$said")" $code
 if [ -n "$QUICK" ]; then
     TABLE+="| 官方的 Docker 流程 | 沒跑 | — |"$'\n'
 elif [ ${#APPLIED[@]} -eq ${#FILES[@]} ]; then
+    [ -z "$FIRST" ] || APPLIED=("${APPLIED[-1]}")
     for commit in "${APPLIED[@]}"; do
         git checkout -q --detach "$commit" || exit 2
         start=$SECONDS

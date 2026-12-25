@@ -25,8 +25,8 @@ shift
 SSHPASS = r"""#!/bin/bash
 D=$FAKE_DIR
 case "$*" in
-    *"cat > /tmp/bmcweb"*) cat > "$D/uploaded" ;;
-    *"mount --bind"*) [ "$FAKE_MOUNT" = fail ] || cp "$D/uploaded" "$D/program" ;;
+    *"cat > /tmp/try-bmcweb"*) cat > "$D/uploaded" ;;
+    *"mount --bind /tmp/try-bmcweb /usr/bin/bmcweb"*) [ "$FAKE_SWAP" = fail ] || cp "$D/uploaded" "$D/program" ;;
     *sha256sum*) sha256sum < "$D/program" ;;
     *"systemctl stop"*Settings*) echo off > "$D/settings" ;;
     *"systemctl start"*Settings*) [ "$FAKE_START" = never ] || echo on > "$D/settings" ;;
@@ -127,7 +127,7 @@ class CompareBmcweb(unittest.TestCase):
 
     def test_binary_was_not_replaced(self):
         # 測到的是 image 裡原來的那一支
-        self.rejected("換上", FAKE_MOUNT="fail")
+        self.rejected("換上", FAKE_SWAP="fail")
 
     def test_settings_do_not_come_back(self):
         self.assertEqual(self.compare(FAKE_START="never"), 1)

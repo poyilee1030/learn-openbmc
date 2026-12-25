@@ -37,10 +37,10 @@ class AcceptStep18(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         self.repo = self.dir / "repo"
-        for folder in ("scripts", "tools", "upstream/bmcweb"):
+        for folder in ("scripts", "upstream/bmcweb"):
             (self.repo / folder).mkdir(parents=True)
         shutil.copy(ROOT / "scripts/accept-step18.sh", self.repo / "scripts")
-        for name, text in {"scripts/docker-unit-test.sh": DOCKER, "tools/gerrit-mirror": MIRROR}.items():
+        for name, text in {"scripts/docker-unit-test.sh": DOCKER, "upstream/gerrit-mirror": MIRROR}.items():
             (self.repo / name).write_text(text)
             (self.repo / name).chmod(0o755)
         self.up = self.dir / "up/bmcweb"
@@ -151,6 +151,15 @@ class AcceptStep18(unittest.TestCase):
     def test_official_checks_did_not_run(self):
         self.assertEqual(self.accept(FAKE_DOCKER="Fix=2"), 2)
 
+    def test_only_the_first_patches(self):
+        # GitHub 上一個 commit 一台機器：套前幾個，只測最後那一個
+        self.assertEqual(self.accept("-n", "1"), 0, self.out + self.err)
+        self.assertEqual(self.commits_tested(), ["systems: Move it"])
+        self.assertEqual(self.accept("-n", "2"), 0, self.out + self.err)
+        self.assertEqual(self.commits_tested()[1:], ["systems: Fix it"])
+        for wrong in ("0", "3", "x"):
+            self.assertEqual(self.accept("-n", wrong), 2)
+
     def test_messages(self):
         good = f"systems: Fix it\n\n{BODY}"
         for name, message in {
@@ -178,8 +187,8 @@ class AcceptStep18(unittest.TestCase):
 
     def test_real_patches(self):
         # 真的 patch 的訊息也照同樣的規定
-        shutil.rmtree(self.repo / "upstream")
-        shutil.copytree(ROOT / "upstream", self.repo / "upstream")
+        shutil.rmtree(self.repo / "upstream/bmcweb")
+        shutil.copytree(ROOT / "upstream/bmcweb", self.repo / "upstream/bmcweb")
         self.accept("-q")
         self.assertNotRegex(self.out, "commit 訊息.*❌")
         for patch in (ROOT / "upstream/bmcweb").glob("*.patch"):

@@ -81,11 +81,12 @@ missing_only() { # missing_only <differ 的結果>：只少了欄位，沒有多
 try_one() { # try_one <改之前|改之後> <檔案> <停掉時該有的狀態碼>
     local want new code lost
     want=$(sha256sum < "$2" | cut -c1-12)
-    # 可寫的那一區放不下，所以放在記憶體，再蓋住原來的位置。重開機就沒了
-    INPUT=$2 bmc 'cat > /tmp/bmcweb.new && chmod 755 /tmp/bmcweb.new'
+    # 可寫的那一區放不下，所以放在記憶體，再蓋住原來的位置，重開機就沒了。
+    # 不能叫 /tmp/bmcweb：那是 bmcweb 自己的目錄，檔案會跑到裡面，蓋不上去，測到的還是原來那一支
+    INPUT=$2 bmc 'cat > /tmp/try-bmcweb.new && chmod 755 /tmp/try-bmcweb.new'
     bmc "systemctl stop bmcweb.service bmcweb.socket; umount /usr/bin/bmcweb 2> /dev/null
-mv /tmp/bmcweb.new /tmp/bmcweb && mount --bind /tmp/bmcweb /usr/bin/bmcweb && systemctl reset-failed bmcweb.service
-systemctl start bmcweb.socket"
+mv /tmp/try-bmcweb.new /tmp/try-bmcweb && mount --bind /tmp/try-bmcweb /usr/bin/bmcweb
+systemctl reset-failed bmcweb.service; systemctl start bmcweb.socket"
     settle "$1-開著"
     code=$?
     row "$1：Settings 開著" "$CODE" $code

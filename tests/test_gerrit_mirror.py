@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/gerrit-mirror 的測試。鏡像是用真的 git 在暫存目錄做出來的，幾秒跑完，不用上網。
+"""upstream/gerrit-mirror 的測試。鏡像是用真的 git 在暫存目錄做出來的，幾秒跑完，不用上網。
 
 格式照 Gerrit 的 NoteDb：https://gerrit-review.googlesource.com/Documentation/note-db.html
 在 repo 根目錄執行：python3 tests/test_gerrit_mirror.py
@@ -63,7 +63,7 @@ class GerritMirror(unittest.TestCase):
         self.git("update-ref", f"{short}/meta", meta)
 
     def run_tool(self, *args):
-        done = subprocess.run([ROOT / "tools/gerrit-mirror", "-d", self.dir / "cache", *args], capture_output=True, text=True, timeout=60,
+        done = subprocess.run([ROOT / "upstream/gerrit-mirror", "-d", self.dir / "cache", *args], capture_output=True, text=True, timeout=60,
                               env={**ENV, "OPENBMC_GIT": f"file://{self.dir / 'up'}", "GIT_ALLOW_PROTOCOL": "file"})
         self.out, self.err = done.stdout, done.stderr
         return done.returncode

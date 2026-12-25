@@ -1,0 +1,75 @@
+name: Step 18
+
+# 準備送給上游的 patch，對今天的 master 檢查：套不套得上、訊息的格式、有沒有別人在改，約兩分鐘。
+# 官方的 Docker 流程要好幾個小時，只有手動觸發時才跑，一個 commit 一台機器。什麼都不會送到上游。
+# 開機比對在 step18-build.yml。上游自己修好之後，這裡會紅，那時就不用再跑了。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/step18.yml
+      - upstream/**
+      - scripts/accept-step18.sh
+      - scripts/docker-unit-test.sh
+      - scripts/build-bmcweb.sh
+      - scripts/compare-bmcweb.sh
+      - tests/test_accept_step18.py
+      - tests/test_gerrit_mirror.py
+      - tests/test_docker_unit_test.py
+      - tests/test_build_bmcweb.py
+      - tests/test_compare_bmcweb.py
+
+permissions: {}
+
+defaults:
+  run:
+    # 寫明是 bash 才會開 pipefail，不然接了 tee 之後，失敗也會顯示成功
+    shell: bash
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/accept-step18.sh scripts/docker-unit-test.sh scripts/build-bmcweb.sh scripts/compare-bmcweb.sh
+      - run: python3 tests/test_gerrit_mirror.py
+      - run: python3 tests/test_accept_step18.py
+      - run: python3 tests/test_docker_unit_test.py
+      - run: python3 tests/test_build_bmcweb.py
+      - run: python3 tests/test_compare_bmcweb.py
+      - name: Check the patches against the master of today
+        run: scripts/accept-step18.sh -q ~/lab | tee -a "$GITHUB_STEP_SUMMARY"
+
+  docker:
+    if: github.event_name == 'workflow_dispatch'
+    needs: patch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 前幾個 patch。Gerrit 上一個 commit 是一個改動，官方的 CI 也是一個一個測
+        first: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-sh > /dev/null
+      - name: Run the official checks
+        run: scripts/accept-step18.sh -n ${{ matrix.first }} ~/lab | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-log-${{ matrix.first }}
+          path: /home/runner/lab/docker-ci/*.log
+          retention-days: 90

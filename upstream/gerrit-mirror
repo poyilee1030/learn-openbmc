@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """從 GitHub 上的鏡像看 OpenBMC 的 Gerrit：誰正在改同一段程式、reviewer 說了什麼。不用帳號。
 
-  tools/gerrit-mirror [-d 目錄] open REPO 檔案 REGEX    還開著的改動裡，有沒有人動到 檔案 裡符合 REGEX 的那幾行
-  tools/gerrit-mirror [-d 目錄] comments REPO 編號...   某幾個改動的審查留言，照時間排
+  upstream/gerrit-mirror [-d 目錄] open REPO 檔案 REGEX    還開著的改動裡，有沒有人動到 檔案 裡符合 REGEX 的那幾行
+  upstream/gerrit-mirror [-d 目錄] comments REPO 編號...   某幾個改動的審查留言，照時間排
 
   REPO    openbmc 底下的名稱，例如 bmcweb
   編號    Gerrit 網址最後的數字，例如 https://gerrit.openbmc.org/c/openbmc/bmcweb/+/80098 的 80098
