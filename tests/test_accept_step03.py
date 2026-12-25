@@ -25,6 +25,7 @@ shift
 # 一行是「主機 機殼 IPMI 結束碼」。密碼不對時回答 FAKE_DENIED 指定的結束碼
 STATUS = r"""#!/bin/bash
 echo "$*" >> "$FAKE_DIR/status.args"
+[ -z "$FAKE_SLOW" ] || /bin/sleep "$FAKE_SLOW"
 if [ "$BMC_PASSWORD" != 0penBmc ]; then
     [ "$FAKE_DENIED" = 10 ] && { echo "Redfish 問不到：10 秒內沒有回答完" >&2; exit 2; }
     echo "Redfish 問不到：帳號或密碼不對，GET /redfish/v1/Systems 回 401" >&2
@@ -61,7 +62,7 @@ class AcceptStep03(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         for name, text in (("scripts/boot-bmc.sh", BOOT), ("tools/bmc-status", STATUS), ("bin/sshpass", SSHPASS),
-                           ("bin/ipmitool", "#!/bin/bash\n")):
+                           ("bin/ipmitool", "#!/bin/bash\n"), ("bin/sleep", "#!/bin/sh\nexec /bin/sleep 0.1\n")):
             path = self.dir / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(text)
@@ -100,9 +101,14 @@ class AcceptStep03(unittest.TestCase):
                 self.assertEqual(self.accept((OFF, MOVING, answer), after=after), 0, self.out + self.err)
 
     def test_timeline_has_one_line_per_change(self):
-        self.accept((OFF, OFF, MOVING, MOVING, OFF))
+        self.accept((OFF, OFF, MOVING, MOVING, OFF), args=("-s", "3", "qemu", "image"))
         lines = [line.split(" | ", 1)[1] for line in self.out.splitlines() if line.startswith("| ") and line.count("|") == 6]
         self.assertEqual(lines[2:], ["Off | Off | off | 0 |", "PoweringOn | PoweringOn | off | 1 |", "Off | Off | off | 0 |"])
+
+    def test_timeline_on_a_slow_machine(self):
+        # GitHub 的機器很忙時，問一次就要一秒多。「幾秒沒變就算停下來」設得太短，還沒問到最後一個就結束了
+        self.accept((OFF, OFF, MOVING, MOVING, OFF), args=("-s", "3", "qemu", "image"), FAKE_SLOW="1.6")
+        self.assertIn("Off | Off | off | 0 |", self.out.split("PoweringOn | PoweringOn | off | 1 |")[1])
 
     def test_gives_a_busy_bmc_enough_time(self):
         # 開機途中 BMC 很忙，用預設的 10 秒，實測有一次來不及回答
